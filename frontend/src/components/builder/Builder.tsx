@@ -103,7 +103,7 @@ export default function Builder({ projectId, products, asOf, refreshKey, onItem,
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 print:hidden">
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3 print:hidden">
         <Label text="Dashboard">
           <Select value={layout?.id ?? ""} onChange={(e) => choose(e.target.value)} className="min-w-64">
             {grouped.map(([s, items]) => <optgroup key={s} label={SCOPE_LABEL[s]}>{items.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>)}
@@ -124,23 +124,23 @@ export default function Builder({ projectId, products, asOf, refreshKey, onItem,
           {editing && canEdit && <Button variant="danger" onClick={() => setDlg({ kind: "delete" })}>Delete dashboard</Button>}
         </div>
       </div>
-      {layout && <p className="mb-2 text-xs text-slate-500">
+      {layout && <p className="mb-2 text-xs text-fg-muted">
         <Badge tone={layout.scope === "management" ? "amber" : layout.scope === "project" ? "green" : "slate"}>{layout.scope === "template" ? "default template" : layout.scope}</Badge>
         {layout.description ? ` ${layout.description}` : layout.updated_by ? ` Saved by ${layout.updated_by}, version ${layout.version}.` : ""}
         {!canEdit && layout.scope !== "template" ? " You can view this dashboard; ask its owner to change it, or save a copy." : ""}
-        {dirty && <span className="ml-2 font-semibold text-amber-700">Unsaved changes</span>}
+        {dirty && <span className="ml-2 font-semibold text-warning">Unsaved changes</span>}
         <span className="ml-2">Numbers are read live from the database each time; a saved dashboard stores only the arrangement.</span></p>}
       <ErrorBox message={error} />
-      {error && layout && <p className="-mt-2 mb-2 text-xs"><button className="text-blue-900 underline" onClick={() => void loadList(layout.id)}>Reload this dashboard</button> (discards your unsaved changes)</p>}
-      {notice && <div role="status" className="mb-2 rounded-md border border-green-200 bg-green-50 px-3 py-1.5 text-xs text-green-900">{notice} <button className="ml-2 underline" onClick={() => setNotice(null)}>dismiss</button></div>}
-      {!layout ? <Loading /> : widgets.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">This dashboard is empty.{canEdit ? " Choose Edit layout, then Add widget." : ""}</p> : (
+      {error && layout && <p className="-mt-2 mb-2 text-xs"><button className="text-primary underline" onClick={() => void loadList(layout.id)}>Reload this dashboard</button> (discards your unsaved changes)</p>}
+      {notice && <div role="status" className="mb-2 rounded-ctl border border-success/30 bg-success-soft px-3 py-1.5 text-xs text-success">{notice} <button className="ml-2 underline" onClick={() => setNotice(null)}>dismiss</button></div>}
+      {!layout ? <Loading /> : widgets.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-8 text-center text-sm text-fg-muted">This dashboard is empty.{canEdit ? " Choose Edit layout, then Add widget." : ""}</p> : (
         <Grid widgets={widgets} types={types} editing={editing} onChange={setWidgets}
           header={(w) => (
             <>
-              <span className="min-w-0 flex-1 truncate font-semibold text-blue-950">{String(w.config.title || types[w.type]?.title || w.type)}</span>
+              <span className="min-w-0 flex-1 truncate font-semibold text-primary">{String(w.config.title || types[w.type]?.title || w.type)}</span>
               {editing && <>
-                <button className="rounded-md px-1 hover:bg-blue-100" aria-label="Widget settings" title="Settings" onPointerDown={(e) => e.stopPropagation()} onClick={() => setDlg({ kind: "settings", id: w.id })}>⚙</button>
-                <button className="rounded-md px-1 text-red-700 hover:bg-red-50" aria-label="Remove widget" title="Remove" onPointerDown={(e) => e.stopPropagation()} onClick={() => setWidgets(settle(widgets.filter((x) => x.id !== w.id)))}>✕</button>
+                <button className="rounded-ctl px-1 hover:bg-info-soft" aria-label="Widget settings" title="Settings" onPointerDown={(e) => e.stopPropagation()} onClick={() => setDlg({ kind: "settings", id: w.id })}>⚙</button>
+                <button className="rounded-ctl px-1 text-danger hover:bg-danger-soft" aria-label="Remove widget" title="Remove" onPointerDown={(e) => e.stopPropagation()} onClick={() => setWidgets(settle(widgets.filter((x) => x.id !== w.id)))}>✕</button>
               </>}
             </>
           )}>
@@ -164,7 +164,7 @@ export default function Builder({ projectId, products, asOf, refreshKey, onItem,
 
 function Frame({ projectId, w, filters, asOf, refreshKey, onDrill }: { projectId: string; w: PlacedWidget; filters: LayoutConfig["filters"]; asOf: string; refreshKey: number; onDrill: (m: string, p?: string) => void }) {
   const { data, error } = useWidgetData(projectId, w.type, cleanConfig(w.config), filters, asOf, refreshKey);
-  if (error) return <p role="alert" className="text-xs text-red-700">{error}</p>;
+  if (error) return <p role="alert" className="text-xs text-danger">{error}</p>;
   if (!data) return <Loading compact rows={2} />;
   return <WidgetBody data={data} config={w.config} onDrill={onDrill} />;
 }
@@ -172,9 +172,9 @@ function Frame({ projectId, w, filters, asOf, refreshKey, onDrill }: { projectId
 /* ------------------------------------------------------------------ dialogs */
 function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={title} onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
-      <div className={`max-h-[85vh] w-full overflow-y-auto rounded-md bg-white p-5 shadow-xl ${wide ? "max-w-3xl" : "max-w-md"}`} onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex justify-between"><h3 className="text-base font-semibold text-blue-950">{title}</h3><button onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+      <div className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-ctl bg-surface p-5 shadow-xl ${wide ? "max-w-3xl" : "max-w-md"}`} onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex justify-between"><h3 className="text-base font-semibold text-primary">{title}</h3><button onClick={onClose} aria-label="Close">✕</button></div>
         {children}
       </div>
     </div>
@@ -186,10 +186,10 @@ function AddDialog({ types, onPick, onClose }: { types: WidgetType[]; onPick: (t
     <Modal title="Add a widget" onClose={onClose} wide>
       <div className="grid gap-2 sm:grid-cols-2">
         {types.map((t) => (
-          <button key={t.type} onClick={() => onPick(t)} className="rounded-md border border-slate-200 p-3 text-left hover:border-blue-700 hover:bg-blue-50">
-            <div className="text-sm font-semibold text-blue-950">{t.title}</div>
-            <div className="mt-0.5 text-xs text-slate-600">{t.description}</div>
-            {t.sources.length > 0 && <div className="mt-1 text-[11px] text-slate-400">Data: {t.sources.join(", ")}</div>}
+          <button key={t.type} onClick={() => onPick(t)} className="rounded-ctl border border-line p-3 text-left hover:border-line-strong hover:bg-info-soft">
+            <div className="text-sm font-semibold text-primary">{t.title}</div>
+            <div className="mt-0.5 text-xs text-fg-muted">{t.description}</div>
+            {t.sources.length > 0 && <div className="mt-1 text-[11px] text-fg-subtle">Data: {t.sources.join(", ")}</div>}
           </button>
         ))}
       </div>
@@ -210,7 +210,7 @@ function SettingsDialog({ t, value, products, locations, onApply, onClose }: { t
               : s.kind === "product" ? <Select value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)}><option value="">Use the dashboard filter / all</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select>
               : s.kind === "location" ? <Select value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)}><option value="">Use the dashboard filter / all</option>{locations.map((l) => <option key={String(l.id)} value={String(l.id)}>{String(l.name)}</option>)}</Select>
               : s.kind === "number" ? <Input type="number" min={s.min ?? undefined} max={s.max ?? undefined} value={String(v[s.key] ?? s.default ?? "")} onChange={(e) => set(s.key, e.target.value === "" ? "" : Number(e.target.value))} />
-              : s.kind === "longtext" ? <textarea className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" rows={3} value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)} />
+              : s.kind === "longtext" ? <textarea className="w-full rounded-ctl border border-line-strong px-2.5 py-1.5 text-sm" rows={3} value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)} />
               : <Input value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)} />}
           </Label>
         ))}
@@ -230,7 +230,7 @@ function SaveAsDialog({ defaultName, scopes, onCreate, onClose }: { defaultName:
       <div className="space-y-3">
         <Label text="Name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Label>
         <Label text="Who can see it"><Select value={scope} onChange={(e) => setScope(e.target.value)}>{scopes.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
-        <p className="text-xs text-slate-500">The widgets and settings you see now are copied, including unsaved changes. The original stays as it was.</p>
+        <p className="text-xs text-fg-muted">The widgets and settings you see now are copied, including unsaved changes. The original stays as it was.</p>
       </div>
       <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!name.trim()} onClick={async () => { try { await onCreate(name, scope); } catch (e) { setError(e instanceof Error ? e.message : "Failed"); } }}>Create</Button></div>
     </Modal>

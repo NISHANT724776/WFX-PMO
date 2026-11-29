@@ -100,7 +100,7 @@ test("the portfolio report lists the project and opens a status report", async (
   await page.goto("/reports");
   await expect(page.getByText("E2E-1 · E2E Project")).toBeVisible();
   await page.getByRole("link", { name: /Status report/ }).first().click();
-  await expect(page.getByText(/Project status report/)).toBeVisible();
+  await expect(page.getByText(/Project status report/)).toBeVisible({ timeout: 25_000 }); // the first visit compiles the page
 });
 
 test("search finds a task from anywhere", async ({ page }) => {
@@ -116,4 +116,21 @@ test("a customer sees progress but not the internal tabs", async ({ page }) => {
   await page.goto(`/projects/${project()}`);
   await expect(page.getByRole("tab", { name: /Summary/ })).toBeVisible();
   for (const hidden of [/Rules/, /Register/, /Files/]) await expect(page.getByRole("tab", { name: hidden })).toHaveCount(0);
+});
+
+test("pop-ups fit a short screen and scroll inside instead of running off it", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 480 });
+  await signIn(page, "gaurav@wfx.test");
+  await page.goto("/masters");
+  await page.getByRole("button", { name: /New customer/i }).first().click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg).toBeVisible();
+  await page.waitForTimeout(800); // let the pop-up finish its entrance animation before measuring
+  const box = await dlg.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(480);
+  // the last field can be reached by scrolling inside the dialog
+  const save = dlg.getByRole("button", { name: /^(Save|Create)/ }).last();
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport();
 });

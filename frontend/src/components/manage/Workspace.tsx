@@ -20,9 +20,9 @@ export function ConfirmDialog({ title, children, confirmLabel, danger, reasonLab
     try { await onConfirm(reason.trim()); } catch (e) { setError(e instanceof Error ? e.message : "Failed"); setBusy(false); }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={title} onClick={onCancel}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onCancel}
       onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
-      <div className="w-full max-w-md rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="mb-2 text-base font-semibold text-primary">{title}</h3>
         <div className="mb-3 text-sm text-fg">{children}</div>
         {reasonLabel && (

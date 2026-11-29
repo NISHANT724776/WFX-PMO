@@ -25,10 +25,12 @@ export function DialogContent({ title, description, className, children, hideClo
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={overlay} />
-      <DialogPrimitive.Content aria-describedby={description ? undefined : undefined} className={cn("fixed left-1/2 top-1/2 z-[var(--z-modal)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-sheet border-[1.5px] border-card-edge bg-elevated p-6 text-fg shadow-modal sm:p-[30px] focus-visible:outline-none data-[state=open]:animate-[dialog-in_var(--dur-slow)_var(--ease-out)] data-[state=closed]:animate-[dialog-out_var(--dur-fast)_ease-in]", className)}>
-        <DialogPrimitive.Title className="pr-10 text-h2 font-semibold">{title}</DialogPrimitive.Title>
-        {description ? <DialogPrimitive.Description className="mt-1 text-body text-fg-muted">{description}</DialogPrimitive.Description> : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
-        <div className="mt-4">{children}</div>
+      <DialogPrimitive.Content aria-describedby={description ? undefined : undefined} className={cn("fixed left-1/2 top-1/2 z-[var(--z-modal)] flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-sheet border-[1.5px] border-card-edge bg-elevated p-6 text-fg shadow-modal sm:p-[30px] focus-visible:outline-none data-[state=open]:animate-[dialog-in_var(--dur-slow)_var(--ease-out)] data-[state=closed]:animate-[dialog-out_var(--dur-fast)_ease-in]", className)}>
+        <div className="shrink-0">
+          <DialogPrimitive.Title className="pr-10 text-h2 font-semibold">{title}</DialogPrimitive.Title>
+          {description ? <DialogPrimitive.Description className="mt-1 text-body text-fg-muted">{description}</DialogPrimitive.Description> : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
+        </div>
+        <div className="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1">{children}</div>
         {!hideClose && <Close />}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

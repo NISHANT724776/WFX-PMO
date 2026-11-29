@@ -48,37 +48,37 @@ export default function ProjectAccessDialog({ user, canWrite, onClose }: { user:
   }
 
   const LevelPick = ({ m, set, id }: { m: Map<string, Level>; set: (x: Map<string, Level>) => void; id: string }) => (
-    <select aria-label="Access level" disabled={!canWrite || !m.has(id)} value={m.get(id) ?? "full"} onChange={(e) => level(m, set, id, e.target.value as Level)} className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs disabled:opacity-40"><option value="full">Full</option><option value="view">View only</option></select>
+    <select aria-label="Access level" disabled={!canWrite || !m.has(id)} value={m.get(id) ?? "full"} onChange={(e) => level(m, set, id, e.target.value as Level)} className="rounded-ctl border border-line-strong bg-surface px-1.5 py-0.5 text-xs disabled:opacity-40"><option value="full">Full</option><option value="view">View only</option></select>
   );
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Access for ${user.full_name}`} className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/40 p-4" onClick={onClose}>
-      <div className="wfx-enter flex max-h-[85vh] w-full max-w-lg flex-col rounded-xl bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-sm font-semibold text-blue-950">Access for {user.full_name}</h3>
-        <p className="mb-2 text-xs text-slate-500">Permission set: {user.role.name}. It decides what the user can do; these grants decide where. Without a grant a non-Admin sees no project. &ldquo;View only&rdquo; lets them open it but not change it.</p>
-        {err && <p role="alert" className="mb-2 text-xs text-red-700">{err}</p>}
+    <div role="dialog" aria-modal="true" aria-label={`Access for ${user.full_name}`} className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={onClose}>
+      <div className="wfx-enter flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-sm font-semibold text-primary">Access for {user.full_name}</h3>
+        <p className="mb-2 text-xs text-fg-muted">Permission set: {user.role.name}. It decides what the user can do; these grants decide where. Without a grant a non-Admin sees no project. &ldquo;View only&rdquo; lets them open it but not change it.</p>
+        {err && <p role="alert" className="mb-2 text-xs text-danger">{err}</p>}
         <div className="min-h-[8rem] flex-1 overflow-y-auto pr-1">
           {!isCustomerUser && (
             <>
-              <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-slate-400">Customers (all their projects, including future ones)</h4>
+              <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-fg-subtle">Customers (all their projects, including future ones)</h4>
               <ul className="mb-3 space-y-0.5">
                 {customers.map((c) => (
-                  <li key={c.id} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-slate-50"><label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2"><input type="checkbox" disabled={!canWrite} checked={cSel.has(c.id)} onChange={() => flip(cSel, setCSel, c.id)} /><span className="truncate font-medium text-slate-900">{String(c.name)}</span></label><LevelPick m={cSel} set={setCSel} id={c.id} /></li>
+                  <li key={c.id} className="flex items-center gap-2 rounded-ctl px-2 py-1 text-sm hover:bg-surface-2"><label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2"><input type="checkbox" disabled={!canWrite} checked={cSel.has(c.id)} onChange={() => flip(cSel, setCSel, c.id)} /><span className="truncate font-medium text-fg">{String(c.name)}</span></label><LevelPick m={cSel} set={setCSel} id={c.id} /></li>
                 ))}
-                {ready && customers.length === 0 && <li className="px-2 text-xs text-slate-400">No customers.</li>}
+                {ready && customers.length === 0 && <li className="px-2 text-xs text-fg-subtle">No customers.</li>}
               </ul>
             </>
           )}
-          <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-slate-400">Single projects</h4>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" className="mb-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
+          <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-fg-subtle">Single projects</h4>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" className="mb-1 w-full rounded-ctl border border-line-strong px-2 py-1.5 text-sm" />
           <ul className="space-y-0.5">
-            {!ready && !err && <li className="py-4 text-center text-sm text-slate-400">Loading…</li>}
+            {!ready && !err && <li className="py-4 text-center text-sm text-fg-subtle">Loading…</li>}
             {shown.map((p) => {
               const viaCustomer = cSel.has(String(p.customer_id));
               return (
-                <li key={p.id} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-slate-50">
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2"><input type="checkbox" disabled={!canWrite} checked={pSel.has(p.id)} onChange={() => flip(pSel, setPSel, p.id)} /><b className="font-medium text-slate-900">{String(p.code)}</b><span className="truncate text-slate-500">{String(p.name)}</span></label>
-                  {viaCustomer && !pSel.has(p.id) && <span className="text-[11px] text-slate-400" title={`Open through the customer ${cname(p.customer_id)}`}>via customer</span>}
+                <li key={p.id} className="flex items-center gap-2 rounded-ctl px-2 py-1 text-sm hover:bg-surface-2">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2"><input type="checkbox" disabled={!canWrite} checked={pSel.has(p.id)} onChange={() => flip(pSel, setPSel, p.id)} /><b className="font-medium text-fg">{String(p.code)}</b><span className="truncate text-fg-muted">{String(p.name)}</span></label>
+                  {viaCustomer && !pSel.has(p.id) && <span className="text-[11px] text-fg-subtle" title={`Open through the customer ${cname(p.customer_id)}`}>via customer</span>}
                   <LevelPick m={pSel} set={setPSel} id={p.id} />
                 </li>
               );
@@ -86,8 +86,8 @@ export default function ProjectAccessDialog({ user, canWrite, onClose }: { user:
           </ul>
         </div>
         <div className="mt-3 flex items-center justify-between">
-          <span className="text-xs text-slate-500">{cSel.size} customer(s), {pSel.size} project(s)</span>
-          <div className="flex gap-2"><button onClick={onClose} className="rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button disabled={busy || !ready} onClick={() => void save()} className="rounded-md bg-blue-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40">{busy ? "Saving…" : "Save access"}</button>}</div>
+          <span className="text-xs text-fg-muted">{cSel.size} customer(s), {pSel.size} project(s)</span>
+          <div className="flex gap-2"><button onClick={onClose} className="rounded-ctl px-3 py-1.5 text-sm text-fg-muted hover:bg-surface-2">{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button disabled={busy || !ready} onClick={() => void save()} className="rounded-ctl bg-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40">{busy ? "Saving…" : "Save access"}</button>}</div>
         </div>
       </div>
     </div>

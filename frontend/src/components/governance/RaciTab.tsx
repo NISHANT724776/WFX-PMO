@@ -79,8 +79,8 @@ export default function RaciTab({ projectId }: { projectId: string }) {
         </div>
       )}
       {add && (
-        <div role="dialog" aria-modal="true" aria-label="Add RACI assignment" className="fixed inset-0 z-[80] grid place-items-center bg-primary p-4" onClick={() => setAdd(null)}>
-          <div className="wfx-enter w-full max-w-sm rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label="Add RACI assignment" className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={() => setAdd(null)}>
+          <div className="wfx-enter max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-full max-w-sm rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-primary">Add {NAME[add.role]}</h3>
             <p className="mb-3 truncate text-xs text-fg-muted">{add.s.label}</p>
             <label className="text-xs text-fg-muted">Person from the project team<select value={who} onChange={(e) => setWho(e.target.value)} className="mt-0.5 block w-full rounded-ctl border border-line-strong bg-surface px-2 py-1.5 text-sm"><option value="">Choose…</option>{d.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
