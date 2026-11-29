@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Empty, ErrorBox, Input, Label, PageHeader, Pager, Select, Loading } from "@/components/ui";
-import { api, qs, type Page, type Row } from "@/lib/api";
+import CustomerProductsDialog from "@/components/governance/CustomerProductsDialog";
+import { api, downloadFile, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { MASTER, type FieldDef } from "@/lib/masterConfig";
+import { fieldErrors, schemaFor } from "@/lib/validation";
 
 const SIZE = 20;
 
@@ -22,6 +25,7 @@ export default function MasterPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Row | "new" | null>(null);
   const [refs, setRefs] = useState<Record<string, Row[]>>({});
+  const [products, setProducts] = useState<Row | null>(null);
 
   const load = useCallback(async () => {
     if (!def) return;
@@ -68,9 +72,10 @@ export default function MasterPage() {
     <>
       <PageHeader
         title={def.title}
-        actions={canWrite && <Button onClick={() => setEditing("new")}>New</Button>}
+        actions={<><Button variant="ghost" onClick={() => downloadFile(`/master-import/export?entities=${entity.replace(/-/g, "_")}`, `${entity}.xlsx`).catch((e) => setError(e instanceof Error ? e.message : "Export failed"))}>Export to Excel</Button>{canWrite && <><Link href="/excel-intelligence?tab=masters" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50">Import from Excel</Link><Button onClick={() => setEditing("new")}>New</Button></>}</>}
       />
       <ErrorBox message={error} />
+      {products && <CustomerProductsDialog customer={products} canWrite={canWrite} onClose={() => setProducts(null)} />}
       {editing && (
         <RecordForm
           def={def}
@@ -109,6 +114,8 @@ export default function MasterPage() {
                         r[c] ? <span className="inline-flex items-center gap-2"><span className="h-4 w-4 rounded-full ring-1 ring-black/10" style={{ background: String(r[c]) }} />{String(r[c])}</span> : <span className="text-slate-400">default</span>
                       ) : c === "category" ? (
                         <Badge tone={r[c] === "done" ? "green" : r[c] === "in_progress" ? "amber" : r[c] === "blocked" ? "red" : "slate"}>{String(r[c]).replace(/_/g, " ")}</Badge>
+                      ) : c === "contact_email" ? (
+                        r[c] ? <span className="text-slate-700">{String(r[c])}</span> : <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800" title="Add the primary contact email: the customer cannot be saved without it">Email missing</span>
                       ) : c === "code" ? (
                         <span className="font-mono text-xs font-semibold text-blue-950">{String(r[c])}</span>
                       ) : c === "entity_type" ? (
@@ -118,6 +125,7 @@ export default function MasterPage() {
                   ))}
                   {canWrite && (
                     <td className="space-x-2 whitespace-nowrap px-3 text-right">
+                      {entity === "customers" && <Button variant="ghost" onClick={() => setProducts(r)}>Products</Button>}
                       <Button variant="ghost" onClick={() => setEditing(r)}>Edit</Button>
                       <Button variant="danger" onClick={() => remove(r)}>Delete</Button>
                     </td>
@@ -150,9 +158,13 @@ function RecordForm({
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [errs, setErrs] = useState<Record<string, string>>({});
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const check = fieldErrors(schemaFor(def.fields).safeParse(Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, typeof v === "string" ? v : v ?? ""]))));
+    setErrs(check);
+    if (Object.keys(check).length) { setError("Fix the highlighted fields to save."); return; }
     setBusy(true);
     setError(null);
     const body: Record<string, unknown> = {};
@@ -196,6 +208,7 @@ function RecordForm({
       <Input
         type={f.type === "email" ? "email" : f.type === "number" ? "number" : "text"}
         required={f.required}
+        aria-invalid={!!errs[f.key]}
         value={String(v ?? "")}
         onChange={(e) => set(e.target.value)}
       />
@@ -203,11 +216,11 @@ function RecordForm({
   };
 
   return (
-    <form onSubmit={submit} className="mb-4 max-w-2xl rounded-md border border-slate-200 bg-slate-50 p-4">
+    <form onSubmit={submit} noValidate className="mb-4 max-w-2xl rounded-md border border-slate-200 bg-slate-50 p-4">
       <h2 className="mb-3 text-sm font-semibold text-blue-950">{row ? "Edit" : "New"} {def.title.toLowerCase()}</h2>
       <ErrorBox message={error} />
       <div className="grid grid-cols-2 gap-3">
-        {def.fields.map((f) => <Label key={f.key} text={f.label + (f.required ? " *" : "")}>{input(f)}</Label>)}
+        {def.fields.map((f) => <Label key={f.key} text={f.label + (f.required ? " *" : "")}>{input(f)}{errs[f.key] && <span role="alert" className="mt-1 block text-xs text-red-700">{errs[f.key]}</span>}</Label>)}
       </div>
       <div className="mt-4 flex gap-2">
         <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>

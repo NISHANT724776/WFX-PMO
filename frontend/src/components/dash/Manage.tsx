@@ -73,7 +73,7 @@ export function CoverageView({ projectId, products }: { projectId: string; produ
             <h3 className="mb-1 text-sm font-semibold text-blue-950">Locations compared</h3>
             {data.locations.map((l) => (
               <div key={l.id} className="mb-1.5 text-xs"><div className="flex justify-between"><span>{l.name}</span><span className="text-slate-600">{pctText(l)} · {l.completed}/{l.planned}</span></div>
-                <div className="h-2 rounded-md bg-slate-100"><div className="h-2 rounded-md bg-blue-900" style={{ width: `${l.pct ?? 0}%` }} /></div></div>
+                <div className="h-2 rounded-full bg-slate-100"><div className="wfx-grow h-2 rounded-full bg-blue-900" style={{ width: `${l.pct ?? 0}%` }} /></div></div>
             ))}
           </div>
         </div>
@@ -173,7 +173,7 @@ export function WeekCard({ c, group, d, projectId, onItem, onRecord, onChanged }
         {clickable ? <button className="text-left font-semibold text-slate-900 hover:underline print:no-underline" onClick={() => (planned ? onRecord({ kind: "week-plan-items", id: c.source.id }) : onItem(c.source.id!))}>{c.title}</button> : <div className="font-semibold text-slate-900">{c.title}</div>}
         {c.description && <div className="mt-0.5 text-slate-500">{c.description}</div>}
         <div className={`mt-1 ${late ? "font-semibold text-red-700" : "text-blue-900"}`}>{tag} {fmt(c.due)} · {c.owner ?? c.responsibility ?? "unassigned"}{planned && c.plan_status ? ` · ${c.plan_status.replace("_", " ")}` : ""}</div>
-        {planned && c.percent_complete != null && <div className="mt-1 flex items-center gap-1.5"><div className="h-1.5 flex-1 rounded-md bg-slate-100"><div className="h-1.5 rounded-md bg-green-600" style={{ width: `${c.percent_complete}%` }} /></div><span className="text-[10px] text-slate-500">{c.percent_complete}%</span></div>}
+        {planned && c.percent_complete != null && <div className="mt-1 flex items-center gap-1.5"><div className="h-1.5 flex-1 rounded-full bg-slate-100"><div className="wfx-grow h-1.5 rounded-full bg-green-600" style={{ width: `${c.percent_complete}%` }} /></div><span className="text-[10px] text-slate-500">{c.percent_complete}%</span></div>}
         {c.in_plan && <div className="mt-1"><Badge tone="green">on the plan</Badge></div>}
         {error && <div className="mt-1 text-red-700">{error}</div>}
         {canWrite && (

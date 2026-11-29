@@ -13,7 +13,42 @@ class Settings(BaseSettings):
     environment: str = "development"  # development | test | production
     database_url: str = "sqlite:///./dev.db"
     secret_key: str = _INSECURE_KEY
-    access_token_minutes: int = 60
+    access_token_minutes: int = 15  # short-lived; the refresh cookie renews it while the session lives
+
+    # product item master limits (a 10 x 25 = 250 variant grid by default)
+    max_product_colors: int = 10
+    max_product_sizes: int = 25
+
+    # sessions
+    idle_timeout_minutes: int = 30
+    absolute_timeout_hours: int = 12
+    remember_idle_hours: int = 8          # "remember this device"
+    remember_absolute_days: int = 7
+    # cookies. Secure defaults to on in production, off for http://localhost.
+    cookie_secure: bool | None = None
+    cookie_samesite: str = "lax"
+    cookie_domain: str = ""
+    trust_proxy: bool = False             # read the real client address from X-Forwarded-For (set true behind Render / Vercel)
+    frontend_url: str = "http://localhost:3000"  # base of the links in reset emails
+    # brute-force protection
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+    login_ip_max_failures: int = 30       # failed attempts from one address per lock window, whatever the account
+    login_progressive_delay: bool = True
+    reset_token_minutes: int = 30
+    mfa_encryption_key: str = ""          # Fernet key; derived from SECRET_KEY when empty
+    # optional email. Without SMTP the reset link is only logged, and only outside production.
+    # delay escalation: one run each day at this hour (local time of this zone), a weekly digest on Mondays
+    escalation_timezone: str = "Asia/Kolkata"
+    escalation_run_hour: int = 18
+    escalation_step_days: int = 2  # working days between one move up and the next
+    digest_hour: int = 9
+    scheduler_enabled: bool = True
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "WFX PMO <no-reply@localhost>"
     cors_origins: str = "http://localhost:3000"
     upload_dir: str = ""  # default: backend/uploads
     max_upload_mb: int = 25
@@ -42,6 +77,10 @@ class Settings(BaseSettings):
             if self.auto_create_tables:
                 raise ValueError("AUTO_CREATE_TABLES must be false in production")
         return self
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.cookie_secure if self.cookie_secure is not None else self.environment == "production"
 
     @property
     def cors_origin_list(self) -> list[str]:

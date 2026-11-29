@@ -2,6 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 
+// A static guide behind client-side sign-in; nothing to validate for instant navigation (dev-only notice).
+export const instant = false;
+
 type Shot = { src: string; alt: string; notes: string[] };
 type Stage = { n: number; title: string; where: string; lead: string; steps: string[]; shot: Shot; reqs: number[]; note?: string };
 

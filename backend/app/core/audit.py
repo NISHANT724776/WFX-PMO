@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AuditLog, User
 
-_REDACT = {"password_hash"}
+_REDACT = {"password_hash", "mfa_secret"}
 
 
 def row_to_dict(obj: Any) -> dict:

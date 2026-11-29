@@ -1,0 +1,52 @@
+"""A small background loop: once a day at the escalation hour it runs the delay escalation, and on Mondays at the digest hour it sends the digest.
+The day is claimed in app_settings before the work starts, so two workers never do the same run twice."""
+import asyncio
+import logging
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from app.config import get_settings
+from app.core.escalation import run_escalations, send_weekly_digest
+from app.db.session import SessionLocal
+from app.models import AppSetting
+
+log = logging.getLogger("wfx.scheduler")
+
+
+def _claim(key: str, today: date) -> bool:
+    with SessionLocal() as db:
+        row = db.get(AppSetting, key)
+        if row is not None and row.value == today.isoformat():
+            return False
+        if row is None:
+            db.add(AppSetting(key=key, value=today.isoformat()))
+        else:
+            row.value = today.isoformat()
+        db.commit()
+        return True
+
+
+def tick(now: datetime | None = None) -> dict:
+    s = get_settings()
+    now = now or datetime.now(ZoneInfo(s.escalation_timezone))
+    today, did = now.date(), {}
+    if now.hour >= s.escalation_run_hour and _claim("escalation_last_run", today):
+        with SessionLocal() as db:
+            did["escalation"] = {k: (len(v) if isinstance(v, list) else v) for k, v in run_escalations(db, today).items() if k in ("moved", "reset", "at_top")}
+            db.commit()
+    if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("digest_last_run", today):
+        with SessionLocal() as db:
+            did["digest"] = len(send_weekly_digest(db, today)["digests"])
+            db.commit()
+    return did
+
+
+async def loop() -> None:
+    while True:
+        try:
+            did = await asyncio.get_running_loop().run_in_executor(None, tick)
+            if did:
+                log.info("scheduler ran: %s", did)
+        except Exception:  # noqa: BLE001  (a failed run must not stop the loop; the next day tries again)
+            log.exception("scheduler run failed")
+        await asyncio.sleep(60)

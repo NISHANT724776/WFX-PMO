@@ -32,7 +32,7 @@ def test_inactive_user_token_rejected(client, admin, make_user):
 def test_read_only_role_cannot_write_master_data(client, make_user):
     _, hdr = make_user("developer")
     assert client.get(f"{API}/customers", headers=hdr).status_code == 200
-    r = client.post(f"{API}/customers", json={"code": "X", "name": "X"}, headers=hdr)
+    r = client.post(f"{API}/customers", json={"contact_email": "ops@example.com", "code": "X", "name": "X"}, headers=hdr)
     assert r.status_code == 403
 
 
@@ -60,16 +60,17 @@ def test_admin_cannot_demote_self(client, admin):
 # ---------- master data ----------
 def test_customer_crud_search_pagination_and_duplicate(client, admin):
     for i in range(3):
-        r = client.post(f"{API}/customers", json={"code": f"C{i}", "name": f"Cust {i}"}, headers=admin)
+        r = client.post(f"{API}/customers", json={"contact_email": f"ops{i}@example.com", "code": f"C{i}", "name": f"Cust {i}"}, headers=admin)
         assert r.status_code == 201
-    assert client.post(f"{API}/customers", json={"code": "C0", "name": "dup"}, headers=admin).status_code == 409
+    assert client.post(f"{API}/customers", json={"contact_email": "ops9@example.com", "code": "C0", "name": "dup"}, headers=admin).status_code == 409
+    assert client.post(f"{API}/customers", json={"contact_email": "OPS0@example.com", "code": "C9", "name": "same email"}, headers=admin).status_code == 422
     page = client.get(f"{API}/customers?size=2&page=2", headers=admin).json()
     assert page["total"] == 3 and len(page["items"]) == 1
     assert client.get(f"{API}/customers?q=Cust 1", headers=admin).json()["total"] == 1
-    cid = page["items"][0]["id"]
-    assert client.patch(f"{API}/customers/{cid}", json={"name": "Renamed"}, headers=admin).json()["name"] == "Renamed"
-    assert client.delete(f"{API}/customers/{cid}", headers=admin).status_code == 204
-    assert client.get(f"{API}/customers/{cid}", headers=admin).status_code == 404
+    c = page["items"][0]
+    assert client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"], "name": "Renamed"}, headers=admin).json()["name"] == "Renamed"
+    assert client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"], "name": "Stale"}, headers=admin).status_code == 409
+    assert client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"] + 1, "status": "INACTIVE"}, headers=admin).json()["status"] == "INACTIVE"  # soft delete
 
 
 def test_invalid_code_rejected(client, admin):
@@ -78,9 +79,11 @@ def test_invalid_code_rejected(client, admin):
 
 # ---------- projects, products, sites, record-level access ----------
 def _setup_tegra(client, admin):
-    cust = client.post(f"{API}/customers", json={"code": "TEGRA", "name": "Tegra"}, headers=admin).json()
+    cust = client.post(f"{API}/customers", json={"contact_email": "ops@example.com", "code": "TEGRA", "name": "Tegra"}, headers=admin).json()
     plm = client.post(f"{API}/products", json={"code": "PLM", "name": "PLM"}, headers=admin).json()
-    loc = client.post(f"{API}/locations", json={"code": "ARENA", "name": "Arena", "country": "Honduras"}, headers=admin).json()
+    loc = client.post(f"{API}/locations", json={"code": "ARENA", "name": "Arena"}, headers=admin).json()
+    client.post(f"{API}/customers/{cust['id']}/products", json={"ids": [plm["id"]]}, headers=admin)  # a project can only use what is mapped to its customer
+    client.post(f"{API}/customers/{cust['id']}/locations", json={"ids": [loc["id"]]}, headers=admin)
     proj = client.post(
         f"{API}/projects",
         json={"customer_id": cust["id"], "code": "TEGRA-ERP", "name": "Tegra ERP", "start_date": "2026-02-02",
@@ -170,12 +173,12 @@ def test_flex_patch_cannot_break_dropdown(client, admin):
 
 # ---------- audit ----------
 def test_audit_log_records_changes_with_before_after(client, admin):
-    c = client.post(f"{API}/customers", json={"code": "AUD", "name": "Before"}, headers=admin).json()
-    client.patch(f"{API}/customers/{c['id']}", json={"name": "After"}, headers=admin)
-    client.delete(f"{API}/customers/{c['id']}", headers=admin)
+    c = client.post(f"{API}/customers", json={"contact_email": "ops@example.com", "code": "AUD", "name": "Before"}, headers=admin).json()
+    client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"], "name": "After"}, headers=admin)
+    client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"] + 1, "status": "INACTIVE"}, headers=admin)  # masters are deactivated, never deleted
     logs = client.get(f"{API}/audit-logs?entity_type=customer&entity_id={c['id']}", headers=admin).json()["items"]
-    assert sorted(l["action"] for l in logs) == ["create", "delete", "update"]
-    upd = next(l for l in logs if l["action"] == "update")
+    assert sorted(l["action"] for l in logs) == ["create", "update", "update"]
+    upd = next(l for l in logs if l["action"] == "update" and l["before"]["name"] == "Before")
     assert upd["before"]["name"] == "Before" and upd["after"]["name"] == "After"
     assert all(l["user_email"] == "admin@example.com" for l in logs)
 

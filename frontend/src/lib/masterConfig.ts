@@ -15,11 +15,13 @@ export const MASTER: Record<string, MasterDef> = {
   customers: {
     title: "Customers",
     path: "/customers",
-    columns: ["code", "name", "country", "is_active"],
+    columns: ["code", "name", "country", "contact_email", "is_active"],
     fields: [
       { key: "code", label: "Code", type: "text", required: true },
       { key: "name", label: "Name", type: "text", required: true },
       { key: "country", label: "Country", type: "text" },
+      { key: "contact_name", label: "Primary contact name", type: "text" },
+      { key: "contact_email", label: "Primary contact email", type: "email", required: true },
       { key: "is_active", label: "Active", type: "checkbox" },
     ],
   },
@@ -53,17 +55,6 @@ export const MASTER: Record<string, MasterDef> = {
     fields: [
       { key: "code", label: "Code", type: "text", required: true },
       { key: "name", label: "Name", type: "text", required: true },
-      { key: "is_active", label: "Active", type: "checkbox" },
-    ],
-  },
-  resources: {
-    title: "Resources",
-    path: "/resources",
-    columns: ["full_name", "email", "department_id", "is_active"],
-    fields: [
-      { key: "full_name", label: "Full name", type: "text", required: true },
-      { key: "email", label: "Email", type: "email" },
-      { key: "department_id", label: "Department", type: "ref", refPath: "/departments", refLabel: "name" },
       { key: "is_active", label: "Active", type: "checkbox" },
     ],
   },

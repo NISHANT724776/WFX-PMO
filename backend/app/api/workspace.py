@@ -1,13 +1,13 @@
 """Comments and attachments on any managed record, and the actions that move a Needs-Attention action item along."""
 import re
 import uuid
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.lifecycle import MANAGED, load, spec_for
@@ -18,7 +18,8 @@ from app.core.audit import row_to_dict, write_audit
 from app.core.deps import get_db, require
 from app.core.storage import get_storage
 from app.db.base import utcnow
-from app.models import User
+from app.models import AuditLog, Notification, Product, ProjectPhase, User, WorkItemPerson
+from app.models.canonical import WorkItem
 from app.models.workspace import ActionItem, Attachment, Comment, WeekPlanItem
 
 router = APIRouter()
@@ -46,6 +47,7 @@ class CommentIn(BaseModel):
     entity_type: str
     entity_id: uuid.UUID
     body: str = Field(min_length=1, max_length=4000)
+    mentions: list[uuid.UUID] = Field(default_factory=list, max_length=20)  # people tagged with @ in the text
 
 
 @router.get("/{project_id}/comments")
@@ -66,8 +68,35 @@ def add_comment(project_id: uuid.UUID, body: CommentIn, db: Session = Depends(ge
     db.add(c)
     db.flush()
     write_audit(db, user, "comment", body.entity_type, body.entity_id, after={"comment_id": str(c.id), "body": text[:200]})
+    _tell_about_comment(db, user, project_id, body, text)
     db.commit()
     return _comment_out(c)
+
+
+def _tell_about_comment(db: Session, author: User, project_id: uuid.UUID, body: CommentIn, text: str) -> None:
+    """People tagged with @ get a notification and an e-mail; people following the task get an in-app notification. Never the author."""
+    from app.core.deps import accessible_project_ids
+    from app.core.escalation import notify
+
+    title = None
+    if body.entity_type == "work_item":
+        w = db.get(WorkItem, body.entity_id)
+        title = w.title if w is not None else None
+    what = f"\u201c{title}\u201d" if title else "a record"
+    link = f"/projects/{project_id}?tab=Plan&task={body.entity_id}" if body.entity_type == "work_item" else f"/projects/{project_id}"
+    who = author.full_name or author.email
+    told: set[uuid.UUID] = {author.id}
+    for uid in dict.fromkeys(body.mentions):
+        u = db.get(User, uid)
+        allowed = accessible_project_ids(db, u) if u is not None else set()
+        if u is None or u.status != "ACTIVE" or (allowed is not None and project_id not in allowed) or uid in told:
+            continue
+        told.add(uid)
+        notify(db, u, "mention", f"{who} mentioned you on {what}", text[:300], link, project_id, body.entity_id if body.entity_type == "work_item" else None)
+    if body.entity_type == "work_item":
+        followers = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == body.entity_id)))
+        for uid in followers - told:
+            db.add(Notification(user_id=uid, kind="comment", title=f"{who} commented on {what}", body=text[:300], link=link, project_id=project_id, work_item_id=body.entity_id))
 
 
 @router.delete("/{project_id}/comments/{cid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -132,6 +161,28 @@ def download_attachment(project_id: uuid.UUID, aid: uuid.UUID, db: Session = Dep
         raise HTTPException(status.HTTP_404_NOT_FOUND, "The stored file is missing")
     # always a download, never rendered in the browser
     return FileResponse(path, media_type="application/octet-stream", filename=a.filename, headers={"X-Content-Type-Options": "nosniff"})
+
+
+PREVIEWABLE = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8"}
+
+
+@router.get("/{project_id}/attachments/{aid}/preview")
+def preview_attachment(project_id: uuid.UUID, aid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("comments:read"))):
+    """Shows an image, a PDF or a text file in the browser. Only these safe types are ever served inline; everything else must be downloaded."""
+    project_or_404(db, user, project_id)
+    a = db.get(Attachment, aid)
+    if a is None or a.project_id != project_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attachment not found")
+    ext = ("." + a.filename.rsplit(".", 1)[-1].lower()) if "." in a.filename else ""
+    if ext not in PREVIEWABLE:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "There is no preview for this type of file. Download it instead.")
+    path = get_storage().path(a.storage_name)
+    if not path.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "The stored file is missing")
+    headers = {"X-Content-Type-Options": "nosniff", "Content-Disposition": "inline", "Cache-Control": "private, no-store"}
+    if ext != ".pdf":
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
+    return FileResponse(path, media_type=PREVIEWABLE[ext], headers=headers)
 
 
 @router.delete("/{project_id}/attachments/{aid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -229,3 +280,104 @@ def move_week(project_id: uuid.UUID, rid: uuid.UUID, body: MoveWeek, db: Session
     write_audit(db, user, "move_week", "week_plan_item", o.id, before=before, after=row_to_dict(o))
     db.commit()
     return _out(MANAGED["week_plan_item"], o, date.today(), project.delay_grace_days or 0)
+
+
+# ------------------------------------------------------------------ activity feed and following
+_QUIET = {"updated_at", "created_at", "sort_order", "match_key", "raw_values", "version", "id", "escalated_at", "escalation_step", "imported_at", "source_file", "import_batch_id",
+          "deleted_at", "archived_at", "state", "lifecycle_state", "kind"}
+_LABEL = {"title": "name", "status_raw": "status", "status_category": None, "planned_start": "planned start", "planned_finish": "planned finish", "revised_start": "revised start",
+          "revised_finish": "revised finish", "actual_start": "actual start", "actual_finish": "actual finish", "responsible_user_id": "responsible person", "notification_user_id": "notification user",
+          "phase_id": "milestone", "product_id": "product", "parent_id": "parent task", "delivery_mode": "mode", "owner_name": "owner", "responsible_party": "owner party",
+          "percent_complete": "percent complete", "location_label": "location", "location_id": None, "delay_reason": "delay reason", "duration_days": "duration (days)"}
+
+
+def _activity_rows(db: Session, project_id: uuid.UUID, entity_type: str, entity_id: uuid.UUID, size: int) -> list[dict]:
+    rows = db.scalars(select(AuditLog).where(AuditLog.entity_type == entity_type, AuditLog.entity_id == str(entity_id)).order_by(AuditLog.at.desc()).limit(size)).all()
+    uids = set()
+    for r in rows:
+        for d in (r.before or {}, r.after or {}):
+            for k in ("responsible_user_id", "notification_user_id"):
+                if d.get(k):
+                    uids.add(uuid.UUID(str(d[k])))
+    names = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_(uids)))} if uids else {}
+    emails = {r.user_email for r in rows if r.user_email}
+    by_email = {u.email: u.full_name for u in db.scalars(select(User).where(User.email.in_(emails)))} if emails else {}
+    phases = {str(p.id): p.name for p in db.scalars(select(ProjectPhase).where(ProjectPhase.project_id == project_id))}
+    products = {str(p.id): p.code for p in db.scalars(select(Product))}
+
+    def show(key: str, v):
+        if v in (None, ""):
+            return "empty"
+        if key in ("responsible_user_id", "notification_user_id"):
+            return names.get(uuid.UUID(str(v)), "someone")
+        if key == "phase_id":
+            return phases.get(str(v), "a milestone")
+        if key == "product_id":
+            return products.get(str(v), "a product")
+        return str(v)
+
+    out = []
+    for r in rows:
+        who = by_email.get(r.user_email or "", r.user_email or "System")
+        item = {"id": str(r.id), "at": r.at.replace(tzinfo=r.at.tzinfo or timezone.utc).isoformat(), "who": who, "action": r.action, "summary": "", "changes": []}
+        a, b = r.before or {}, r.after or {}
+        if r.action == "update":
+            for k in sorted(set(a) | set(b)):
+                if k in _QUIET or _LABEL.get(k, k) is None or a.get(k) == b.get(k):
+                    continue
+                item["changes"].append({"label": _LABEL.get(k, k.replace("_", " ")), "from": show(k, a.get(k)), "to": show(k, b.get(k))})
+            if not item["changes"]:
+                continue
+            item["summary"] = "changed " + ", ".join(c["label"] for c in item["changes"][:3]) + (" and more" if len(item["changes"]) > 3 else "")
+        elif r.action == "comment":
+            item["summary"] = "commented"
+            item["text"] = (b.get("body") or "")[:200]
+        elif r.action == "attach":
+            item["summary"] = f"attached {b.get('filename', 'a file')}"
+        elif r.action == "detach":
+            item["summary"] = f"removed {a.get('filename', 'a file')}"
+        else:
+            item["summary"] = {"create": "created this", "delete": "deleted this", "restore": "restored this", "archive": "archived this", "duplicate": "duplicated this", "comment_delete": "removed a comment"}.get(r.action, r.action.replace("_", " "))
+        out.append(item)
+    return out
+
+
+@router.get("/{project_id}/activity")
+def activity(project_id: uuid.UUID, entity_type: str, entity_id: uuid.UUID, size: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), user: User = Depends(require("comments:read"))):
+    """Who did what to a record and when, newest first: changes (old to new), comments, files."""
+    _target(db, user, project_id, entity_type, entity_id)
+    return {"items": _activity_rows(db, project_id, entity_type, entity_id, size)}
+
+
+class FollowIn(BaseModel):
+    follow: bool
+
+
+def _follow_state(db: Session, user: User, wid: uuid.UUID) -> dict:
+    rows = db.execute(select(WorkItemPerson.user_id, User.full_name).join(User, User.id == WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == wid, WorkItemPerson.kind == "notification")).all()
+    return {"following": any(uid == user.id for uid, _ in rows), "count": len(rows), "people": [n for _, n in rows][:8]}
+
+
+@router.get("/{project_id}/follow/{wid}")
+def follow_state(project_id: uuid.UUID, wid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    _target(db, user, project_id, "work_item", wid)
+    return _follow_state(db, user, wid)
+
+
+@router.put("/{project_id}/follow/{wid}")
+def set_follow(project_id: uuid.UUID, wid: uuid.UUID, body: FollowIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """Follow or stop following a task: you are told about its comments. This is the same list as the Plan's 'Notification user' column."""
+    w = _target(db, user, project_id, "work_item", wid)
+    mine = db.scalar(select(WorkItemPerson).where(WorkItemPerson.work_item_id == wid, WorkItemPerson.user_id == user.id, WorkItemPerson.kind == "notification"))
+    if body.follow and mine is None:
+        n = db.scalar(select(func.count()).select_from(WorkItemPerson).where(WorkItemPerson.work_item_id == wid, WorkItemPerson.kind == "notification")) or 0
+        db.add(WorkItemPerson(work_item_id=wid, user_id=user.id, kind="notification", position=n))
+        if w.notification_user_id is None:
+            w.notification_user_id = user.id
+    elif not body.follow and mine is not None:
+        db.delete(mine)
+        db.flush()
+        if w.notification_user_id == user.id:
+            w.notification_user_id = db.scalar(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == wid, WorkItemPerson.kind == "notification").order_by(WorkItemPerson.position))
+    db.commit()
+    return _follow_state(db, user, wid)

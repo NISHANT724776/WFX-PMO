@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, tokenStore } from "./api";
+import { ApiError, rawFetch, saveBlob } from "./api";
 
 export type Batch = {
   id: string;
@@ -112,35 +112,33 @@ export type Issue = {
 
 export type Suggestion = { key: string; label: string; reference: string; available: boolean; sources: string[]; missing: Record<string, string[]>; note: string | null };
 
-export async function uploadWorkbook(file: File): Promise<Batch> {
+export async function uploadWorkbook(file: File, strict = false): Promise<Batch> {
   const form = new FormData();
   form.append("file", file);
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}/api/v1/imports`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${tokenStore.get() ?? ""}` },
-      body: form,
-    });
-  } catch {
-    throw new ApiError(0, "Cannot reach the server. Is the API running?");
-  }
+  if (strict) form.append("strict", "teggra");
+  const res = await rawFetch("/imports", { method: "POST", body: form });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, typeof data?.detail === "string" ? data.detail : `Upload failed (${res.status})`);
   return data as Batch;
 }
 
 export async function downloadErrorReport(batchId: string, filename: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/v1/imports/${batchId}/errors.csv`, {
-    headers: { Authorization: `Bearer ${tokenStore.get() ?? ""}` },
-  });
+  const res = await rawFetch(`/imports/${batchId}/errors.csv`);
   if (!res.ok) throw new ApiError(res.status, "Could not download the error report");
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${filename.replace(/\.[^.]+$/, "")}-error-report.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(await res.blob(), `${filename.replace(/\.[^.]+$/, "")}-error-report.csv`);
 }
 
 export const fmtSize = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+export type TeggraIssue = { severity: "error" | "warning"; code: string; message: string; sheet: string | null; row: number | null; column: string | null };
+export type TeggraReport = { template: string; sheet: string; ok: boolean; errors: number; warnings: number; checked_rows: number; issues: TeggraIssue[]; truncated: boolean };
+
+/** Check a file against the frozen Teggra plan template without importing it. */
+export async function checkTeggra(file: File): Promise<TeggraReport> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await rawFetch("/import-templates/teggra/check", { method: "POST", body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, typeof data?.detail === "string" ? data.detail : `Check failed (${res.status})`);
+  return data as TeggraReport;
+}

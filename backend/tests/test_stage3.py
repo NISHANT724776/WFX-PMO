@@ -1,4 +1,5 @@
 """Stage 3: interactive Gantt back end (reschedule by drag/resize, dependency rules, critical milestones, phases, percent complete)."""
+import pytest
 from datetime import date
 
 from test_phase2 import get, setup_project
@@ -8,6 +9,14 @@ from test_stage1 import member
 API = "/api/v1"
 AS_OF = "2026-11-17"
 
+
+
+@pytest.fixture
+def every_day_works(client, admin):
+    """These tests are about date arithmetic, not holidays, and their dates include weekends: use a calendar with no weekly offs."""
+    cal = next(c for c in client.get(f"{API}/calendars", headers=admin).json()["items"] if c["is_default"])
+    r = client.patch(f"{API}/calendars/{cal['id']}", json={"version": cal["version"], "weekly_offs": []}, headers=admin)
+    assert r.status_code == 200, r.text
 
 def item(client, hdr, pid, wid):
     return get(client, hdr, f"/projects/{pid}/work-items/{wid}?as_of={AS_OF}")
@@ -26,7 +35,7 @@ def link(client, hdr, pid, pred, succ, lag=0):
 
 
 # ======================================================================= move and resize
-def test_move_and_resize_keep_the_baseline_and_record_revisions(client, admin):
+def test_move_and_resize_keep_the_baseline_and_record_revisions(every_day_works, client, admin):
     pid, _ = setup_project(client, admin)
     t = new_item(client, admin, pid, title="Blueprint", planned_start="2026-11-01", planned_finish="2026-11-10")
     r = resched(client, admin, pid, t["id"], start="2026-11-05", finish="2026-11-14")  # drag the whole bar
@@ -50,7 +59,7 @@ def test_move_and_resize_keep_the_baseline_and_record_revisions(client, admin):
     assert audit.count("create") >= 5 and "approve_revision" in audit
 
 
-def test_reschedule_validation(client, admin, make_user):
+def test_reschedule_validation(every_day_works, client, admin, make_user):
     pid, _ = setup_project(client, admin)
     t = new_item(client, admin, pid, title="T", planned_start="2026-11-01", planned_finish="2026-11-10")
     assert resched(client, admin, pid, t["id"], start="2026-11-12").status_code == 422  # finish would precede start
@@ -73,7 +82,7 @@ def test_reschedule_validation(client, admin, make_user):
     assert mv["effective_start"] == mv["effective_finish"] == "2026-12-05"
 
 
-def test_dependency_rules_while_scheduling(client, admin):
+def test_dependency_rules_while_scheduling(every_day_works, client, admin):
     pid, _ = setup_project(client, admin)
     a = new_item(client, admin, pid, title="A", planned_start="2026-11-01", planned_finish="2026-11-10")
     b = new_item(client, admin, pid, title="B", planned_start="2026-11-10", planned_finish="2026-11-20")

@@ -36,6 +36,7 @@ class ProjectPhase(IdMixin, TimestampMixin, Base):
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(300))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    grace_days: Mapped[int | None] = mapped_column(Integer)  # NULL = use the project value
     import_batch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("import_batches.id", ondelete="SET NULL"))
 
 
@@ -70,6 +71,12 @@ class WorkItem(LifecycleMixin, ImportedMixin, IdMixin, TimestampMixin, Base):
     # latest APPROVED revision (planned_* above stay the immutable baseline)
     revised_start: Mapped[date | None] = mapped_column(Date)
     revised_finish: Mapped[date | None] = mapped_column(Date)
+    grace_days: Mapped[int | None] = mapped_column(Integer)  # NULL = the phase value, then the project value
+    delay_reason: Mapped[str | None] = mapped_column(Text)
+    escalation_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # how many levels up a delayed task has been moved (0 = not escalated)
+    escalated_at: Mapped[date | None] = mapped_column(Date)  # the day of the last move
+    responsible_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)  # the person responsible (Plan column "Responsible")
+    notification_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)  # who is told when it slips (Plan column "Notification user")
 
 
 class TrackerEvent(ImportedMixin, IdMixin, TimestampMixin, Base):

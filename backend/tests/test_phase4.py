@@ -2,6 +2,7 @@
 import io
 import re
 import warnings
+import pytest
 from collections import Counter
 from datetime import date, timedelta
 
@@ -18,6 +19,14 @@ AO = date.fromisoformat(AS_OF)
 GATE = re.compile(r"sign[\s-]?off|approval|acceptance|go[\s-]?live", re.I)
 PAIRS = {"PLM": (4, 5), "ERP": (6, 7), "PLAN": (8, 9), "WMS": (10, 11), "MES": (12, 13), "FINANCE": (14, 15)}
 
+
+
+@pytest.fixture
+def every_day_works(client, admin):
+    """These tests are about date arithmetic, not holidays, and their dates include weekends: use a calendar with no weekly offs."""
+    cal = next(c for c in client.get(f"{API}/calendars", headers=admin).json()["items"] if c["is_default"])
+    r = client.patch(f"{API}/calendars/{cal['id']}", json={"version": cal["version"], "weekly_offs": []}, headers=admin)
+    assert r.status_code == 200, r.text
 
 def dt(v):
     return v.date() if hasattr(v, "date") else None
@@ -270,7 +279,7 @@ def test_delay_dashboard_matches_independent_counts_by_source(client, admin):
     assert any(b["party"] == "wfx" for b in p["by_party"])
 
 
-def test_delays_never_hide_slippage_and_pending_items_join_in(client, admin):
+def test_delays_never_hide_slippage_and_pending_items_join_in(every_day_works, client, admin):
     pid, _ = full_setup(client, admin)
     late = next(i for i in get(client, admin, f"/projects/{pid}/work-items?size=500&as_of={AS_OF}")["items"] if i["is_overdue"])
     base = dash(client, admin, pid, "delays")

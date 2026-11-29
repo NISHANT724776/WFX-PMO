@@ -15,7 +15,7 @@ from app.core.audit import write_audit
 from app.core.deps import accessible_project_ids, ensure_project_access, get_db, require
 from app.core.storage import get_storage
 from app.models import ImportBatch, MappingTemplate, UploadedSheet, User, ValidationIssue
-from app.modules.excel_intel import committer, service
+from app.modules.excel_intel import committer, service, teggra_template
 from app.modules.excel_intel.catalog import CLASS_LABEL, ENTITIES
 from app.modules.excel_intel.reader import UnsafeFileError, check_upload
 from app.schemas.common import ORMModel
@@ -35,7 +35,7 @@ def _batch(db: Session, user: User, batch_id: uuid.UUID) -> ImportBatch:
 
 
 def _can_see(db: Session, user: User, b: ImportBatch) -> bool:
-    if b.uploaded_by == user.id or user.role.is_global_scope:
+    if b.uploaded_by == user.id or user.is_global:
         return True
     allowed = accessible_project_ids(db, user)
     return b.project_id is not None and allowed is not None and b.project_id in allowed
@@ -81,6 +81,7 @@ async def upload(
     file: UploadFile = File(...),
     project_id: Optional[uuid.UUID] = Form(None),
     purpose: Optional[str] = Form(None),
+    strict: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(require("imports:upload")),
 ):
@@ -100,6 +101,10 @@ async def upload(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
     if project_id is not None:
         ensure_project_access(db, user, project_id)
+    if strict == "teggra":
+        rep = _teggra_check(name, data)
+        if not rep["ok"]:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"This file does not follow the {teggra_template.VERSION}: {rep['errors']} error(s). Run the template check to see each one.")
     sha = hashlib.sha256(data).hexdigest()
     stored = get_storage().save(data, ext)
     b = ImportBatch(filename=name, stored_name=stored, size_bytes=len(data), sha256=sha, ext=ext, uploaded_by=user.id,
@@ -121,7 +126,7 @@ def list_imports(
     db: Session = Depends(get_db), user: User = Depends(require("imports:read")),
 ):
     stmt = select(ImportBatch)
-    if not user.role.is_global_scope:
+    if not user.is_global:
         allowed = accessible_project_ids(db, user) or set()
         stmt = stmt.where((ImportBatch.uploaded_by == user.id) | (ImportBatch.project_id.in_(allowed or {uuid.UUID(int=0)})))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
@@ -139,7 +144,7 @@ def delete_import(batch_id: uuid.UUID, db: Session = Depends(get_db), user: User
     b = _batch(db, user, batch_id)
     if b.status == "committed":
         raise HTTPException(status.HTTP_409_CONFLICT, "A committed import cannot be deleted; roll it back first")
-    if b.uploaded_by != user.id and not user.role.is_global_scope:
+    if b.uploaded_by != user.id and not user.is_global:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the uploader can delete this import")
     get_storage().delete(b.stored_name) if b.status != "rolled_back" else None
     write_audit(db, user, "import_delete", "import_batch", b.id, before={"filename": b.filename})
@@ -317,6 +322,28 @@ def errors(batch_id: uuid.UUID, sheet_id: Optional[uuid.UUID] = None, severity: 
     return {"items": [_issue_out(i, names) for i in rows], "total": total, "page": page, "size": size}
 
 
+QUALITY_LABELS = {
+    "placeholder_date": "Placeholder dates (such as 1899) treated as empty",
+    "unknown_date": "Dates written as TBA / unknown, stored empty",
+    "invalid_date": "Text that is not a valid date",
+    "invalid_number": "Text where a number was expected",
+    "similar_values": "Spellings that look like the same value (not merged)",
+    "unknown_mode": "Onsite / Online values not recognised",
+}
+
+
+@router.get("/{batch_id}/quality")
+def quality(batch_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("imports:read"))):
+    """Issues grouped by kind, so a reviewer sees the shape of the data problems before reading single rows."""
+    b = _batch(db, user, batch_id)
+    rows = db.execute(select(ValidationIssue.code, ValidationIssue.severity, func.count(), func.min(ValidationIssue.message))
+                      .where(ValidationIssue.batch_id == b.id).group_by(ValidationIssue.code, ValidationIssue.severity)).all()
+    order = {"error": 0, "warning": 1, "info": 2}
+    items = [{"code": c, "severity": sev, "count": n, "label": QUALITY_LABELS.get(c, c.replace("_", " ").capitalize()), "example": m} for c, sev, n, m in rows]
+    items.sort(key=lambda x: (order.get(x["severity"], 3), -x["count"]))
+    return {"items": items, "total": sum(i["count"] for i in items)}
+
+
 def _issue_out(i: ValidationIssue, names: dict) -> dict:
     return {"id": i.id, "sheet": names.get(i.sheet_id), "row": i.row_number, "column": i.column_header, "field": i.field,
             "severity": i.severity, "code": i.code, "message": i.message, "raw_value": i.raw_value, "rejects_row": i.rejects_row}
@@ -410,6 +437,29 @@ def rollback(batch_id: uuid.UUID, db: Session = Depends(get_db), user: User = De
 
 
 # ----------------------------------------------------------------- templates
+def _teggra_check(name: str, data: bytes) -> dict:
+    from app.modules.master_import.service import load_grids
+    try:
+        return teggra_template.check(load_grids(name, data))
+    except UnsafeFileError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
+
+
+@templates_router.get("/teggra")
+def teggra_blank(_: User = Depends(require("imports:upload"))):
+    return Response(teggra_template.blank_xlsx(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="WFX_Teggra_Plan_Template_v1.xlsx"'})
+
+
+@templates_router.post("/teggra/check")
+async def teggra_check(file: UploadFile = File(...), _: User = Depends(require("imports:upload"))):
+    limit = get_settings().max_upload_mb * 1024 * 1024
+    data = await file.read(limit + 1)
+    if not data or len(data) > limit:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "File is empty or too large")
+    return _teggra_check((file.filename or "upload").replace("\\", "/").split("/")[-1][:300], data)
+
+
 @templates_router.get("")
 def list_templates(db: Session = Depends(get_db), _: User = Depends(require("imports:read"))):
     return [{"id": t.id, "name": t.name, "created_at": t.created_at, "sheets": [s["name"] for s in t.definition.get("sheets", [])]}

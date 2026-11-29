@@ -24,16 +24,51 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return False
 
 
-def create_access_token(user_id: str) -> str:
+def needs_rehash(password_hash: str) -> bool:
+    """True when the stored hash uses older argon2 parameters than we use now, so it is upgraded on the next sign-in."""
+    try:
+        return _ph.check_needs_rehash(password_hash)
+    except InvalidHashError:
+        return True
+
+
+def create_access_token(user_id: str, session_id: str | None = None) -> str:
     s = get_settings()
-    exp = datetime.now(timezone.utc) + timedelta(minutes=s.access_token_minutes)
-    return jwt.encode({"sub": user_id, "exp": exp}, s.secret_key, algorithm=ALGORITHM)
+    now = datetime.now(timezone.utc)
+    claims = {"sub": user_id, "iat": now, "exp": now + timedelta(minutes=s.access_token_minutes)}
+    if session_id:
+        claims["sid"] = session_id
+    return jwt.encode(claims, s.secret_key, algorithm=ALGORITHM)
+
+
+def decode_access(token: str) -> tuple[dict | None, str]:
+    """(claims, "ok") for a good token, (None, "expired") for one that only ran out of time, (None, "invalid") otherwise."""
+    try:
+        payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]})
+    except jwt.ExpiredSignatureError:
+        return None, "expired"
+    except jwt.PyJWTError:
+        return None, "invalid"
+    if payload.get("purpose"):  # an MFA ticket is not an access token
+        return None, "invalid"
+    return payload, "ok"
 
 
 def decode_access_token(token: str) -> str | None:
+    payload, state = decode_access(token)
+    sub = payload.get("sub") if payload else None
+    return sub if state == "ok" and isinstance(sub, str) else None
+
+
+def create_mfa_ticket(user_id: str, remember: bool) -> str:
+    """Proof that the password step passed. Five minutes, good only for the MFA step."""
+    exp = datetime.now(timezone.utc) + timedelta(minutes=5)
+    return jwt.encode({"sub": user_id, "exp": exp, "purpose": "mfa", "remember": remember}, get_settings().secret_key, algorithm=ALGORITHM)
+
+
+def decode_mfa_ticket(ticket: str) -> dict | None:
     try:
-        payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM])
+        p = jwt.decode(ticket, get_settings().secret_key, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]})
     except jwt.PyJWTError:
         return None
-    sub = payload.get("sub")
-    return sub if isinstance(sub, str) else None
+    return p if p.get("purpose") == "mfa" else None

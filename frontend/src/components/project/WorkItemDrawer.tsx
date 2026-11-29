@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { Discussion, LifecycleBar } from "@/components/manage/Workspace";
 import { useToast } from "@/components/Toast";
 import { useDirtyGuard, useUnsaved } from "@/components/Unsaved";
@@ -13,7 +15,8 @@ type Flex = { definition_id: string; label: string; field_type: string; options:
 
 export type Prefill = { phase_id?: string | null; parent_id?: string | null; kind?: "task" | "milestone" };
 
-export default function WorkItemDrawer({ projectId, itemId, phases, products, prefill, onClose, onChanged }: {
+export default function WorkItemDrawer({ projectId, itemId, phases, products, prefill, onClose, onChanged, onOpen }: {
+  onOpen?: (id: string) => void;
   prefill?: Prefill; projectId: string; itemId: string | null; phases: Row[]; products: Row[]; onClose: () => void; onChanged: () => Promise<void> | void;
 }) {
   const { can } = useAuth();
@@ -33,20 +36,34 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
   const after = async () => { await load(); await onChanged(); };
   const unsaved = useUnsaved();
   const requestClose = () => { if (!unsaved.confirmLeave("Discard your unsaved changes?")) return; onClose(); };
+  const openOther = (id: string) => { if (!unsaved.confirmLeave("Discard your unsaved changes?")) return; onOpen?.(id); };
+  useEffect(() => { // Escape closes the pop-up wherever focus is
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") requestClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
 
-  return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
-      <aside className="h-full w-full max-w-xl overflow-y-auto bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-start justify-between">
-          <h2 className="pr-4 text-base font-semibold text-blue-950">{itemId ? d?.title ?? "Loading…" : prefill?.parent_id ? "New subtask" : prefill?.kind === "milestone" ? "New milestone" : "New task"}</h2>
-          <button className="text-slate-500 hover:text-slate-900" onClick={requestClose} aria-label="Close">✕</button>
+  // rendered at the page root: an animated ancestor (transform) would otherwise turn `fixed` into "inside the page" and push the pop-up far down a long plan
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={itemId ? d?.title ?? "Task" : "New task"} className="fixed inset-0 z-40 bg-white" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
+      <aside className="h-full w-full overflow-y-auto bg-white" onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50" onClick={requestClose}>← Back to plan</button>
+            {d?.parent_id && onOpen && <button type="button" className="shrink-0 rounded-md px-2 py-1.5 text-sm text-blue-900 underline" onClick={() => openOther(d.parent_id!)}>↑ Parent task</button>}
+            <h2 className="truncate text-lg font-semibold text-blue-950">{itemId ? d?.title ?? "Loading…" : prefill?.parent_id ? "New sub-task" : prefill?.kind === "milestone" ? "New milestone" : "New task"}{d?.kind === "milestone" ? <span className="ml-2 text-sm font-normal text-slate-500">milestone</span> : null}</h2>
+          </div>
+          <button className="rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={requestClose} aria-label="Close">✕</button>
         </div>
+        <div className="mx-auto max-w-5xl px-5 py-5 sm:px-8">
         <ErrorBox message={error} />
         {!itemId ? (
           <CreateForm prefill={prefill} projectId={projectId} phases={phases} products={products} statuses={statuses} onDone={async () => { await onChanged(); onClose(); }} setError={setError} />
         ) : d && (
           <>
             <EditForm d={d} projectId={projectId} phases={phases} products={products} statuses={statuses} canWrite={canWrite} onSaved={after} setError={setError} />
+            <SubTasks d={d} projectId={projectId} canWrite={canWrite} onChanged={onChanged} onOpen={onOpen ? openOther : undefined} setError={setError} />
+            <Assignees d={d} projectId={projectId} canWrite={canWrite} onChanged={onChanged} setError={setError} />
             <Revisions d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
             <Dependencies d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
             <FlexFields entity="work_item" id={d.id} canWrite={canWrite} setError={setError} />
@@ -54,20 +71,53 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
             <LifecycleBar projectId={projectId} type="work_item" id={d.id} state="active" onDone={after} onGone={async () => { await onChanged(); onClose(); }} setError={setError} />
           </>
         )}
+        </div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
+type TeamMember = { id: string; full_name: string; designation: string | null; level?: string | null; assignable: boolean };
+const PARTIES = ["WFX", "Customer", "Partner"];
+function useTeam(projectId: string) {
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  useEffect(() => { api<{ items: TeamMember[] }>(`/projects/${projectId}/team`).then((r) => setTeam(r.items)).catch(() => {}); }, [projectId]);
+  return team;
+}
+
+function PeopleFields({ v, set, team, disabled, current }: { v: { responsible_party: string; responsible_user_id: string; notification_user_id: string }; set: (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void; team: TeamMember[]; disabled?: boolean; current?: { responsible_user_id: string | null } }) {
+  return (
+    <>
+      <Label text="Owner (WFX / Customer / Partner)"><Select disabled={disabled} value={v.responsible_party} onChange={set("responsible_party")}><option value="">—</option>{v.responsible_party && !PARTIES.includes(v.responsible_party) && <option value={v.responsible_party}>{v.responsible_party}</option>}{PARTIES.map((x) => <option key={x} value={x}>{x}</option>)}</Select></Label>
+      <Label text="Responsible (person)"><Select disabled={disabled} value={v.responsible_user_id} onChange={set("responsible_user_id")}><option value="">—</option>{team.filter((m) => m.assignable || m.id === current?.responsible_user_id).map((m) => <option key={m.id} value={m.id}>{m.full_name}{m.level ? ` (${m.level})` : ""}</option>)}</Select></Label>
+      <Label text="Notification user"><Select disabled={disabled} value={v.notification_user_id} onChange={set("notification_user_id")}><option value="">—</option>{team.map((m) => <option key={m.id} value={m.id}>{m.full_name}{m.level ? ` (${m.level})` : ""}</option>)}</Select></Label>
+    </>
+  );
+}
+
+function useMilestones(projectId: string, exceptId?: string) {
+  const [list, setList] = useState<{ id: string; title: string }[]>([]);
+  useEffect(() => { api<{ items: WorkItem[] }>(`/projects/${projectId}/work-items${qs({ kind: "milestone", size: 500 })}`).then((r) => setList(r.items.filter((i) => i.id !== exceptId).map((i) => ({ id: i.id, title: i.title })))).catch(() => {}); }, [projectId, exceptId]);
+  return list;
+}
+
 function CreateForm({ prefill, projectId, phases, products, statuses, onDone, setError }: { prefill?: Prefill; projectId: string; phases: Row[]; products: Row[]; statuses: Status[]; onDone: () => Promise<void>; setError: (m: string | null) => void }) {
-  const [v, setV] = useState({ title: "", kind: prefill?.kind ?? "task", phase_id: prefill?.phase_id ?? "", parent_id: prefill?.parent_id ?? "", product_id: "", responsible_party: "", owner_name: "", planned_start: "", planned_finish: "", delivery_mode: "", status: "not_started" });
+  const [v, setV] = useState({ title: "", kind: prefill?.kind ?? "task", phase_id: prefill?.phase_id ?? "", parent_id: prefill?.parent_id ?? "", product_id: "", responsible_party: "", responsible_user_id: "", notification_user_id: "", planned_start: "", planned_finish: "", delivery_mode: "", status: "not_started" });
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
   const toast = useToast();
+  const milestones = useMilestones(projectId);
+  const team = useTeam(projectId);
   useDirtyGuard(!!v.title.trim());
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null);
     const body = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === "" ? null : x]));
-    try { await api(`/projects/${projectId}/work-items`, { method: "POST", body }); toast.ok("Task created"); await onDone(); }
+    try {
+      const r = await api<{ date_adjustments?: { from: string; to: string; because: string }[] }>(`/projects/${projectId}/work-items`, { method: "POST", body });
+      const moved = r.date_adjustments ?? [];
+      toast.ok(moved.length ? `Task created. ${moved.map((a) => `${fmt(a.from)} moved to ${fmt(a.to)} (${a.because})`).join("; ")}` : "Task created");
+      await onDone();
+    }
     catch (err) { setError(err instanceof Error ? err.message : "Create failed"); }
   }
   return (
@@ -76,10 +126,10 @@ function CreateForm({ prefill, projectId, phases, products, statuses, onDone, se
       <div className="grid grid-cols-2 gap-3">
         <Label text="Type"><Select value={v.kind} onChange={set("kind")}><option value="task">Task</option><option value="milestone">Milestone</option></Select></Label>
         <Label text="Phase"><Select value={v.phase_id} onChange={set("phase_id")}><option value="">—</option>{phases.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.name)}</option>)}</Select></Label>
+        {v.kind === "task" && <Label text="Under milestone"><Select value={v.parent_id} onChange={set("parent_id")}><option value="">— none —</option>{milestones.map((m) => <option key={m.id} value={m.id}>{m.title.slice(0, 70)}</option>)}</Select></Label>}
         <Label text="Product"><Select value={v.product_id} onChange={set("product_id")}><option value="">All products</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
         <Label text="Status"><Select value={v.status} onChange={set("status")}>{statuses.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}</Select></Label>
-        <Label text="Responsible party"><Input value={v.responsible_party} onChange={set("responsible_party")} placeholder="WFX / Tegra / JOINT" /></Label>
-        <Label text="Owner"><Input value={v.owner_name} onChange={set("owner_name")} /></Label>
+        <PeopleFields v={v} set={set} team={team} />
         <Label text="Planned start (baseline)"><Input type="date" value={v.planned_start} onChange={set("planned_start")} /></Label>
         <Label text="Planned finish (baseline)"><Input type="date" value={v.planned_finish} onChange={set("planned_finish")} /></Label>
         <Label text="Onsite / Online"><Select value={v.delivery_mode} onChange={set("delivery_mode")}><option value="">—</option><option value="onsite">Onsite</option><option value="online">Online</option></Select></Label>
@@ -91,7 +141,9 @@ function CreateForm({ prefill, projectId, phases, products, statuses, onDone, se
 }
 
 function EditForm({ d, projectId, phases, products, statuses, canWrite, onSaved, setError }: { d: WorkItemDetail; projectId: string; phases: Row[]; products: Row[]; statuses: Status[]; canWrite: boolean; onSaved: () => Promise<void>; setError: (m: string | null) => void }) {
-  const initial = () => ({ title: d.title, phase_id: d.phase_id ?? "", product_id: d.product_id ?? "", responsible_party: d.responsible_party ?? "", owner_name: d.owner_name ?? "", delivery_mode: d.delivery_mode ?? "", actual_start: d.actual_start ?? "", actual_finish: d.actual_finish ?? "", percent_complete: d.percent_complete == null ? "" : String(d.percent_complete), status: statuses.find((s) => s.label === d.status_raw)?.code ?? "", remarks: d.remarks ?? "", location_label: d.location_label ?? "" });
+  const milestones = useMilestones(projectId, d.id);
+  const team = useTeam(projectId);
+  const initial = () => ({ title: d.title, parent_id: d.parent_id ?? "", phase_id: d.phase_id ?? "", product_id: d.product_id ?? "", responsible_party: d.responsible_party ?? "", responsible_user_id: d.responsible_user_id ?? "", notification_user_id: d.notification_user_id ?? "", delivery_mode: d.delivery_mode ?? "", actual_start: d.actual_start ?? "", actual_finish: d.actual_finish ?? "", percent_complete: d.percent_complete == null ? "" : String(d.percent_complete), status: statuses.find((s) => s.label === d.status_raw)?.code ?? "", remarks: d.remarks ?? "", location_label: d.location_label ?? "" });
   const [v, setV] = useState(initial);
   useEffect(() => setV(initial()), [d, statuses]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
@@ -117,10 +169,10 @@ function EditForm({ d, projectId, phases, products, statuses, canWrite, onSaved,
       <div className="grid grid-cols-2 gap-3">
         <Label text="Status"><Select disabled={dis} value={v.status} onChange={set("status")}><option value="">{d.status_raw ?? "—"}</option>{statuses.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}</Select></Label>
         <Label text="Phase"><Select disabled={dis} value={v.phase_id} onChange={set("phase_id")}><option value="">—</option>{phases.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.name)}</option>)}</Select></Label>
+        {d.kind === "task" && <Label text="Under milestone"><Select disabled={dis} value={v.parent_id} onChange={set("parent_id")}><option value="">— none —</option>{milestones.map((m) => <option key={m.id} value={m.id}>{m.title.slice(0, 70)}</option>)}</Select></Label>}
         <Label text="Product"><Select disabled={dis} value={v.product_id} onChange={set("product_id")}><option value="">All products</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
         <Label text="Onsite / Online"><Select disabled={dis} value={v.delivery_mode} onChange={set("delivery_mode")}><option value="">—</option><option value="onsite">Onsite</option><option value="online">Online</option></Select></Label>
-        <Label text="Responsible party"><Input disabled={dis} value={v.responsible_party} onChange={set("responsible_party")} /></Label>
-        <Label text="Owner"><Input disabled={dis} value={v.owner_name} onChange={set("owner_name")} /></Label>
+        <PeopleFields v={v} set={set} team={team} disabled={dis} current={{ responsible_user_id: d.responsible_user_id ?? null }} />
         <Label text="Location"><Input disabled={dis} value={v.location_label} onChange={set("location_label")} /></Label>
         <span />
         <Label text="Actual start"><Input disabled={dis} type="date" value={v.actual_start} onChange={set("actual_start")} /></Label>
@@ -240,6 +292,124 @@ export function FlexFields({ entity, id, canWrite, setError }: { entity: string;
         ))}
       </div>
       {canWrite && <div className="mt-2 flex items-center gap-3"><Button onClick={save}>Save custom fields</Button>{saved && <span className="text-xs text-green-700">Saved</span>}</div>}
+    </section>
+  );
+}
+
+
+type Person = { id: string; full_name: string; email: string; designation: string | null; account_type: string; level?: string | null; assignable?: boolean };
+type AssignRow = { user_id: string; full_name: string; role: "owner" | "helper" };
+
+/** The assign grid: one row per team member, one owner and any number of helpers. Every tick is saved at once. */
+export function Assignees({ d, projectId, canWrite, onChanged, setError }: { d: { id: string }; projectId: string; canWrite: boolean; onChanged: () => Promise<void> | void; setError: (m: string | null) => void }) {
+  const [team, setTeam] = useState<Person[] | null>(null);
+  const [hasTeam, setHasTeam] = useState(true);
+  const router = useRouter();
+  const [rows, setRows] = useState<AssignRow[]>([]);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => {
+    api<{ team: Person[]; assignees: AssignRow[]; has_team?: boolean }>(`/projects/${projectId}/work-items/${d.id}/assignees`).then((r) => { setTeam(r.team); setRows(r.assignees); setHasTeam(r.has_team ?? true); }).catch((e) => { setTeam([]); setError(e instanceof Error ? e.message : "Could not load the team"); });
+  }, [projectId, d.id, setError]);
+  const owner = rows.find((r) => r.role === "owner")?.user_id ?? null;
+  const helpers = rows.filter((r) => r.role === "helper").map((r) => r.user_id);
+
+  async function save(nextOwner: string | null, nextHelpers: string[]) {
+    setBusy(true); setError(null);
+    try {
+      const r = await api<{ team: Person[]; assignees: AssignRow[] }>(`/projects/${projectId}/work-items/${d.id}/assignees`, { method: "PUT", body: { owner_user_id: nextOwner, helper_user_ids: nextHelpers } });
+      setRows(r.assignees); toast.ok("Assignment saved"); await onChanged();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save the assignment"); } finally { setBusy(false); }
+  }
+  const setOwner = (id: string | null) => save(id, helpers.filter((h) => h !== id));
+  const toggleHelper = (id: string) => save(owner, helpers.includes(id) ? helpers.filter((h) => h !== id) : [...helpers, id]);
+
+  const onTask = new Set(rows.map((r) => r.user_id));
+  const list = (team ?? []).filter((p) => p.assignable || onTask.has(p.id)).filter((p) => !q || `${p.full_name} ${p.designation ?? ""} ${p.level ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <section className="mb-6" aria-labelledby="assign-h">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h3 id="assign-h" className="text-sm font-semibold text-blue-950">Assign</h3>
+        {team && team.length > 6 && <Input aria-label="Find a person" className="max-w-48" placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} />}
+      </div>
+      <p className="mb-2 text-xs text-slate-500">One owner is accountable for the task; helpers work on it. You can assign people on the project hierarchy who are below you (see the Hierarchy tab).</p>
+      {team === null ? <p className="text-sm text-slate-500">Loading the team…</p> : !hasTeam && list.length === 0 ? (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-medium">This project has no hierarchy team, so there is nobody to assign yet.</p>
+          <p className="mt-0.5">Choose the team that works on this project. Its people get access, and you can then hand tasks down its levels.</p>
+          <button type="button" className="mt-2 rounded-md bg-blue-900 px-3 py-1.5 text-sm font-medium text-white" onClick={() => router.push(`/projects/${projectId}?tab=Hierarchy`)}>Choose the team</button>
+        </div>
+      ) : team.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">This project has no people yet. Add them on the Hierarchy tab.</p> : list.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">You can assign people below you on the project hierarchy, and nobody is there yet. Place them on the Hierarchy tab.</p> : (
+        <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200">
+          <table className="w-full text-left text-sm">
+            <thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-1.5 font-medium">Person</th><th className="px-3 py-1.5 text-center font-medium">Owner</th><th className="px-3 py-1.5 text-center font-medium">Helper</th></tr></thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.id} className="border-t border-slate-100">
+                  <td className="px-3 py-1.5"><div className="font-medium">{p.full_name}</div><div className="text-xs text-slate-500">{p.designation ?? p.account_type}{p.level ? ` · ${p.level}` : ""}</div></td>
+                  <td className="px-3 py-1.5 text-center"><input type="radio" name={`owner-${d.id}`} aria-label={`${p.full_name} is the owner`} disabled={!canWrite || busy} checked={owner === p.id} onChange={() => void setOwner(p.id)} onClick={() => { if (owner === p.id && canWrite && !busy) void setOwner(null); }} className="size-4 accent-blue-900" /></td>
+                  <td className="px-3 py-1.5 text-center"><input type="checkbox" aria-label={`${p.full_name} is a helper`} disabled={!canWrite || busy || owner === p.id} checked={helpers.includes(p.id)} onChange={() => void toggleHelper(p.id)} className="size-4 accent-blue-900" /></td>
+                </tr>
+              ))}
+              {list.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-center text-slate-500">Nobody matches.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+
+type SubRow = { id: string; title: string; status_raw: string | null; effective_finish: string | null; is_overdue: boolean; is_closed: boolean; assignees?: { full_name: string; role: string }[]; responsible_user_name?: string | null };
+
+/** The tasks under a milestone, or the sub-tasks under a task. Click one to open it; add more right here. */
+function SubTasks({ d, projectId, canWrite, onChanged, onOpen, setError }: { d: WorkItemDetail; projectId: string; canWrite: boolean; onChanged: () => Promise<void> | void; onOpen?: (id: string) => void; setError: (m: string | null) => void }) {
+  const [rows, setRows] = useState<SubRow[] | null>(null);
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const load = useCallback(() => api<{ items: SubRow[] }>(`/projects/${projectId}/work-items${qs({ parent_id: d.id, size: 200, as_of: today() })}`).then((r) => setRows(r.items)).catch(() => setRows([])), [projectId, d.id]);
+  useEffect(() => { void load(); }, [load]);
+  const noun = d.kind === "milestone" ? "task" : "sub-task";
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setBusy(true); setError(null);
+    try {
+      await api(`/projects/${projectId}/work-items`, { method: "POST", body: { title: title.trim(), kind: "task", parent_id: d.id, phase_id: d.phase_id, product_id: d.product_id, status: "not_started" } });
+      setTitle(""); toast.ok(`${noun[0].toUpperCase()}${noun.slice(1)} added`); await load(); await onChanged();
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not add"); } finally { setBusy(false); }
+  }
+
+  return (
+    <section className="mb-6" aria-labelledby="sub-h">
+      <h3 id="sub-h" className="mb-1 text-sm font-semibold text-blue-950">{d.kind === "milestone" ? "Tasks under this milestone" : "Sub-tasks"} {rows ? <span className="font-normal text-slate-500">({rows.length})</span> : null}</h3>
+      {rows === null ? <p className="text-sm text-slate-500">Loading…</p> : rows.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">No {noun}s yet.{canWrite ? " Add the first one below." : ""}</p> : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-1.5 font-medium">{noun[0].toUpperCase() + noun.slice(1)}</th><th className="px-3 py-1.5 font-medium">Assigned</th><th className="px-3 py-1.5 font-medium">Due</th><th className="px-3 py-1.5 font-medium">Status</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t border-slate-100 hover:bg-blue-50">
+                  <td className="px-3 py-1.5">{onOpen ? <button type="button" className="text-left font-medium text-blue-950 hover:underline" onClick={() => onOpen(r.id)}>{r.title}</button> : r.title}</td>
+                  <td className="px-3 py-1.5 text-slate-600">{r.assignees?.find((a) => a.role === "owner")?.full_name ?? r.responsible_user_name ?? "—"}</td>
+                  <td className={`whitespace-nowrap px-3 py-1.5 ${r.is_overdue ? "text-red-700" : ""}`}>{fmt(r.effective_finish)}</td>
+                  <td className="px-3 py-1.5">{r.status_raw ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {canWrite && (
+        <form onSubmit={add} className="mt-2 flex gap-2">
+          <Input aria-label={`New ${noun} title`} value={title} placeholder={`Add a ${noun}…`} onChange={(e) => setTitle(e.target.value)} />
+          <Button type="submit" disabled={busy || !title.trim()}>Add {noun}</Button>
+        </form>
+      )}
     </section>
   );
 }

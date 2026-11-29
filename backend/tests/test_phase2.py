@@ -32,7 +32,7 @@ def get(client, hdr, url):
 
 
 def setup_project(client, admin):
-    cust = client.post(f"{API}/customers", json={"code": "TEGRA", "name": "Tegra"}, headers=admin).json()
+    cust = client.post(f"{API}/customers", json={"contact_email": "ops@example.com", "code": "TEGRA", "name": "Tegra"}, headers=admin).json()
     prods = {}
     for code in ("PLM", "ERP", "PLAN", "WMS", "MES", "FINANCE"):
         prods[code] = client.post(f"{API}/products", json={"code": code, "name": code}, headers=admin).json()["id"]

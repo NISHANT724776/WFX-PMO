@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.core.permissions import PERMISSIONS, ROLE_MATRIX
+from app.core.permissions import CATALOGUE, role_defaults, PERMISSIONS, ROLE_MATRIX
 from app.core.security import MIN_PASSWORD_LENGTH, hash_password
 from app.models import Permission, Role, StatusConfig, User
 
@@ -31,9 +31,43 @@ GATE_STATUSES = [
 ]
 
 
+def seed_countries(db: Session) -> None:
+    """The ISO country list, added once (a database made by migrations already has it)."""
+    from app.core.countries import COUNTRIES
+    from app.models import Country
+
+    have = set(db.scalars(select(Country.code)))
+    for code, name in COUNTRIES:
+        if code not in have:
+            db.add(Country(code=code, name=name))
+    db.flush()
+
+
+DEFAULT_DEPARTMENTS = [("QA", "Quality Assurance"), ("IMPL", "Implementation")]
+
+
+def ensure_default_departments(db: Session) -> None:
+    """The two departments every project starts with. Added only when missing, so an Admin can rename or switch them off."""
+    from app.models import Department
+
+    have = {d.code.upper() for d in db.scalars(select(Department))}
+    for code, name in DEFAULT_DEPARTMENTS:
+        if code not in have:
+            db.add(Department(code=code, name=name))
+    db.commit()
+
+
 def seed(db: Session) -> None:
+    seed_countries(db)
+    from app.api.calendars import ensure_default_calendar
+    ensure_default_calendar(db)
+    from app.api.hierarchy import ensure_hierarchy_defaults
+    ensure_hierarchy_defaults(db)
+    ensure_default_departments(db)
+    from app.api.milestone_templates import ensure_default_template
+    ensure_default_template(db)
     perms = {p.code: p for p in db.scalars(select(Permission))}
-    for code, desc in PERMISSIONS.items():
+    for code, desc in {**PERMISSIONS, **CATALOGUE}.items():
         if code not in perms:
             perms[code] = Permission(code=code, description=desc)
             db.add(perms[code])
@@ -41,10 +75,31 @@ def seed(db: Session) -> None:
     for code, (name, is_global, plist) in ROLE_MATRIX.items():
         role = roles.get(code)
         if role is None:
-            role = roles[code] = Role(code=code, name=name, is_global_scope=is_global)
+            role = roles[code] = Role(code=code, name=name, is_global_scope=is_global, is_system=True)
             db.add(role)
-        role.name, role.is_global_scope = name, is_global
-        role.permissions = [perms[p] for p in plist]
+            role.permissions = [perms[c] for c in sorted(role_defaults(code))]
+        elif not any("." in p.code for p in role.permissions):
+            # a set from before the matrix: convert its old codes once. After this, edits made in the matrix are never overwritten.
+            role.permissions = [perms[c] for c in sorted(role_defaults(code))]
+        role.is_system = True
+        role.name, role.is_global_scope = name, is_global  # built-in sets keep their name and scope; only their permissions are editable
+
+    # phase 6, once: Project Managers may create and edit master data. Sets that already existed keep their edits, so the cells are added one time only.
+    from app.core.permissions import ROLE_EXTRA
+    from app.models import AppSetting
+    if db.get(AppSetting, "phase6_pm_masters") is None:
+        pm = roles.get("project_manager")
+        if pm is not None:
+            have = {p.code for p in pm.permissions}
+            pm.permissions = list(pm.permissions) + [perms[c] for c in sorted(ROLE_EXTRA["project_manager"]) if c not in have]
+        db.add(AppSetting(key="phase6_pm_masters", value="done"))
+
+    # phase 7, once: flag older projects that break the new rules (listed in the Data Fix report). Nothing about them is changed.
+    if db.get(AppSetting, "phase7_flagged") is None:
+        from app.core.project_rules import scan
+        db.flush()
+        scan(db)
+        db.add(AppSetting(key="phase7_flagged", value="done"))
 
     existing = {(s.entity_type, s.code) for s in db.scalars(select(StatusConfig))}
     for entity in STATUS_ENTITIES:
@@ -62,9 +117,9 @@ def seed(db: Session) -> None:
             raise RuntimeError(f"ADMIN_PASSWORD must be at least {MIN_PASSWORD_LENGTH} characters")
         email = s.admin_email.lower()
         if db.scalar(select(User).where(User.email == email)) is None:
-            db.add(User(email=email, full_name="Super Admin", password_hash=hash_password(s.admin_password),
-                        role_id=roles["super_admin"].id))
-            log.info("Created bootstrap super admin %s", email)
+            db.add(User(email=email, full_name="Administrator", password_hash=hash_password(s.admin_password),
+                        role_id=roles["super_admin"].id, account_type="admin"))
+            log.info("Created bootstrap admin %s", email)
     else:
         log.warning("ADMIN_PASSWORD not set: no bootstrap admin created")
     db.commit()

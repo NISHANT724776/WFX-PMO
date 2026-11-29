@@ -26,6 +26,9 @@ def dash_total(client, hdr, pid):
 
 def member(client, admin, make_user, role, pid):
     uid, hdr = make_user(role)
+    if role == "customer_user":  # a customer user must belong to the project's customer
+        cid = client.get(f"{API}/projects/{pid}", headers=admin).json()["customer_id"]
+        assert client.patch(f"{API}/users/{uid}", json={"account_type": "customer", "customer_id": cid}, headers=admin).status_code == 200
     assert client.put(f"{API}/users/{uid}/project-access", json={"project_ids": [pid]}, headers=admin).status_code == 200
     return hdr
 

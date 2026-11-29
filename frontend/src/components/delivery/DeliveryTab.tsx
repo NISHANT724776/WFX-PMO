@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button, Label, Select } from "@/components/ui";
 import { api, qs, type Page } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { DELIVERY_KINDS as KINDS } from "@/lib/records";
@@ -23,13 +23,7 @@ export default function DeliveryTab({ projectId, onChanged }: { projectId: strin
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-0.5">
-          {KINDS.map((k) => (
-            <button key={k.slug} onClick={() => setKind(k.slug)} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${kind === k.slug ? "rounded-md bg-white font-medium text-blue-950 shadow-sm" : "rounded-md text-slate-600 hover:text-slate-900"}`}>
-              {k.label} <span className={kind === k.slug ? "text-slate-400" : "text-slate-400"}>{counts[k.slug] ?? ""}</span>
-            </button>
-          ))}
-        </div>
+        <Label text="View"><Select aria-label="Delivery view" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map((k) => <option key={k.slug} value={k.slug}>{k.label}{counts[k.slug] !== undefined ? ` (${counts[k.slug]})` : ""}</option>)}</Select></Label>
         {can("projects:read") && <Button variant="ghost" onClick={() => setSuggest(true)}>Suggested links</Button>}
       </div>
       <RecordsTab key={cfg.slug} projectId={projectId} cfg={cfg} onChanged={changed} />

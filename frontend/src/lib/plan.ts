@@ -8,6 +8,17 @@ export type WorkItem = {
   product_id: string | null;
   responsible_party: string | null;
   owner_name: string | null;
+  responsible_user_id?: string | null;
+  responsible_user_name?: string | null;
+  notification_user_id?: string | null;
+  notification_user_name?: string | null;
+  assignees?: { user_id: string; full_name: string; email: string; role: "owner" | "helper" }[];
+  responsible_users?: { id: string; full_name: string }[];
+  notification_users?: { id: string; full_name: string }[];
+  locations?: { id: string; name: string }[];
+  attachment_count?: number;
+  detail_rows?: number;
+  sort_order?: number;
   location_label: string | null;
   delivery_mode: "onsite" | "online" | null;
   planned_start: string | null;

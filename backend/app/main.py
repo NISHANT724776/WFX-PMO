@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -19,18 +20,29 @@ async def lifespan(_: FastAPI):
     if s.seed_on_startup:
         with SessionLocal() as db:
             seed(db)
+    task = None
+    if s.scheduler_enabled and s.environment != "test":
+        from app.core.scheduler import loop
+
+        task = asyncio.create_task(loop())  # the daily delay escalation and the Monday digest
     yield
+    if task is not None:
+        task.cancel()
 
 
 def create_app() -> FastAPI:
     s = get_settings()
+    if s.environment != "production":
+        import email_validator
+        email_validator.TEST_ENVIRONMENT = True  # development and tests may use reserved example domains such as *.test; production never does
     app = FastAPI(title="WFX PMO Platform API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=s.cors_origin_list,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["*"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Background"],
+        expose_headers=["X-Auth-Code", "Content-Disposition", "X-Warning", "Retry-After"],
     )
     app.include_router(api)
 

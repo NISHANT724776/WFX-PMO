@@ -24,7 +24,7 @@ PERMISSIONS: dict[str, str] = {
 # role code -> (display name, is_global_scope, permissions)
 _READ = ["master:read", "projects:read"]
 ROLE_MATRIX: dict[str, tuple[str, bool, list[str]]] = {
-    "super_admin": ("Super Admin", True, list(PERMISSIONS)),
+    "super_admin": ("Full access", True, list(PERMISSIONS)),  # code kept for existing data; Admin accounts get full access anyway
     "pmo": (
         "PMO",
         True,
@@ -33,9 +33,101 @@ ROLE_MATRIX: dict[str, tuple[str, bool, list[str]]] = {
          "imports:read", "imports:upload", "imports:commit", "imports:rollback", "plan:approve", "dashboards:export", "dashboards:manage", "comments:read", "comments:write"],
     ),
     "project_manager": ("Project Manager", False, [*_READ, "projects:write", "imports:read", "imports:upload", "imports:commit", "plan:approve", "dashboards:export", "comments:read", "comments:write"]),
+    # APM: the Project Manager set without the right to create or edit master data (assigned to people whose designation is APM)
+    "assistant_pm": ("Assistant Project Manager", False, [*_READ, "projects:write", "imports:read", "imports:upload", "imports:commit", "plan:approve", "dashboards:export", "comments:read", "comments:write"]),
     "functional_consultant": ("Functional Consultant", False, [*_READ, "imports:read", "imports:upload", "comments:read", "comments:write"]),
     "developer": ("Developer", False, [*_READ, "comments:read", "comments:write"]),
     "qa": ("QA", False, [*_READ, "comments:read", "comments:write"]),
     "management": ("Management / Executive", True, [*_READ, "dashboards:export", "comments:read"]),
-    "customer_user": ("Customer User", False, ["projects:read"]),
+    "customer_user": ("Customer (view)", False, ["projects:read"]),
 }
+
+
+# cells a built-in set holds on top of what its old definition gave (master-data management for Project Managers, phase 6)
+ROLE_EXTRA: dict[str, set[str]] = {"project_manager": {"masters.create", "masters.edit"}}
+ROLE_EXTRA_LEGACY: dict[str, set[str]] = {"project_manager": {"master:write"}}  # the old code those cells are worth
+
+ACCOUNT_TYPES = ("admin", "internal", "customer", "partner")
+DESIGNATIONS = ("PM", "APM", "PMO Lead", "Consultant", "Developer", "QA", "Management", "Customer contact")
+# how each old role became an account type + designation (migration 0013)
+ROLE_TO_ACCOUNT = {"super_admin": ("admin", None), "pmo": ("admin", "PMO Lead"), "project_manager": ("internal", "PM"), "assistant_pm": ("internal", "APM"),
+                   "functional_consultant": ("internal", "Consultant"), "developer": ("internal", "Developer"), "qa": ("internal", "QA"),
+                   "management": ("internal", "Management"), "customer_user": ("customer", "Customer contact")}
+
+
+# ============================================================================================ permission matrix (v3, phase 2)
+# One permission = "<module>.<action>". The matrix below is the single source of truth: a permission set stores these codes only.
+# The older codes ("projects:write", "plan:approve", ...) that existing endpoints check are DERIVED from the matrix (ALIASES),
+# so changing a cell in the matrix changes what every old and new endpoint allows.
+ACTIONS: dict[str, str] = {
+    "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete / archive", "assign": "Assign",
+    "approve": "Approve", "import": "Import", "export": "Export", "manage": "Manage", "configure": "Configure",
+}
+MODULES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "masters": ("Master data", ("view", "create", "edit", "delete", "import", "export")),
+    "projects": ("Projects", ("view", "create", "edit", "delete", "assign")),
+    "plan": ("Plan and dates", ("view", "create", "edit", "delete", "assign", "approve", "import", "export")),
+    "delivery": ("Delivery and development", ("view", "create", "edit", "delete", "assign", "export")),
+    "pending": ("Pending items", ("view", "create", "edit", "delete", "assign", "export")),
+    "uat": ("UAT scenarios and defects", ("view", "create", "edit", "delete", "assign", "approve", "export")),
+    "reports": ("Reports, prints and integrations", ("view", "create", "edit", "delete", "approve", "export")),
+    "trackers": ("Trackers and sign-off gates", ("view", "create", "edit", "delete", "approve", "export")),
+    "dashboards": ("Dashboards", ("view", "export", "manage")),
+    "raci": ("RACI", ("view", "edit", "assign")),
+    "comments": ("Comments and files", ("view", "create", "delete")),
+    "imports": ("Excel import", ("view", "import", "approve", "manage")),
+    "users": ("Users and access", ("view", "create", "edit", "assign", "manage")),
+    "audit": ("Audit log", ("view", "export")),
+    "settings": ("Settings and flex fields", ("view", "configure")),
+}
+CATALOGUE: dict[str, str] = {f"{m}.{a}": f"{label}: {ACTIONS[a]}" for m, (label, acts) in MODULES.items() for a in acts}
+_WORKSPACE = ("plan", "delivery", "pending", "uat", "reports", "trackers")
+
+# old code -> the matrix cells that, together, grant it. A user holds an old code when they hold ALL of its cells.
+ALIASES: dict[str, tuple[str, ...]] = {
+    "users:read": ("users.view",), "users:write": ("users.edit",),
+    "master:read": ("masters.view",), "master:write": ("masters.edit",),
+    "projects:read": ("projects.view",), "projects:create": ("projects.create",), "projects:write": ("projects.edit",),
+    "custom_fields:write": ("settings.configure",), "audit:read": ("audit.view",),
+    "dashboards:export": ("dashboards.export",), "dashboards:manage": ("dashboards.manage",),
+    "comments:read": ("comments.view",), "comments:write": ("comments.create",),
+    "plan:approve": ("plan.approve",),
+    "imports:read": ("imports.view",), "imports:upload": ("imports.import",), "imports:commit": ("imports.approve",), "imports:rollback": ("imports.manage",),
+}
+# old code -> matrix cells it stands for (used once, to convert the permission sets that existed before the matrix)
+FORWARD: dict[str, tuple[str, ...]] = {
+    "users:read": ("users.view",), "users:write": ("users.create", "users.edit", "users.assign"),
+    "master:read": ("masters.view", "masters.export"), "master:write": ("masters.create", "masters.edit", "masters.delete", "masters.import"),
+    "projects:read": ("projects.view", *(f"{m}.view" for m in _WORKSPACE), "dashboards.view", "raci.view"),
+    "projects:create": ("projects.create", "projects.delete"),
+    "projects:write": ("projects.edit", "projects.assign", "raci.edit", "raci.assign", "plan.import",
+                       *(f"{m}.{a}" for m in _WORKSPACE for a in ("create", "edit", "delete", "assign") if a in dict(MODULES)[m][1])),
+    "custom_fields:write": ("settings.view", "settings.configure"), "audit:read": ("audit.view", "audit.export"),
+    "dashboards:export": ("dashboards.export", *(f"{m}.export" for m in _WORKSPACE if "export" in dict(MODULES)[m][1])),
+    "dashboards:manage": ("dashboards.manage",),
+    "comments:read": ("comments.view",), "comments:write": ("comments.create", "comments.delete"),
+    "plan:approve": ("plan.approve", "uat.approve", "reports.approve", "trackers.approve"),
+    "imports:read": ("imports.view",), "imports:upload": ("imports.import",), "imports:commit": ("imports.approve",), "imports:rollback": ("imports.manage",),
+}
+
+
+def expand_legacy(old_codes) -> set[str]:
+    """Matrix cells equivalent to a list of old-style codes."""
+    out: set[str] = set()
+    for c in old_codes:
+        out |= set(FORWARD.get(c, ()))
+    return out
+
+
+def derive_legacy(cells: set[str]) -> set[str]:
+    """Old-style codes a set of matrix cells is worth, so existing endpoint checks keep working."""
+    return {old for old, need in ALIASES.items() if set(need) <= cells}
+
+
+def all_codes() -> set[str]:
+    return set(CATALOGUE) | set(ALIASES)
+
+
+def role_defaults(code: str) -> set[str]:
+    """Matrix cells for a built-in permission set, taken from its old definition."""
+    return expand_legacy(ROLE_MATRIX[code][2]) | ROLE_EXTRA.get(code, set())

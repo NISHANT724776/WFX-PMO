@@ -1,14 +1,27 @@
-from app.models.auth import Permission, Role, RolePermission, User, UserProjectAccess  # noqa: F401
+from app.models.auth import (  # noqa: F401
+    AccessRule, AppSetting, AuthSession, LoginHistory, MfaBackupCode, PasswordResetToken, Permission, RefreshToken, Role, RolePermission, User, UserCustomerAccess, UserProjectAccess,
+)
 from app.models.master import (  # noqa: F401
+    Country,
     Customer,
     Department,
     Location,
     Product,
+    ProductColor,
+    ProductSize,
+    ProductVariant,
     Project,
+    ProjectDepartment,
+    ProjectLocation,
     ProjectProduct,
+    ProjectWorkspace,
     ProjectSite,
-    Resource,
     StatusConfig,
+)
+from app.models.calendar import Calendar, CalendarHoliday, CalendarWeeklyOff  # noqa: F401
+from app.models.master_import import MasterImportBatch  # noqa: F401
+from app.models.governance import (  # noqa: F401
+    CustomerLocation, CustomerProduct, EscalationLevel, HierarchyLevel, HierarchyTeam, HierarchyTeamLevel, HierarchyTeamMember, MilestoneTemplate, WorkItemLocation, WorkItemPerson, UserPref, TaskDetailSheet, TaskDetailRow, MilestoneTemplateItem, ProjectEscalation, ProjectStageHistory, RaciAssignment, WorkItemAssignee,
 )
 from app.models.platform import AuditLog, CustomFieldDefinition, CustomFieldValue  # noqa: F401
 from app.models.imports import (  # noqa: F401
@@ -39,4 +52,5 @@ from app.models.canonical import (  # noqa: F401
 from app.models.workspace import (  # noqa: F401,E402
     ActionItem, Attachment, Comment, CoverageActivity, DashboardLayout, DashboardPref, IntegrationItem, ReportItem, UatDefect, UatScenario, WeekPlanItem,
 )
+from app.models.notifications import Notification, OutboundEmail, TaskEscalation  # noqa: F401
 import app.db.lifecycle_filter  # noqa: F401,E402  (registers the archive/trash filter)

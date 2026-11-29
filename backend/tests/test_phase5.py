@@ -376,7 +376,7 @@ def test_scope_decisions_need_an_approver_an_owner_and_a_date(client, admin, mak
     client.put(f"{API}/users/{pmid}/project-access", json={"project_ids": [pid]}, headers=admin)
     with SessionLocal() as db:  # a writer who may not approve
         role = db.scalar(select(Role).where(Role.code == "project_manager"))
-        role.permissions = [p for p in role.permissions if p.code != "plan:approve"]
+        role.permissions = [p for p in role.permissions if p.code not in ("plan:approve", "plan.approve")]  # the matrix cell is what counts
         db.commit()
     pm = {"Authorization": "Bearer " + client.post(f"{API}/auth/login", json={"email": "project_manager@example.com", "password": "Some-Long-Password-1"}).json()["access_token"]}
     sd2 = client.post(f"{API}/projects/{pid}/records/scope-decisions", json={"customer_feedback": "PIN code validation"}, headers=pm).json()

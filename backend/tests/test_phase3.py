@@ -150,7 +150,7 @@ def test_grace_days_setting_changes_the_verdict(client, admin):
     late = items(client, admin, pid)["items"][0]
     assert late["is_overdue"] is True and late["days_late"] == 1
     assert client.patch(f"{API}/projects/{pid}", json={"delay_grace_days": -1}, headers=admin).status_code == 422
-    assert client.patch(f"{API}/projects/{pid}", json={"delay_grace_days": 61}, headers=admin).status_code == 422
+    assert client.patch(f"{API}/projects/{pid}", json={"delay_grace_days": 366}, headers=admin).status_code == 422
 
 
 # ======================================================================= revisions
@@ -199,7 +199,7 @@ def test_only_users_with_approve_permission_can_approve(client, admin, make_user
     client.put(f"{API}/users/{pmid}/project-access", json={"project_ids": [pid]}, headers=admin)
     with SessionLocal() as db:  # take approval away from the PM role for this test
         role = db.scalar(select(Role).where(Role.code == "project_manager"))
-        role.permissions = [p for p in role.permissions if p.code != "plan:approve"]
+        role.permissions = [p for p in role.permissions if p.code not in ("plan:approve", "plan.approve")]  # the matrix cell is what counts now
         db.commit()
     pm = {"Authorization": "Bearer " + client.post(f"{API}/auth/login", json={"email": "project_manager@example.com", "password": "Some-Long-Password-1"}).json()["access_token"]}
     body = {"field": "planned_finish", "new_date": "2026-12-01", "reason": "Needs more time"}
@@ -371,7 +371,7 @@ def test_import_real_shahi_pending_items_with_classification(client, admin):
 def test_flex_field_values_per_customer_with_validation(client, admin, make_user):
     pid, _ = setup_project(client, admin)
     cust = client.get(f"{API}/projects/{pid}", headers=admin).json()["customer_id"]
-    other = client.post(f"{API}/customers", json={"code": "OTHER", "name": "Other"}, headers=admin).json()["id"]
+    other = client.post(f"{API}/customers", json={"contact_email": "other@example.com", "code": "OTHER", "name": "Other"}, headers=admin).json()["id"]
     mk = lambda **k: client.post(f"{API}/custom-fields", json={"entity_type": "work_item", **k}, headers=admin)  # noqa: E731
     dd = mk(customer_id=cust, field_type="dropdown", slot=1, label="Risk level", options=["Low", "Medium", "High"]).json()
     dt = mk(customer_id=cust, field_type="date", slot=1, label="Customer deadline").json()

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Poppins } from "next/font/google";
+import Providers from "@/components/Providers";
 import { AuthProvider } from "@/lib/auth";
+import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const poppins = Poppins({ variable: "--font-poppins", weight: ["300", "400", "500", "600", "700"], subsets: ["latin"], display: "swap" });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -14,11 +16,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full text-slate-900">
-        <AuthProvider>
-          <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}>{children}</Suspense>
-        </AuthProvider>
+    // suppressHydrationWarning: the init script sets the light / dark class before React hydrates
+    <html lang="en" suppressHydrationWarning className={`${poppins.variable} ${geistMono.variable} h-full antialiased`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-full bg-app text-fg">
+        <Providers>
+          <AuthProvider>
+            <Suspense fallback={<div className="p-8 text-sm text-fg-subtle">Loading...</div>}>{children}</Suspense>
+          </AuthProvider>
+        </Providers>
       </body>
     </html>
   );

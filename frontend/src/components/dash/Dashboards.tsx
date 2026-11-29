@@ -6,7 +6,7 @@ import WorkItemDrawer from "@/components/project/WorkItemDrawer";
 import { api, downloadFile, qs, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
-  SOURCE_LABEL, STATE_COLOR, type DashRow, type DelayDash, type DelayRow, type Overall, type ProductDash, type Ref, type RowState, type WeekDash,
+  SOURCE_LABEL, STATE_COLOR, type DashRow, type DelayDash, type DelayRow, type Overall, type ProductDash, type Ref, type WeekDash,
 } from "@/lib/dash";
 import { fmt, today, type WorkItem } from "@/lib/plan";
 import { RecordDrawer } from "@/components/delivery/RecordsTab";
@@ -15,18 +15,23 @@ import Reports from "./Reports";
 import { useQuickProduct } from "@/components/QuickAdd";
 import { useUnsaved } from "@/components/Unsaved";
 import Drilldown from "./Drilldown";
+import DetailedView from "@/components/governance/DetailedView";
 import { AttentionRow, CoverageView, GatesView, WeekCard, mondayOf, type OpenRecord } from "./Manage";
 import PlanTab from "@/components/project/PlanTab";
 import DevPlan from "./DevPlan";
+import MyDashboard from "./MyDashboard";
 import { DashFooter, GateRow, Kpi, PhaseTimeline } from "./parts";
 
-type Kind = "overall" | "product" | "next-week" | "delays" | "coverage" | "gates" | "custom" | "reports" | "devplan";
-const KINDS: { key: Kind; label: string }[] = [{ key: "overall", label: "Overall status" }, { key: "devplan", label: "Dev plan timeline" }, { key: "product", label: "Product coverage" }, { key: "next-week", label: "Week plan" }, { key: "delays", label: "Delays" }, { key: "coverage", label: "Dept × location" }, { key: "gates", label: "Sign-off gates" }, { key: "custom", label: "My dashboards" }, { key: "reports", label: "Reports & exports" }];
+export type Kind = "overall" | "product" | "next-week" | "delays" | "coverage" | "gates" | "custom" | "reports" | "devplan" | "detailed";
+const KINDS: { key: Kind; label: string }[] = [{ key: "overall", label: "My Dashboard" }, { key: "detailed", label: "Detailed (grace days)" }, { key: "devplan", label: "Dev plan timeline" }, { key: "product", label: "Product coverage" }, { key: "next-week", label: "Weekly plan" }, { key: "delays", label: "Delays" }, { key: "coverage", label: "Dept × location" }, { key: "gates", label: "Sign-off dates" }, { key: "custom", label: "My dashboards" }, { key: "reports", label: "Reports & exports" }];
+/** The views offered on the project Dashboard tab. "Weekly plan" lives on the Plan tab now. */
+const DASHBOARD_KINDS: Kind[] = ["overall", "detailed", "devplan", "product", "delays", "coverage", "gates"];
 const REPORT_KINDS: Kind[] = ["overall", "product", "next-week", "delays"];
 
-export default function Dashboards({ projectId, products, onChanged }: { projectId: string; products: Row[]; onChanged: () => void }) {
+export default function Dashboards({ projectId, products, onChanged, initialKind, kinds }: { projectId: string; products: Row[]; onChanged: () => void; initialKind?: string; kinds?: Kind[] }) {
   const { can } = useAuth();
-  const [kind, setKind] = useState<Kind>("overall");
+  const shown = KINDS.filter((k) => (kinds ?? DASHBOARD_KINDS).includes(k.key));
+  const [kind, setKind] = useState<Kind>(shown.some((k) => k.key === initialKind) ? (initialKind as Kind) : shown[0].key);
   const [asOf, setAsOf] = useState(today());
   const [productId, setProductId] = useState("");
   const [period, setPeriod] = useState("next_week");
@@ -78,7 +83,7 @@ export default function Dashboards({ projectId, products, onChanged }: { project
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 print:hidden">
-        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-0.5">{KINDS.map((k) => <button key={k.key} onClick={() => { if (!unsaved.confirmLeave()) return; setKind(k.key); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${kind === k.key ? "rounded-md bg-white font-medium text-blue-950 shadow-sm" : "rounded-md text-slate-600 hover:text-slate-900"}`}>{k.label}</button>)}</div>
+        {shown.length > 1 && <Label text="View"><Select value={kind} onChange={(e) => { if (!unsaved.confirmLeave()) return; setKind(e.target.value as Kind); }}>{shown.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</Select></Label>}
         {kind === "product" && <Label text="Product"><Select value={productId} onChange={(e) => setProductId(e.target.value)}>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)} · {String(p.name)}</option>)}</Select></Label>}
         {kind === "next-week" && <Label text="Period"><Select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="this_week">This week</option><option value="next_week">Next week</option><option value="next_month">Next month</option></Select></Label>}
         <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
@@ -89,6 +94,7 @@ export default function Dashboards({ projectId, products, onChanged }: { project
       <ErrorBox message={error} />
       {kind === "reports" ? <Reports projectId={projectId} products={products} asOf={asOf} />
       : kind === "custom" ? <Builder projectId={projectId} products={products} asOf={asOf} refreshKey={tick} onItem={setItemOpen} onDirty={() => {}} />
+      : kind === "detailed" ? <DetailedView projectId={projectId} asOf={asOf} onChanged={onChanged} />
       : kind === "devplan" ? <DevPlan projectId={projectId} asOf={asOf} />
       : kind === "coverage" ? <CoverageView projectId={projectId} products={products} /> : kind === "gates" ? <GatesView projectId={projectId} />
       : !data ? (!error && <Loading />) : !(data as { available: boolean }).available && kind !== "next-week" ? (
@@ -97,7 +103,7 @@ export default function Dashboards({ projectId, products, onChanged }: { project
           {kind === "overall" && <p className="mb-2 mt-4 text-sm text-slate-600">This project has no plan tasks yet. See its <button className="text-blue-900 underline" onClick={() => setKind("devplan")}>Dev plan timeline</button> built from the imported records{can("projects:write") ? ", or build the plan here:" : "."}</p>}
           {kind === "overall" && can("projects:write") && <PlanTab projectId={projectId} products={products} initialView="Gantt" onChanged={() => { setEditing(true); refresh(); }} />}
         </>
-      ) : kind === "overall" ? <OverallDash d={data as Overall} onRow={setRowOpen} onDrill={setDrill} projectId={projectId} products={products} canEdit={can("projects:write")} onChanged={refresh} editing={editing} setEditing={setEditing} />
+      ) : kind === "overall" ? <MyDashboard d={data as Overall} onRow={setRowOpen} onDrill={setDrill} onItem={setItemOpen} projectId={projectId} products={products} canEdit={can("projects:write")} onChanged={refresh} editing={editing} setEditing={setEditing} tick={tick} />
         : kind === "product" ? <ProductDashboard d={data as ProductDash} projectId={projectId} onRow={setRowOpen} onItem={setItemOpen} onRecord={setRecOpen} onChanged={refresh} />
         : kind === "next-week" ? <WeekPlan d={data as WeekDash} projectId={projectId} onItem={setItemOpen} onRecord={setRecOpen} onChanged={refresh} />
         : <DelayView d={data as DelayDash} onItem={setItemOpen} />}
@@ -111,50 +117,6 @@ export default function Dashboards({ projectId, products, onChanged }: { project
 
 function Title({ t, sub }: { t: string; sub: string }) {
   return <div className="mb-3"><h2 className="text-xl font-semibold text-blue-950">{t}</h2><p className="text-xs text-slate-500">{sub}</p></div>;
-}
-
-/* ------------------------------------------------------------------ A. overall */
-function OverallDash({ d, onRow, onDrill , projectId, products, canEdit, onChanged, editing, setEditing }: { d: Overall; onRow: (r: DashRow) => void; onDrill: (metric: string) => void , projectId: string; products: Row[]; canEdit: boolean; onChanged: () => void; editing: boolean; setEditing: (e: boolean) => void }) {
-  const [filter, setFilter] = useState<RowState | null>(null);
-  const k = d.kpis;
-  const act = k.activities;
-  const rows = filter ? d.rows.filter((r) => r.state === filter) : d.rows;
-  const tog = (s: RowState) => setFilter((f) => (f === s ? null : s));
-  return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <Title t={`${d.project.customer ?? d.project.name}  ·  Project Status`} sub={`${d.project.name} · Status as of ${fmt(d.as_of)}`} />
-        <div className="grid grid-cols-5 gap-2">
-          <Kpi value={k.overall.pct_display === null ? "n/a" : `${k.overall.pct_display}%`} label="OVERALL" sub={`${k.overall.done}/${k.overall.total} items`} />
-          <Kpi value={k.completed.value} label="COMPLETED" color={STATE_COLOR.done} onClick={() => tog("done")} active={filter === "done"} />
-          <Kpi value={k.in_progress.value} label="IN PROGRESS" color={STATE_COLOR.in_progress} onClick={() => tog("in_progress")} active={filter === "in_progress"} />
-          <Kpi value={k.overdue.value} label="OVERDUE PHASES" color={STATE_COLOR.overdue} onClick={() => tog("overdue")} active={filter === "overdue"} />
-          <Kpi value={k.upcoming.value} label="UPCOMING" color={STATE_COLOR.upcoming} onClick={() => tog("upcoming")} active={filter === "upcoming"} />
-        </div>
-      </div>
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Kpi value={act.phases} label="TOTAL PHASES" sub="click for the list" onClick={() => onDrill("phases")} />
-        <Kpi value={act.completed} label="COMPLETED ACTIVITIES" color={STATE_COLOR.done} sub={`of ${act.all}`} onClick={() => onDrill("completed")} />
-        <Kpi value={act.in_progress} label="IN-PROGRESS ACTIVITIES" color={STATE_COLOR.in_progress} onClick={() => onDrill("in_progress")} />
-        <Kpi value={act.overdue} label="OVERDUE ACTIVITIES" color={act.overdue ? STATE_COLOR.overdue : STATE_COLOR.done} onClick={() => onDrill("overdue")} />
-        <Kpi value={act.not_started} label="UPCOMING ACTIVITIES" color={STATE_COLOR.upcoming} onClick={() => onDrill("not_started")} />
-        <Kpi value={act.upcoming_milestones} label="UPCOMING MILESTONES" color="#b45309" onClick={() => onDrill("upcoming_milestones")} />
-      </div>
-      {filter && <p className="mb-2 text-xs text-blue-900 print:hidden">Showing only the {rows.length} row(s) counted in that tile. Click the tile again to see all.</p>}
-      {canEdit && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 print:hidden">
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
-            {([false, true] as const).map((e) => (
-              <button key={String(e)} onClick={() => setEditing(e)} className={`rounded-md px-3 py-1 text-sm transition-colors duration-150 ${editing === e ? "bg-white font-medium text-blue-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{e ? "Edit timeline" : "Status view"}</button>
-            ))}
-          </div>
-          {editing && <span className="text-xs text-slate-500">Edit the plan right here: drag bars, stretch them, mark ★ milestones, change status colours, add tasks. Every date change keeps the original and asks for a reason.</span>}
-        </div>
-      )}
-      {editing && canEdit ? <PlanTab projectId={projectId} products={products} initialView="Gantt" onChanged={onChanged} /> : <PhaseTimeline rows={rows} asOf={d.as_of} onRow={onRow} />}
-      <DashFooter meta={d} extra={d.notes[0]} />
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ B. product */
@@ -293,7 +255,8 @@ function DelayView({ d, onItem }: { d: DelayDash; onItem: (id: string) => void }
         <section><h3 className="mb-1 text-sm font-semibold text-blue-950">By product</h3>
           {d.by_product.slice(0, 8).map((a) => <Bar key={a.name} label={a.name} n={a.count} max={maxProd} color="#1e3a8a" />)}</section>
         <section><h3 className="mb-1 text-sm font-semibold text-blue-950">Customer vs WFX</h3>
-          <ul className="text-xs text-slate-700">{d.by_party.map((p) => <li key={p.party}>{p.party === "other" ? "Other / named person" : p.party[0].toUpperCase() + p.party.slice(1)}: <b>{p.count}</b></li>)}</ul>
+          <ul className="text-xs text-slate-700">{(d.by_party_days ?? d.by_party.map((p) => ({ ...p, days: null as number | null }))).map((p) => <li key={p.party}>{p.party === "other" ? "Other / named person" : p.party[0].toUpperCase() + p.party.slice(1)}: <b>{p.count}</b> item(s){p.days !== null && <> · <b>{p.days}</b> delay-days</>}</li>)}</ul>
+          <p className="mt-1 text-[11px] text-slate-400">Delay-days = days past each due date (plus grace days), added up per item. Who holds an item comes from its Responsible party.</p>
           <h3 className="mt-3 mb-1 text-sm font-semibold text-blue-950">Most affected owners</h3>
           <ul className="text-xs text-slate-700">{d.by_owner.slice(0, 5).map((p) => <li key={p.name}>{p.name}: <b>{p.count}</b></li>)}</ul></section>
       </div>
@@ -307,7 +270,7 @@ function DelayView({ d, onItem }: { d: DelayDash; onItem: (id: string) => void }
 }
 
 function Bar({ label, n, max, color }: { label: string; n: number; max: number; color: string }) {
-  return <div className="mb-1 flex items-center gap-2 text-xs"><span className="w-20 shrink-0 truncate text-slate-600">{label}</span><div className="h-3.5 rounded-sm" style={{ width: `${(n / max) * 60}%`, minWidth: n ? 3 : 0, background: color }} /><b>{n}</b></div>;
+  return <div className="mb-1 flex items-center gap-2 text-xs"><span className="w-20 shrink-0 truncate text-slate-600">{label}</span><div className="wfx-grow h-3.5 rounded-full" style={{ width: `${(n / max) * 60}%`, minWidth: n ? 3 : 0, background: color }} /><b>{n}</b></div>;
 }
 
 function DelayTable({ rows, onItem, showSlip }: { rows: DelayRow[]; onItem: (id: string) => void; showSlip?: boolean }) {

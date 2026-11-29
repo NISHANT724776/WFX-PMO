@@ -14,8 +14,15 @@ backend/.venv/
 *.xlsx
 *.xls
 *.pptx
+!docs/sample-data/*.xlsx
 
 # Frontend build output
 frontend/node_modules/
 frontend/.next/
 frontend/out/
+
+# Screenshots used to build the user guide
+docs/guide-images/
+
+# Local database backups taken before each migration
+backend/*.db.bak-*

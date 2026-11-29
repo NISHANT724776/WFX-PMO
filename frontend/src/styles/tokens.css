@@ -1,0 +1,202 @@
+/*
+ * WFX PMO design tokens: the single source of truth.
+ *
+ *  - Semantic colours, surfaces, glass, health and status colours: CSS variables below, light in :root, dark in .dark.
+ *  - Spacing (8px grid), radius, shadow, motion and z-index tokens: further down, mapped into Tailwind in globals.css (@theme).
+ *  - Customer branding hook: set --brand (and optionally --brand-2) on <html> or any wrapper; every brand surface follows.
+ *    Example: document.documentElement.style.setProperty("--brand", "#0ea5e9")  (see setCustomerBrand in lib/theme.tsx)
+ *
+ * Components use these tokens only (bg-surface, text-fg, border-line, text-brand-fg ...). The old screens use Tailwind's
+ * slate / blue / green / red / amber utilities; the .dark block re-points those scales so they follow the theme too.
+ */
+
+:root,
+.light {
+  color-scheme: light;
+
+  /* ---- "soft glass" palette (raw values from the design system; the semantic tokens below point at them) ---- */
+  --ink: #2b2d3a;  --ink-2: #4a4d5c;  --muted: #5b5f72;   /* muted: #7a7e8f in the spec is 3.3:1 on a card, so it is darkened to pass WCAG AA */
+  --primary: #231c4f;
+  --blue-soft: #c6dcf3; --lavender-soft: #e7e5fb; --peach-soft: #fdd5c6;
+  --purple: #a985e3; --orange: #ec8462; --sky: #5ea3e6; --slate: #b9cdd8;
+
+  /* brand: deep navy */
+  --brand: #231c4f;          /* solid fills: primary buttons, active pill (white text on it: 15:1) */
+  --brand-2: #3d3290;        /* gradient end */
+  --brand-fg: #231c4f;       /* brand-coloured text and icons */
+  --brand-soft: #e7e5fb;     /* lavender tint: selected rows, active chips */
+  --brand-on: #ffffff;
+  --brand-gradient: linear-gradient(135deg, var(--brand), var(--brand-2));
+
+  /* surfaces (cards stay opaque so sticky grid columns never show scrolled text through them) */
+  --bg: #d6dbe8;             /* solid fallback of the page gradient */
+  --bg-page: linear-gradient(170deg, #dfe6ef 0%, #d6dbe8 55%, #b9aec8 100%);
+  --bg-shell: rgba(235, 239, 246, 0.72);
+  --surface: #eef1f7;        /* default card: the glass card (rgba(233,237,244,.85)) laid over the page */
+  --surface-2: #f4f6fb;      /* table heads, inputs, secondary buttons (--bg-subtle) */
+  --surface-3: #e3e7f0;
+  --elevated: #ffffff;       /* the highlighted white card, popovers, menus, dialogs */
+  --overlay: rgba(30, 30, 60, 0.35);
+  --glass-bg: rgba(235, 239, 246, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --card-edge: rgba(255, 255, 255, 0.85);
+  --line: #d7dce5;
+  --line-strong: #6c7288;    /* input and control borders: 3:1 on a card */
+
+  /* text */
+  --fg: #2b2d3a;             /* 11:1 on a card */
+  --fg-muted: #4a4d5c;       /* 7:1 */
+  --fg-subtle: #5b5f72;      /* 5.2:1: captions, placeholders */
+
+  /* semantic: success green/purple, in progress orange/peach, info sky/blue, neutral lavender (text colours darkened to pass AA on their soft fills) */
+  --success: #226b49; --success-soft: #d9efe4; --success-line: #b3dcc6;
+  --warning: #8f3d1d; --warning-soft: #fdd5c6; --warning-line: #f6bba5;
+  --danger: #b8362f;  --danger-soft: #fbdcda;  --danger-line: #f2b9b5;  --danger-solid: #c9443f;
+  --info: #235f9c;    --info-soft: #c6dcf3;    --info-line: #a9c8e8;
+
+  /* health */
+  --health-red: #d9534f; --health-amber: #c4592f; --health-green: #3a9a6a;
+
+  /* status (dot colour; the label uses --fg) */
+  --st-not-started: #6f7c90;
+  --st-in-progress: #c4592f;
+  --st-on-hold: #8a63cf;
+  --st-blocked: #d9534f;
+  --st-completed: #3a9a6a;
+  --st-cancelled: #75819a;
+
+  /* focus */
+  --focus: #231c4f;
+  --focus-glow: 0 0 0 4px rgba(35, 28, 79, 0.12);
+
+  /* shadows */
+  --sh-soft: 0 2px 6px rgba(80, 90, 130, 0.08);
+  --sh-card: 0 20px 50px rgba(80, 90, 130, 0.12);
+  --sh-raised: 0 30px 60px rgba(90, 100, 140, 0.15);
+  --sh-hover: 0 16px 30px rgba(80, 90, 130, 0.15);
+  --sh-pop: 0 12px 32px rgba(80, 90, 130, 0.18);
+  --sh-modal: 0 30px 60px rgba(90, 100, 140, 0.22);
+  --sh-btn: 0 8px 18px rgba(35, 28, 79, 0.28);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --brand: #5b5bd6;          /* white text on it: 5.4:1 */
+  --brand-2: #8b5cf6;
+  --brand-fg: #a5b4fc;       /* 8.2:1 on the dark card */
+  --brand-soft: #1d2150;
+  --brand-on: #ffffff;
+
+  --bg: #0b0e1a;
+  --bg-page: linear-gradient(170deg, #0f1326 0%, #0b0e1a 55%, #1a1433 100%);
+  --bg-shell: rgba(18, 22, 42, 0.72);
+  --surface-3: #1f2547;
+  --card-edge: rgba(255, 255, 255, 0.09);
+  --sh-raised: 0 30px 60px rgba(0, 0, 0, 0.5);
+  --sh-hover: 0 16px 30px rgba(0, 0, 0, 0.45);
+  --sh-btn: 0 8px 18px rgba(0, 0, 0, 0.5);
+  --surface: #12162a;
+  --surface-2: #171c33;
+  --elevated: #1a1f3a;
+  --overlay: rgba(2, 4, 12, 0.62);
+  --glass-bg: rgba(18, 22, 42, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --line: #262c4d;
+  --line-strong: #6b75a8;
+
+  --fg: #e8ebf7;             /* 14:1 on the card */
+  --fg-muted: #b3bbdd;       /* 8.6:1 */
+  --fg-subtle: #8f98bf;      /* 5.6:1 */
+
+  --success: #4ade80; --success-soft: #0f2a1c; --success-line: #1b4d31;
+  --warning: #fbbf24; --warning-soft: #2b2108; --warning-line: #5c4512;
+  --danger: #f87171;  --danger-soft: #2f1216;  --danger-line: #6b1f27;  --danger-solid: #c0262d;
+  --info: #38bdf8;    --info-soft: #0b2230;    --info-line: #164863;
+
+  --health-red: #f87171; --health-amber: #fbbf24; --health-green: #4ade80;
+
+  --st-not-started: #94a3b8;
+  --st-in-progress: #fbbf24;
+  --st-on-hold: #a78bfa;
+  --st-blocked: #f87171;
+  --st-completed: #4ade80;
+  --st-cancelled: #64748b;
+
+  --focus: #a5b4fc;
+  --focus-glow: 0 0 0 4px rgba(165, 180, 252, 0.28);
+
+  --sh-soft: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sh-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(0, 0, 0, 0.3);
+  --sh-pop: 0 4px 8px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.5);
+  --sh-modal: 0 8px 20px rgba(0, 0, 0, 0.5), 0 40px 90px rgba(0, 0, 0, 0.6);
+
+  /* ---- re-point the colour scales the existing screens use, so they follow the theme without being edited ---- */
+  --color-slate-50: #171c33;  --color-slate-100: #1c2240; --color-slate-200: #2a3158; --color-slate-300: #3a4272;
+  --color-slate-400: #7d87b0; --color-slate-500: #98a1c8; --color-slate-600: #b0b8da; --color-slate-700: #c6cce8;
+  --color-slate-800: #dce0f2; --color-slate-900: #eceffa; --color-slate-950: #f6f7ff;
+
+  --color-blue-50: #1d2150;   --color-blue-100: #252a63;  --color-blue-200: #343b86;  --color-blue-300: #4a53ad;
+  --color-blue-600: #5b5bd6;  --color-blue-700: #5b5bd6;  --color-blue-800: #5256c9;  --color-blue-900: #5b5bd6;  --color-blue-950: #e6e9ff;
+
+  --color-green-50: var(--success-soft);  --color-green-100: #123423; --color-green-200: var(--success-line); --color-green-300: #25663f;
+  --color-green-700: #86efac; --color-green-800: #9bf2bb; --color-green-900: #b6f6cc;
+  --color-red-50: var(--danger-soft);     --color-red-100: #3b161b;   --color-red-200: var(--danger-line);    --color-red-300: #8a2a35;
+  --color-red-700: #fca5a5;   --color-red-800: #fdb8b8;   --color-red-900: #fecaca;
+  --color-amber-50: var(--warning-soft);  --color-amber-100: #382a0a; --color-amber-200: var(--warning-line); --color-amber-300: #7a5a17;
+  --color-amber-700: #fcd34d; --color-amber-800: #fde08a; --color-amber-900: #fdeaa8;
+  --color-violet-50: #221a45; --color-violet-100: #2b2058; --color-violet-200: #44338a; --color-violet-700: #c4b5fd; --color-violet-800: #d4c8fe;
+  --color-orange-50: #2e1b0a; --color-orange-100: #3b2410; --color-orange-200: #6b3e12; --color-orange-700: #fdba74; --color-orange-800: #fed0a0;
+  --color-sky-50: var(--info-soft); --color-sky-100: #0e2e42; --color-sky-200: var(--info-line); --color-sky-700: #7dd3fc; --color-sky-800: #a5e0fd;
+  --color-emerald-50: var(--success-soft); --color-emerald-100: #123423; --color-emerald-200: var(--success-line); --color-emerald-700: #86efac;
+  --color-yellow-50: var(--warning-soft); --color-yellow-100: #382a0a; --color-yellow-200: var(--warning-line); --color-yellow-700: #fcd34d;
+  --color-purple-50: #221a45; --color-purple-100: #2b2058; --color-purple-200: #44338a; --color-purple-700: #c4b5fd;
+  --color-cyan-50: var(--info-soft); --color-cyan-100: #0e2e42; --color-cyan-200: var(--info-line); --color-cyan-700: #7dd3fc;
+  --color-pink-50: #301529; --color-pink-100: #3d1b34; --color-pink-200: #6b2a58; --color-pink-700: #f9a8d4;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * Dark mode for utilities that cannot be re-pointed through a colour scale (white is also used for TEXT on buttons).
+ * These are scoped to .dark so the light theme is untouched.
+ * ------------------------------------------------------------------------------------------------------------------- */
+.dark .bg-white { background-color: var(--surface); }
+.dark [class*="bg-white/"] { background-color: color-mix(in srgb, var(--surface) 82%, transparent); }
+.dark .border-white { border-color: var(--line); }
+.dark .bg-canvas, .dark .bg-nav { background-color: var(--bg); }
+.dark .text-blue-900, .dark .text-blue-800, .dark .text-blue-700, .dark .text-blue-600 { color: var(--brand-fg); }
+.dark .hover\:text-blue-900:hover, .dark .hover\:text-blue-800:hover { color: var(--brand-fg); }
+.dark .text-slate-900 { color: var(--fg); }
+.dark .bg-slate-900\/40, .dark .bg-slate-900\/50 { background-color: var(--overlay); }
+.dark img, .dark video { filter: brightness(0.92); }
+/* Dark navy panels (hero cards, login side, presentation) stay navy, and the light-blue text on them stays light. */
+.dark .bg-blue-950 { background-color: #17215a; }
+.dark .bg-blue-950\/70 { background-color: color-mix(in srgb, #17215a 70%, transparent); }
+.dark .from-blue-950 { --tw-gradient-from: #17215a; }
+.dark .via-blue-950 { --tw-gradient-via: #17215a; }
+.dark .to-blue-950 { --tw-gradient-to: #17215a; }
+.dark .to-blue-800 { --tw-gradient-to: #2f43b8; }
+.dark .via-blue-900 { --tw-gradient-via: #2a3cab; }
+.dark .text-blue-50, .dark .text-blue-100 { color: #e0e7ff; }
+.dark .text-blue-200 { color: #c7d2fe; }
+.dark .text-blue-300 { color: #a5b4fc; }
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * Spacing (8px grid), radius, motion, z-index: plain tokens for custom CSS and for the Tailwind theme in globals.css.
+ * ------------------------------------------------------------------------------------------------------------------- */
+:root {
+  --space-1: 8px; --space-2: 16px; --space-3: 24px; --space-4: 32px; --space-5: 40px; --space-6: 48px; --space-8: 64px;
+
+  --r-sm: 8px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-2xl: 28px; --r-full: 9999px;
+  --r-shell: 56px; --r-tile: 26px; --r-btn: 22px; --r-pill: 40px; --r-chip: 20px;
+
+  --dur-fast: 150ms; --dur-base: 200ms; --dur-slow: 300ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  /* spring presets live in lib/motion.ts (springs are JavaScript-only): gentle, snappy, bouncy */
+
+  --z-base: 0; --z-sticky: 20; --z-header: 30; --z-sidebar: 40; --z-overlay: 50; --z-modal: 60; --z-toast: 70; --z-palette: 80; --z-tooltip: 90;
+
+  --font-sans: var(--font-poppins), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}

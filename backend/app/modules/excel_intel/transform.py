@@ -90,6 +90,11 @@ def parse_value(ftype: str, v: Any, fkey: str, header: str, row: int, issues: li
         return None
     if ftype == "date":
         d = parse_date(v, cfg.get("date_dayfirst", True)) or _excel_serial(v)
+        if d is not None and (d.year < 1990 or d.year > 2100):
+            # Excel's "no date" placeholders (1899-12-27, 1900-01-00 ...) are not real dates: stored empty, never shown as a commitment
+            raw_values[fkey] = text(v)
+            issues.append(Issue("info", "placeholder_date", f"{d.isoformat()} is a placeholder, not a real date; stored empty", row, header, fkey, text(v)))
+            return None
         if d is not None:
             return d
         raw_values[fkey] = text(v)

@@ -14,13 +14,13 @@ function span(a: string, b: string): string {
 export function Kpi({ value, label, color = "#0b1f4b", onClick, active, sub }: { value: string | number; label: string; color?: string; onClick?: () => void; active?: boolean; sub?: string }) {
   const body = (
     <>
-      <div className="text-2xl font-bold leading-7" style={{ color }}><CountUp value={value} /></div>
-      <div className="mt-0.5 text-[11px] leading-tight text-slate-500">{label}</div>
-      {sub && <div className="text-[10px] text-slate-400">{sub}</div>}
+      <div className="text-3xl font-normal leading-none" style={{ color }}><CountUp value={value} /></div>
+      <div className="mt-2 text-[11px] font-semibold uppercase leading-tight tracking-wide text-slate-600">{label}</div>
+      {sub && <div className="mt-0.5 text-[11px] leading-tight text-slate-500">{sub}</div>}
     </>
   );
-  const cls = `wfx-enter rounded-lg border px-3 py-2.5 text-center shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-[border-color,background-color,box-shadow] duration-150 ${active ? "border-blue-900 bg-blue-50" : "border-slate-200 bg-white"}`;
-  return onClick ? <button onClick={onClick} className={`${cls} hover:border-blue-300 hover:shadow-md print:hover:bg-slate-50`}>{body}</button> : <div className={cls}>{body}</div>;
+  const cls = `wfx-tile px-3.5 py-3.5 text-left ${active ? "ring-2 ring-brand" : ""}`;
+  return onClick ? <button onClick={onClick} className={`${cls} print:hover:bg-slate-50`}>{body}</button> : <div className={cls}>{body}</div>;
 }
 
 export function DashFooter({ meta, extra }: { meta: Meta; extra?: string }) {

@@ -40,7 +40,7 @@ export type DelayRow = { source: string; id: string; title: string; product: str
 export type DelaySource = { key: string; label: string; available: boolean; count: number | null; reason?: string; refs?: string[] };
 export type DelayDash = Meta & {
   sources: DelaySource[]; total: number; rows: DelayRow[]; truncated: boolean; ageing: { bucket: string; count: number }[];
-  by_product: { name: string; count: number }[]; by_party: { party: string; count: number }[]; by_owner: { name: string; count: number }[]; slippage: DelayRow[];
+  by_product: { name: string; count: number }[]; by_party: { party: string; count: number }[]; by_party_days?: { party: string; count: number; days: number }[]; by_owner: { name: string; count: number }[]; slippage: DelayRow[];
 };
 
 export const STATE_COLOR: Record<RowState, string> = { done: "#16a34a", in_progress: "#d97706", overdue: "#dc2626", upcoming: "#94a3b8" };

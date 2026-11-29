@@ -2,7 +2,7 @@
 
 import { EmptyArt } from "@/components/illustrations";
 import { fmt } from "@/lib/plan";
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const field =
   "w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 shadow-[0_1px_1px_rgba(16,24,40,0.03)] transition-[border-color,box-shadow] duration-150 placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20";
@@ -25,11 +25,11 @@ export function Button({
   );
 }
 
-export function Input(p: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(p: React.ComponentProps<"input">) {
   return <input {...p} className={`${field} ${p.className ?? ""}`} />;
 }
 
-export function Select(p: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select(p: React.ComponentProps<"select">) {
   return <select {...p} className={`${field} ${p.className ?? ""}`} />;
 }
 
@@ -44,10 +44,10 @@ export function Label({ text, children }: { text: string; children: ReactNode })
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="wfx-enter mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-4">
+    <div className="wfx-enter mb-6 flex flex-wrap items-end justify-between gap-4 pb-5 [background:linear-gradient(var(--line),var(--line))_bottom/100%_1.5px_no-repeat]">
       <div className="min-w-0">
-        <h1 className="text-[22px] font-semibold tracking-tight text-blue-950">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        <h1 className="text-h1 font-semibold text-fg">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-2xl text-body text-fg-muted">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
     </div>
@@ -64,7 +64,7 @@ export function ErrorBox({ message }: { message: string | null }) {
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="wfx-enter rounded-lg border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-sm text-slate-500"><EmptyArt />{children}</div>;
+  return <div className="wfx-enter rounded-card border-[1.5px] border-dashed border-line-strong bg-surface-2/70 px-6 py-12 text-center text-body text-fg-muted"><EmptyArt />{children}</div>;
 }
 
 export function Pager({

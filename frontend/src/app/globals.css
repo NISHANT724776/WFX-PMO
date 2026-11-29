@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "../styles/tokens.css";
+
+/* Tailwind's dark: variant follows the .dark class set by the theme provider (and by forced-dark preview panels). */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /*
  * WFX PMO design tokens.
@@ -7,18 +11,81 @@
  * as the single accent. No screen needs editing for the palette to apply.
  */
 @theme {
-  --color-blue-50: #eef2ff;
-  --color-blue-100: #e0e7ff;
-  --color-blue-200: #c7d2fe;
-  --color-blue-300: #a5b4fc;
-  --color-blue-600: #4a63e0;
-  --color-blue-700: #3b52d4;
-  --color-blue-800: #2f43b8;
-  --color-blue-900: #2a3cab;
-  --color-blue-950: #111c44;
+  --color-blue-50: #f1f0fc;
+  --color-blue-100: #e7e5fb;
+  --color-blue-200: #cfcaf3;
+  --color-blue-300: #b0a8e8;
+  --color-blue-600: #2f2670;
+  --color-blue-700: #231c4f;
+  --color-blue-800: #1d173f;
+  --color-blue-900: #231c4f;
+  --color-blue-950: #231c4f;
 
-  --color-canvas: #f4f5f8;
-  --color-nav: #f4f5f8;
+  --color-canvas: #d6dbe8;
+  --color-nav: #d6dbe8;
+}
+
+/* Semantic tokens as Tailwind utilities: bg-surface, text-fg, border-line, text-brand-fg, bg-brand ... (values live in tokens.css) */
+@theme inline {
+  --color-app: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-elevated: var(--elevated);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-on: var(--brand-on);
+  --color-primary: var(--brand);
+  --color-lavender-soft: var(--lavender-soft); --color-blue-soft: var(--blue-soft); --color-peach-soft: var(--peach-soft);
+  --color-card-edge: var(--card-edge);
+  --color-surface-3: var(--surface-3);
+  --color-success: var(--success); --color-success-soft: var(--success-soft); --color-success-line: var(--success-line);
+  --color-warning: var(--warning); --color-warning-soft: var(--warning-soft); --color-warning-line: var(--warning-line);
+  --color-danger-solid: var(--danger-solid); --color-danger: var(--danger);   --color-danger-soft: var(--danger-soft);   --color-danger-line: var(--danger-line);
+  --color-info: var(--info);       --color-info-soft: var(--info-soft);       --color-info-line: var(--info-line);
+  --color-health-red: var(--health-red); --color-health-amber: var(--health-amber); --color-health-green: var(--health-green);
+  --color-st-not-started: var(--st-not-started); --color-st-in-progress: var(--st-in-progress); --color-st-on-hold: var(--st-on-hold);
+  --color-st-blocked: var(--st-blocked); --color-st-completed: var(--st-completed); --color-st-cancelled: var(--st-cancelled);
+  --color-focus: var(--focus);
+
+  --radius-ctl: var(--r-md);      /* inputs: 14px */
+  --radius-btn: var(--r-btn);     /* buttons: 22px */
+  --radius-chip: var(--r-chip);   /* chips, badges */
+  --radius-card: var(--r-xl);     /* cards */
+  --radius-pop: var(--r-lg);      /* menus, popovers, tooltips */
+  --radius-sheet: var(--r-2xl);   /* dialogs, drawers */
+
+  --shadow-soft: var(--sh-soft);
+  --shadow-card: var(--sh-card);
+  --shadow-pop: var(--sh-pop);
+  --shadow-modal: var(--sh-modal);
+  --shadow-raised: var(--sh-raised);
+  --shadow-hover: var(--sh-hover);
+  --shadow-btn: var(--sh-btn);
+  --shadow-glow: var(--focus-glow);
+
+  /* type scale: display, h1..h4, body, small, caption */
+  --text-display: 2.25rem;  --text-display--line-height: 1.1;  --text-display--letter-spacing: -0.03em;
+  --text-h1: 1.5rem;       --text-h1--line-height: 1.25;       --text-h1--letter-spacing: -0.02em;
+  --text-h2: 1.375rem;     --text-h2--line-height: 1.3;      --text-h2--letter-spacing: -0.015em;
+  --text-h3: 1.125rem;     --text-h3--line-height: 1.35;
+  --text-h4: 1rem;         --text-h4--line-height: 1.4;
+  --text-body: 0.9375rem;  --text-body--line-height: 1.55;
+  --text-small: 0.8125rem; --text-small--line-height: 1.5;
+  --text-caption: 0.75rem; --text-caption--line-height: 1.4;
+
+  --ease-out-soft: var(--ease-out);
+  --animate-shake: shake 360ms var(--ease-out) both;
+  --animate-pulse-ring: pulse-ring 1.8s var(--ease-out) infinite;
+
+  @keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+  @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
 }
 
 :root {
@@ -26,15 +93,48 @@
 }
 
 body {
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-  background: var(--color-canvas);
-  font-feature-settings: "cv11", "ss01";
+  font-family: var(--font-poppins), system-ui, sans-serif;
+  background: var(--bg-page) fixed;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-variant-numeric: tabular-nums; /* every number lines up */
 }
 
-/* Keyboard focus is always visible, in the accent colour. */
+/* Soft scrollbars that match the glass look. */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg-subtle) 45%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg-subtle) 40%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg-subtle) 65%, transparent); }
+a { transition: color var(--dur-base) ease; }
+::selection { background: var(--lavender-soft); color: var(--primary); }
+
+/* Cards and panels enter with a short rise; the stagger is set per element with --i. */
+@keyframes wfx-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@utility rise { animation: wfx-rise .35s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* Glass surface: translucent fill, blur and a hairline light border. */
+@utility glass {
+  background: var(--glass-bg);
+  border: 1.5px solid var(--glass-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+@utility tabular { font-variant-numeric: tabular-nums; }
+@utility brand-gradient { background-image: var(--brand-gradient); }
+@utility text-brand-gradient { background-image: var(--brand-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* While the theme changes, colours cross-fade (set for ~300ms by the theme provider; skipped for reduced motion). */
+html.theme-transition, html.theme-transition *, html.theme-transition *::before, html.theme-transition *::after {
+  transition: background-color var(--dur-slow) var(--ease-in-out), border-color var(--dur-slow) var(--ease-in-out), color var(--dur-slow) var(--ease-in-out), fill var(--dur-slow) var(--ease-in-out), stroke var(--dur-slow) var(--ease-in-out) !important;
+}
+@media (prefers-reduced-motion: reduce) { html.theme-transition, html.theme-transition * { transition: none !important; } }
+
+/* Keyboard focus is always visible, in the accent colour, with a soft glow. */
 :focus-visible {
-  outline: 2px solid var(--color-blue-700);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+  box-shadow: var(--focus-glow);
 }
 
 /* Motion: short, purposeful, clearly visible. People who ask their system for reduced motion keep soft fades but lose all movement. */
@@ -121,3 +221,125 @@ button:not(:disabled):active { transform: scale(0.97); }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff; }
   main { padding: 0 !important; }
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Design-system keyframes (transform and opacity only). Overlays use data-state so Radix can wait for the exit animation.
+ * ---------------------------------------------------------------------------------------------------------------- */
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96) translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.97); } }
+@keyframes dialog-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes dialog-out { from { opacity: 1; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(-50%, -49%) scale(0.97); } }
+@keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes overlay-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes drawer-in-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes drawer-out-right { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes drawer-in-left { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes drawer-out-left { from { transform: none; } to { transform: translateX(-100%); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer-slide { to { transform: translateX(100%); } }
+@keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes float-soft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes lock-close { 0% { transform: translateY(-3px) rotate(-14deg); } 60% { transform: translateY(1px) rotate(4deg); } 100% { transform: none; } }
+
+/* Reduced motion: overlays and transitions fade only; nothing slides, scales or floats. */
+@media (prefers-reduced-motion: reduce) {
+  [data-state="open"], [data-state="closed"] { animation-duration: 1ms !important; }
+  .animate-shake { animation: none !important; }
+}
+
+/* Sign-in hero: the gradient mesh drifts slowly (transform only). */
+@keyframes mesh-a { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(8%, 10%, 0) scale(1.15); } }
+@keyframes mesh-b { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-10%, -8%, 0) scale(1.1); } }
+
+
+/* The Plan grid: a new row lands with a soft glow, a saved row flashes once, the status circle pops. */
+@keyframes wfx-flash { 0% { background-color: color-mix(in srgb, var(--brand) 22%, transparent); } 100% { background-color: transparent; } }
+.wfx-flash > td { animation: wfx-flash 1600ms ease-out both; }
+@keyframes wfx-check { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.wfx-check { animation: wfx-check 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes wfx-draft { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.wfx-draft > td { animation: wfx-draft 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.wfx-dragover > td { box-shadow: inset 0 2px 0 var(--brand); }
+@media (prefers-reduced-motion: reduce) { .wfx-flash > td, .wfx-check, .wfx-draft > td { animation: none; } }
+
+/* The plan grid has hundreds of rows: no entrance animation on them (it made the table feel slow), and the rows keep their own hover. */
+.wfx-plain tbody tr { animation: none; }
+.wfx-plain tbody tr.wfx-draft > td, .wfx-plain tbody tr.wfx-flash > td { animation-duration: 240ms; }
+
+/* zebra rows for the detail grid: an opaque mix, so sticky columns never show scrolled text through them */
+.bg-zebra { background-color: color-mix(in oklab, var(--surface), var(--surface-2) 55%); }
+
+/* fixed-layout grids: a long value is cut at its cell instead of pushing the next column. The task cell (first) keeps its tree lines and messages. */
+table.table-fixed > tbody > tr > td:not(:first-child) { overflow: hidden; text-overflow: ellipsis; }
+
+/* =====================================================================================================================
+ * Soft-glass motion and card look (visual only). Everything is skipped under prefers-reduced-motion.
+ * ===================================================================================================================== */
+
+/* Legacy white cards (rounded-xl / rounded-2xl with a slate border) take the glass-card look: big radius, white glass edge, soft shadow. */
+:where(main) :is(.rounded-xl, .rounded-2xl).border.bg-white {
+  border-radius: 28px; border-width: 1.5px; border-color: var(--card-edge);
+  background-color: var(--surface); box-shadow: var(--sh-card);
+}
+:where(main) .rounded-lg.border.bg-white { border-radius: 20px; border-color: var(--card-edge); background-color: var(--surface); }
+
+/* Cards rise in, siblings one after another (40ms apart). The animation only runs on arrival and leaves no style behind. */
+@keyframes wfx-card-in { from { opacity: 0; transform: translateY(8px); } }
+:where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile) { animation: wfx-card-in .35s cubic-bezier(.2, .8, .2, 1) backwards; }
+:where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile):nth-child(2) { animation-delay: 40ms; }
+:where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile):nth-child(3) { animation-delay: 80ms; }
+:where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile):nth-child(4) { animation-delay: 120ms; }
+:where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile):nth-child(5) { animation-delay: 160ms; }
+:where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile):nth-child(6) { animation-delay: 200ms; }
+:where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile):nth-child(n+7) { animation-delay: 240ms; }
+
+/* Dashboard cards and tiles lift on hover. */
+.wfx-enter:is(.rounded-xl, .rounded-lg), .wfx-tile { transition: transform .25s ease, box-shadow .25s ease, background-color .2s ease, border-color .2s ease; }
+.wfx-enter:is(.rounded-xl, .rounded-lg):hover, .wfx-tile:hover { transform: translateY(-4px); box-shadow: var(--sh-hover); }
+
+/* KPI tiles: pastel colours in rotation (blue, lavender, peach), a soft edge, large light numbers. */
+.wfx-tile { border-radius: var(--r-tile); border: 1.5px solid var(--card-edge); background: var(--blue-soft); color: var(--fg); }
+.wfx-tile:nth-child(3n+2) { background: var(--lavender-soft); }
+.wfx-tile:nth-child(3n+3) { background: var(--peach-soft); }
+.dark .wfx-tile { background: color-mix(in srgb, var(--blue-soft) 14%, var(--surface)); }
+.dark .wfx-tile:nth-child(3n+2) { background: color-mix(in srgb, var(--purple) 16%, var(--surface)); }
+.dark .wfx-tile:nth-child(3n+3) { background: color-mix(in srgb, var(--orange) 16%, var(--surface)); }
+
+/* Bars grow up from the bottom; rings draw themselves; a hatched track shows the room left (the "goal"). */
+@keyframes wfx-grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.wfx-grow-y { transform-origin: bottom center; animation: wfx-grow-y .9s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes wfx-ring { from { stroke-dasharray: 0 400; } }
+.wfx-ring { animation: wfx-ring 1.2s cubic-bezier(.2, .8, .2, 1) both; }
+.wfx-hatch { background: repeating-linear-gradient(135deg, rgba(170, 180, 195, .45) 0 3px, transparent 3px 9px); }
+
+@media (prefers-reduced-motion: reduce) {
+  :where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile), .wfx-grow-y, .wfx-ring { animation: none; }
+  .wfx-enter:is(.rounded-xl, .rounded-lg):hover, .wfx-tile:hover { transform: none; }
+}
+@media print { :where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile) { animation: none; } }
+
+/* =====================================================================================================================
+ * Guidance and navigation polish (visual only)
+ * ===================================================================================================================== */
+
+/* Tabs everywhere (anything with role="tab"): pill shape, the active one navy with a soft lift. */
+[role="tab"] { border-radius: 9999px; transition: background-color .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease; }
+[role="tab"]:hover { background-color: color-mix(in srgb, var(--brand) 7%, transparent); }
+[role="tab"][aria-selected="true"] { background-color: var(--brand); color: var(--brand-on); box-shadow: var(--sh-btn); }
+[role="tab"][aria-selected="true"]:hover { background-color: var(--brand); }
+[role="tablist"] { gap: 4px; }
+
+/* Plain tables (the ones that are not the fixed-width plan grids): a calm header, a soft row hover, divider lines. Components layer, so a class on a cell still wins. */
+@layer components {
+  main table:not(.table-fixed) thead th { background-color: var(--surface-2); color: var(--fg-muted); font-weight: 500; }
+  main table tbody tr { transition: background-color .2s ease; }
+  main table tbody tr:hover { background-color: color-mix(in srgb, var(--brand) 4%, transparent); }
+}
+
+/* Roomier rows in the ordinary lists and masters (the fixed-width plan grids keep their compact rows). */
+main table:not(.table-fixed) > tbody > tr > td, main table:not(.table-fixed) > thead > tr > th { padding-block: 13px; }
+
+/* KPI tiles: content starts at the top of the tile, so tiles in one row line up whatever the text length; the tile never lets text spill. */
+.wfx-tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; min-width: 0; overflow: hidden; }
+.wfx-tile > * { max-width: 100%; }
+

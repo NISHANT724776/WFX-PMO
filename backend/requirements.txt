@@ -17,3 +17,7 @@ defusedxml>=0.7.1
 python-pptx>=1.0
 reportlab>=4.2
 pypdf>=4.0
+pyotp>=2.9
+cryptography>=43
+zxcvbn>=4.4.28
+user-agents>=2.2

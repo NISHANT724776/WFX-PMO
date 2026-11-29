@@ -1,20 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Empty, ErrorBox, Input, Label, Select, Slip, Loading } from "@/components/ui";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Badge, Empty, ErrorBox, Input, Label, Select, Loading } from "@/components/ui";
 import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt, today, type PlanLink, type Status, type WorkItem } from "@/lib/plan";
 import { ConfirmDialog } from "@/components/manage/Workspace";
-import InlineCell from "@/components/InlineCell";
 import { useQuickProduct } from "@/components/QuickAdd";
 import { useToast } from "@/components/Toast";
 import Calendar from "./Calendar";
 import Gantt, { QuickAddBar, type AddRequest, type QuickCreate } from "./Gantt";
 import WorkItemDrawer, { type Prefill } from "./WorkItemDrawer";
+import { COLS, DraftRow, tableMin, GridHead, MilestoneDraft, MilestoneRow, SubGuides, TaskRow, flatten, summarise, useOptions, type Dnd, type GridCtx, type Loc, type Member, type MStat } from "./PlanGrid";
+import { DetailsDialog } from "./TaskDetails";
+import Board from "./Board";
+import Workload from "./Workload";
+import { BulkBar } from "./BulkBar";
+import { AssignDialog, AttachmentsDialog, MilestoneDialog, ReviseDialog, SubTasksDialog } from "./TaskDialogs";
+import { Button } from "@/components/ui/button";
+import { Columns3, Plus } from "lucide-react";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/navigation";
 
-type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number };
-const VIEWS = ["Table", "Gantt", "Calendar"] as const;
+type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number; can_revise?: boolean };
+const VIEWS = ["Table", "Board", "Gantt", "Calendar", "Workload"] as const;
 
 export default function PlanTab({ projectId, products, onChanged, initialView = "Table" }: { projectId: string; products: Row[]; onChanged: () => void; initialView?: (typeof VIEWS)[number] }) {
   const { can } = useAuth();
@@ -32,33 +40,86 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [links, setLinks] = useState<PlanLink[]>([]);
   const [prefill, setPrefill] = useState<Prefill | undefined>(undefined);
   const [statuses, setStatuses] = useState<Status[]>([]);
-  const [quickDate, setQuickDate] = useState<WorkItem | null>(null);
+  const [locations, setLocations] = useState<Loc[]>([]);
+  const [dlg, setDlg] = useState<null | { kind: "assign" | "attach" | "revise" | "subs" | "details"; id: string; add?: boolean }>(null);
+  const [del, setDel] = useState<WorkItem | null>(null);
+  const [openTasks, setOpenTasks] = useState<Set<string>>(new Set()); // tasks are folded until you open them
+  const [openGroups, setOpenGroups] = useState<Set<string> | null>(null); // null: only the first milestone is open
+  const [cols, setCols] = useState<string[]>([...COLS]);
+  const [selected, setSelected] = useState<Set<string>>(new Set()); // tasks ticked for a change to all of them
+  const [bulkDel, setBulkDel] = useState(false);
+  const undoRef = useRef<{ label: string; run: () => Promise<unknown> }[]>([]); // what Ctrl+Z takes back, newest last
+  const [hiddenCols, setHiddenCols] = useState<string[]>([]); // columns this person has switched off (kept per login)
+  const shownCols = useMemo(() => cols.filter((c) => !hiddenCols.includes(c)), [cols, hiddenCols]);
+  const [mAdd, setMAdd] = useState<null | { before: string | null; after: string | null }>(null);
+  const [mDlg, setMDlg] = useState<null | { kind: "rename" | "delete"; id: string }>(null);
+  const [dragPhase, setDragPhase] = useState<string | null>(null);
+  const [overPhase, setOverPhase] = useState<string | null>(null);
+  const dragRef = useRef<string | null>(null);
+  const phaseDragRef = useRef<string | null>(null);
+  const itemsRef = useRef<WorkItem[]>([]);
+  const phasesRef = useRef<Row[]>([]);
+  const [adding, setAdding] = useState<null | { phase: string | null; parent: string | null; after: string | null }>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [bump, setBump] = useState(0);
   const toast = useToast();
+  const prodKey = products.map((x) => String(x.id)).join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stableProducts = useMemo(() => products, [prodKey]); // the page hands over a new list on every refresh; the rows should not redraw for that
+  useEffect(() => {
+    api<{ value: string[] | null }>("/prefs/plan.columns").then((r) => {
+      if (Array.isArray(r.value)) { const known = r.value.filter((k) => (COLS as readonly string[]).includes(k)); setCols([...known, ...COLS.filter((k) => !known.includes(k))]); }
+    }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    api<{ value: string[] | null }>("/prefs/plan.hidden").then((r) => { if (Array.isArray(r.value)) setHiddenCols(r.value.filter((k) => (COLS as readonly string[]).includes(k))); }).catch(() => {});
+  }, []);
   useQuickProduct(productId || undefined);
   useEffect(() => { api<Page<Status>>("/status-configs?q=work_item&size=50").then((p) => setStatuses(p.items.filter((x) => x.entity_type === "work_item"))).catch(() => {}); }, []);
+  const [team, setTeam] = useState<Member[]>([]);
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get("task"); if (t) setOpen(t); }, []); // a notification link opens its task
+  useEffect(() => { api<{ items: Member[] }>(`/projects/${projectId}/team`).then((r) => setTeam(r.items)).catch(() => {}); }, [projectId]);
+  useEffect(() => { api<{ locations?: { id: string; name: string }[] }>(`/projects/${projectId}`).then((p) => setLocations((p.locations ?? []).map((l) => ({ id: String(l.id), name: String(l.name) })))).catch(() => {}); }, [projectId]);
   const [phaseDialog, setPhaseDialog] = useState<null | { id: string | null; name: string }>(null);
 
   const load = useCallback(async () => {
     try {
       setError(null);
-      setRes(await api<Res>(`/projects/${projectId}/work-items${qs({ size: 500, as_of: asOf, product_id: productId, include_unassigned: !onlyTagged, status_category: status, overdue: late ? true : undefined, q })}`));
-      setPhases(await api<Row[]>(`/projects/${projectId}/phases`));
-      setLinks(await api<PlanLink[]>(`/projects/${projectId}/dependencies${qs({ as_of: asOf })}`));
+      const [items, ph, ln] = await Promise.all([
+        api<Res>(`/projects/${projectId}/work-items${qs({ size: 500, as_of: asOf, product_id: productId, include_unassigned: !onlyTagged, status_category: status, overdue: late ? true : undefined, q })}`),
+        api<Row[]>(`/projects/${projectId}/phases`),
+        api<PlanLink[]>(`/projects/${projectId}/dependencies${qs({ as_of: asOf })}`),
+      ]);
+      setRes(items); setPhases(ph); setLinks(ln);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load plan");
     }
   }, [projectId, asOf, productId, onlyTagged, status, late, q]);
   useEffect(() => { void load(); }, [load]);
 
-  const grouped = useMemo(() => {
-    const m = new Map<string, WorkItem[]>();
-    (res?.items ?? []).forEach((w) => m.set(w.phase_name ?? "(no phase)", [...(m.get(w.phase_name ?? "(no phase)") ?? []), w]));
-    return [...m.entries()];
-  }, [res]);
+  const groups = useMemo(() => {
+    const items = res?.items ?? [];
+    const mk = (key: string, id: string | null, name: string, its: WorkItem[]) => ({ key, id, name, items: its, stat: summarise(its) });
+    const out: { key: string; id: string | null; name: string; items: WorkItem[]; stat: MStat }[] = phases.map((p) => mk(String(p.id), String(p.id), String(p.name), items.filter((w) => w.phase_id === String(p.id))));
+    const loose = items.filter((w) => !w.phase_id || !phases.some((p) => String(p.id) === w.phase_id));
+    if (loose.length) out.push(mk("none", null, "(no phase)", loose));
+    return out;
+  }, [res, phases]);
+  const counts = useMemo(() => { const m = new Map<string, number>(); (res?.items ?? []).forEach((w) => { if (w.parent_id) m.set(w.parent_id, (m.get(w.parent_id) ?? 0) + 1); }); return m; }, [res]);
+  useEffect(() => { itemsRef.current = res?.items ?? []; phasesRef.current = phases; }, [res, phases]);
   const overdue = res?.items.filter((i) => i.is_overdue).length ?? 0;
   const startLate = res?.items.filter((i) => i.is_start_delayed).length ?? 0;
   const done = res?.items.filter((i) => i.is_closed).length ?? 0;
   const changed = async () => { await load(); onChanged(); };
+  const softChanged = useCallback(() => setBump((n) => n + 1), []);
+  useEffect(() => { if (!bump) return; const t = setTimeout(onChanged, 3000); return () => clearTimeout(t); }, [bump]); // eslint-disable-line react-hooks/exhaustive-deps -- the project header catches up without a reload of the plan
+  const reloadItems = useCallback(async () => {
+    const r = await api<Res>(`/projects/${projectId}/work-items${qs({ size: 500, as_of: asOf, product_id: productId, include_unassigned: !onlyTagged, status_category: status, overdue: late ? true : undefined, q })}`);
+    setRes(r);
+  }, [projectId, asOf, productId, onlyTagged, status, late, q]);
 
   function add(r: AddRequest) {
     if (r.type === "phase") { setPhaseDialog({ id: null, name: "" }); return; }
@@ -91,24 +152,194 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     await changed();
   }
   const patch = async (id: string, body: Record<string, unknown>) => { await api(`/projects/${projectId}/work-items/${id}`, { method: "PATCH", body }); await changed(); };
-  async function setFinish(date: string, reason: string) {
-    if (!quickDate) return;
-    await api(`/projects/${projectId}/work-items/${quickDate.id}/reschedule`, { method: "POST", body: { finish: date, reason, approve: can("plan:approve") } });
-    toast.ok(`${quickDate.title}: finish date changed. The original date and your reason are in its history.`);
-    setQuickDate(null);
-    await changed();
+  const patchRaw = useCallback(async (id: string, body: Record<string, unknown>): Promise<WorkItem | null> => {
+    try {
+      const w = await api<WorkItem>(`/projects/${projectId}/work-items/${id}`, { method: "PATCH", body });
+      setRes((r) => (r ? { ...r, items: r.items.map((x) => (x.id === id ? { ...x, ...w } : x)) } : r));
+      softChanged();
+      return w;
+    } catch (e) { toast.err(e instanceof Error ? e.message : "Could not save"); return null; }
+  }, [projectId, softChanged, toast]);
+  /** The values a change would overwrite, in the form the server takes them, so the change can be put back. */
+  const inverseOf = useCallback((w: WorkItem, body: Record<string, unknown>) => {
+    const inv: Record<string, unknown> = {};
+    for (const k of Object.keys(body)) {
+      if (k === "status") inv.status = statuses.find((s) => s.label === w.status_raw)?.code;
+      else if (k === "responsible_user_ids") inv[k] = (w.responsible_users ?? []).map((u) => u.id);
+      else if (k === "notification_user_ids") inv[k] = (w.notification_users ?? []).map((u) => u.id);
+      else if (k === "location_ids") inv[k] = (w.locations ?? []).map((l) => l.id);
+      else inv[k] = (w as unknown as Record<string, unknown>)[k] ?? null;
+    }
+    return inv;
+  }, [statuses]);
+  const pushUndo = useCallback((label: string, run: () => Promise<unknown>) => { undoRef.current = [...undoRef.current.slice(-29), { label, run }]; }, []);
+  const gridPatch = useCallback(async (id: string, body: Record<string, unknown>): Promise<WorkItem | null> => {
+    const old = itemsRef.current.find((x) => x.id === id);
+    const inv = old ? inverseOf(old, body) : null;
+    const w = await patchRaw(id, body);
+    if (w && inv && Object.values(inv).every((v) => v !== undefined)) pushUndo(`change to ${old?.title ?? "a task"}`, () => patchRaw(id, inv));
+    return w;
+  }, [patchRaw, inverseOf, pushUndo, itemsRef]);
+  const undoLast = useCallback(async () => {
+    const u = undoRef.current[undoRef.current.length - 1];
+    if (!u) { toast.err("Nothing to undo."); return; }
+    undoRef.current = undoRef.current.slice(0, -1);
+    try { await u.run(); toast.ok(`Undone: ${u.label}.`); } catch (e) { toast.err(e instanceof Error ? e.message : "Could not undo"); }
+  }, [toast]);
+  const toggleSelect = useCallback((id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }), []);
+  /** One change to every ticked task. Each one is remembered, so a single Undo puts them all back. */
+  async function bulkApply(label: string, make: (w: WorkItem) => Record<string, unknown>) {
+    const picked = [...selected].map((id) => itemsRef.current.find((x) => x.id === id)).filter((w): w is WorkItem => !!w);
+    const undone: { id: string; inv: Record<string, unknown> }[] = [];
+    for (const w of picked) {
+      const body = make(w);
+      const inv = inverseOf(w, body);
+      if (await patchRaw(w.id, body)) undone.push({ id: w.id, inv });
+    }
+    if (!undone.length) return;
+    const back = async () => { for (const u of undone) await patchRaw(u.id, u.inv); };
+    pushUndo(`${label} on ${undone.length} task${undone.length === 1 ? "" : "s"}`, back);
+    toast.ok(`${label}: ${undone.length} task${undone.length === 1 ? "" : "s"} updated.`, { label: "Undo", onClick: () => { undoRef.current = undoRef.current.filter((x) => x.run !== back); void back().then(() => toast.ok("Undone.")); } });
   }
+  async function bulkDelete() {
+    const ids = [...selected];
+    setBulkDel(false);
+    try {
+      await api(`/projects/${projectId}/lifecycle/work_item/bulk`, { method: "POST", body: { ids, action: "delete", confirm: true } });
+      setSelected(new Set()); await changed();
+      const back = async () => { await api(`/projects/${projectId}/lifecycle/work_item/bulk`, { method: "POST", body: { ids, action: "restore" } }); await changed(); };
+      pushUndo(`delete of ${ids.length} task${ids.length === 1 ? "" : "s"}`, back);
+      toast.ok(`${ids.length} task${ids.length === 1 ? "" : "s"} deleted.`, { label: "Undo", onClick: () => { undoRef.current = undoRef.current.filter((x) => x.run !== back); void back().then(() => toast.ok("Restored.")); } });
+    } catch (e) { toast.err(e instanceof Error ? e.message : "Could not delete"); }
+  }
+  const copyLink = useCallback((id: string) => {
+    void navigator.clipboard?.writeText(`${window.location.origin}/projects/${projectId}?tab=Plan&task=${id}`).then(() => toast.ok("Link copied.")).catch(() => toast.err("Could not copy the link."));
+  }, [projectId, toast]);
+  const gridCreate = useCallback(async (body: Record<string, unknown>): Promise<WorkItem | null> => {
+    try {
+      const w = await api<WorkItem>(`/projects/${projectId}/work-items`, { method: "POST", body: { ...body, ...(productId && !body.product_id ? { product_id: productId } : {}) } });
+      setRes((r) => (r && !r.items.some((x) => x.id === w.id) ? { ...r, total: r.total + 1, items: [...r.items, w] } : r)); // it shows at once; the list catches up behind it
+      void reloadItems().catch(() => {}); setFlash(w.id); softChanged();
+      return w;
+    } catch (e) { toast.err(e instanceof Error ? e.message : "Could not add the task"); return null; }
+  }, [projectId, productId, reloadItems, softChanged, toast]);
+  const gridCopy = useCallback(async (id: string) => {
+    try { const w = await api<WorkItem>(`/projects/${projectId}/work-items/${id}/copy`, { method: "POST" }); await reloadItems(); setFlash(w.id); softChanged(); }
+    catch (e) { toast.err(e instanceof Error ? e.message : "Could not copy"); }
+  }, [projectId, reloadItems, softChanged, toast]);
+  async function confirmDelete() {
+    if (!del) return;
+    try {
+      const id = del.id;
+      await api(`/projects/${projectId}/work-items/${id}`, { method: "DELETE" }); setDel(null); await changed();
+      const back = async () => { await api(`/projects/${projectId}/lifecycle/work_item/${id}/restore`, { method: "POST" }); await changed(); };
+      pushUndo(`delete of ${del.title}`, back);
+      toast.ok("Task deleted.", { label: "Undo", onClick: () => { undoRef.current = undoRef.current.filter((x) => x.run !== back); void back().then(() => toast.ok("Restored.")); } });
+    }
+    catch (e) { setDel(null); toast.err(e instanceof Error ? e.message : "Could not delete"); }
+  }
+  const canWrite = can("projects:write");
+  const toggleTask = useCallback((id: string) => setOpenTasks((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }), []);
+  const shutTasks = useMemo(() => new Set((res?.items ?? []).map((x) => x.id).filter((id) => !openTasks.has(id))), [res, openTasks]);
+  const addSubTask = useCallback((id: string) => {
+    const all = itemsRef.current;
+    const kids = all.filter((x) => x.parent_id === id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    setOpenTasks((s) => new Set(s).add(id));
+    setAdding({ phase: all.find((x) => x.id === id)?.phase_id ?? null, parent: id, after: kids[kids.length - 1]?.id ?? id });
+  }, []);
+  const ctx: GridCtx = useMemo(() => ({
+    cols: shownCols, projectId, products: stableProducts, team, locations, statuses, canWrite, canRevise: !!res?.can_revise,
+    patch: gridPatch, create: gridCreate, copy: (id) => { void gridCopy(id); }, remove: setDel, // eslint-disable-line react-hooks/refs -- gridPatch reads the items ref only when a cell is edited, never while drawing
+    openTask: (id) => setOpen(id), copyLink, openDetails: (id) => setDlg({ kind: "details", id }),
+    openSubTasks: (id) => setDlg({ kind: "subs", id }),
+    addSubTask, // eslint-disable-line react-hooks/refs -- only called from a click, never while drawing
+    openAssign: (id) => setDlg({ kind: "assign", id }), openAttach: (id) => setDlg({ kind: "attach", id }),
+    revise: (w) => setDlg({ kind: "revise", id: w.id }),
+  }), [shownCols, projectId, stableProducts, team, locations, statuses, canWrite, res?.can_revise, gridPatch, gridCreate, gridCopy, addSubTask, copyLink]);
+  const opt = useOptions(ctx);
+  const dnd: Dnd = useMemo(() => ({
+    start: (id) => { dragRef.current = id; setDragId(id); }, over: (id) => setOverId(id), end: () => { dragRef.current = null; setDragId(null); setOverId(null); },
+    drop: (target) => {
+      const from = dragRef.current; dragRef.current = null; setDragId(null); setOverId(null);
+      const items = itemsRef.current;
+      const a = items.find((x) => x.id === from), b = items.find((x) => x.id === target);
+      if (!a || !b || a.id === b.id) return;
+      if ((a.parent_id ?? null) !== (b.parent_id ?? null) || (a.phase_id ?? null) !== (b.phase_id ?? null)) { toast.err("Drag a task among the tasks at the same level."); return; }
+      const sibs = items.filter((x) => (x.parent_id ?? null) === (a.parent_id ?? null) && (x.phase_id ?? null) === (a.phase_id ?? null)).sort((x, y) => (x.sort_order ?? 0) - (y.sort_order ?? 0));
+      const ids = sibs.map((x) => x.id); ids.splice(ids.indexOf(b.id), 0, ids.splice(ids.indexOf(a.id), 1)[0]);
+      const slots = sibs.map((x) => x.sort_order ?? 0).sort((x, y) => x - y);
+      const order = new Map(ids.map((id, i) => [id, slots[i]]));
+      setRes((r) => (r ? { ...r, items: r.items.map((x) => (order.has(x.id) ? { ...x, sort_order: order.get(x.id) } : x)) } : r)); // moves at once
+      api(`/projects/${projectId}/work-items/reorder`, { method: "POST", body: { ids } }).catch((e) => { toast.err(e instanceof Error ? e.message : "Could not reorder"); void reloadItems(); });
+    },
+  }), [projectId, reloadItems, toast]);
 
-  async function tagPhase(phaseName: string) {
-    const ph = phases.find((p) => p.name === phaseName);
-    if (!ph) return;
-    const pid = window.prompt(`Tag every task in "${phaseName}" with a product.\nType the product code (${products.map((p) => p.code).join(", ")}) or leave empty to clear:`, "");
-    if (pid === null) return;
-    const prod = products.find((p) => String(p.code).toLowerCase() === pid.trim().toLowerCase());
-    if (pid.trim() && !prod) { setError(`Unknown product code '${pid}'`); return; }
-    try { await api(`/projects/${projectId}/phases/${ph.id}/assign-product`, { method: "POST", body: { product_id: prod?.id ?? null } }); await changed(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not assign product"); }
+  // milestones: add (above, below or at the end), move, revise, delete
+  const phaseDnd: Dnd = useMemo(() => ({
+    start: (id) => { phaseDragRef.current = id; setDragPhase(id); }, over: (id) => setOverPhase(id), end: () => { phaseDragRef.current = null; setDragPhase(null); setOverPhase(null); },
+    drop: (target) => {
+      const from = phaseDragRef.current; phaseDragRef.current = null; setDragPhase(null); setOverPhase(null);
+      if (!from || from === target) return;
+      const ids = phasesRef.current.map((x) => String(x.id));
+      const a = ids.indexOf(from), b = ids.indexOf(target);
+      if (a < 0 || b < 0) return;
+      ids.splice(b, 0, ids.splice(a, 1)[0]);
+      setPhases((ps) => ids.map((id) => ps.find((x) => String(x.id) === id)!).filter(Boolean));
+      api(`/projects/${projectId}/phases/reorder`, { method: "POST", body: { ids } }).catch((e) => { toast.err(e instanceof Error ? e.message : "Could not move the milestone"); void load(); });
+    },
+  }), [projectId, load, toast]);
+  async function addMilestone(name: string): Promise<boolean> {
+    if (!mAdd) return false;
+    try {
+      const r = await api<{ id: string }>(`/projects/${projectId}/phases`, { method: "POST", body: { name, after_id: mAdd.after, before_id: mAdd.before } });
+      setMAdd(null);
+      setPhases(await api<Row[]>(`/projects/${projectId}/phases`));
+      setOpenGroups((s) => new Set([...(s ?? []), String(r.id)]));
+      setAdding({ phase: String(r.id), parent: null, after: null }); // ready for its first task
+      onChanged();
+      return true;
+    } catch (e) { toast.err(e instanceof Error ? e.message : "Could not add the milestone"); return false; }
   }
+  async function renameMilestone(id: string, name: string) {
+    await api(`/projects/${projectId}/phases/${id}`, { method: "PATCH", body: { name } });
+    setPhases((ps) => ps.map((x) => (String(x.id) === id ? { ...x, name } : x)));
+    await reloadItems(); onChanged();
+  }
+  async function deleteMilestone() {
+    const m = mDlg; if (!m) return;
+    const g = groups.find((x) => x.id === m.id);
+    try { await api(`/projects/${projectId}/phases/${m.id}${g?.items.length ? "?with_tasks=true" : ""}`, { method: "DELETE" }); setMDlg(null); await changed(); toast.ok("Milestone deleted."); }
+    catch (e) { setMDlg(null); toast.err(e instanceof Error ? e.message : "Could not delete the milestone"); }
+  }
+  const moveCol = (from: string, to: string) => {
+    const n = cols.filter((c) => c !== from); n.splice(n.indexOf(to), 0, from);
+    setCols(n);
+    api("/prefs/plan.columns", { method: "PUT", body: { value: n } }).catch(() => toast.err("Could not remember the column order"));
+  };
+  const resetCols = () => { setCols([...COLS]); setHiddenCols([]); api("/prefs/plan.columns", { method: "PUT", body: { value: null } }).catch(() => {}); api("/prefs/plan.hidden", { method: "PUT", body: { value: null } }).catch(() => {}); };
+  const toggleCol = (k: string) => {
+    const n = hiddenCols.includes(k) ? hiddenCols.filter((x) => x !== k) : [...hiddenCols, k];
+    setHiddenCols(n);
+    api("/prefs/plan.hidden", { method: "PUT", body: { value: n } }).catch(() => toast.err("Could not remember the columns"));
+  };
+
+  // keyboard: / search, Ctrl+Z undo, Ctrl+D duplicate the ticked task, Esc clears the ticks (never while typing in a field)
+  useEffect(() => {
+    if (view !== "Table") return;
+    const typing = (t: EventTarget | null) => { const el = t as HTMLElement | null; return !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && !["checkbox", "radio", "button"].includes((el as HTMLInputElement).type)) || el.isContentEditable); };
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e.target) || document.querySelector("[role=dialog]")) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); void undoLast(); }
+      else if (mod && e.key.toLowerCase() === "d" && selected.size) { e.preventDefault(); [...selected].forEach((id) => gridCopy(id)); }
+      else if (e.key === "Escape" && selected.size) setSelected(new Set());
+      else if (e.key === "/" && !mod) { const box = document.querySelector<HTMLInputElement>("input[data-plan-search]"); if (box) { e.preventDefault(); box.focus(); } }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, undoLast, selected, gridCopy]);
+
+  const taskOf = (id: string) => ({ id, title: res?.items.find((x) => x.id === id)?.title ?? "Task" });
 
   return (
     <>
@@ -119,9 +350,26 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
         {productId && <label className="pb-1.5 text-xs text-slate-600"><input type="checkbox" checked={onlyTagged} onChange={(e) => setOnlyTagged(e.target.checked)} /> only tasks tagged to this product</label>}
         <Label text="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></Select></Label>
         <label className="pb-1.5 text-xs text-slate-600"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> delayed only</label>
-        <Label text="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task…" /></Label>
+        <Label text="Search"><Input data-plan-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task…" title="Press / to search" /></Label>
         <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
-        {can("projects:write") && <Button onClick={() => { setPrefill(undefined); setOpen("new"); }}>New task</Button>}
+        {canWrite && view === "Table" && <Button variant="secondary" onClick={() => setMAdd({ before: null, after: null })}><Plus className="size-4" aria-hidden="true" />Add milestone</Button>}
+        {view === "Table" && (
+          <span className="flex gap-1">
+            <Button variant="ghost" size="sm" onClick={() => { setOpenGroups(new Set(groups.map((g) => g.key))); setOpenTasks(new Set((res?.items ?? []).map((x) => x.id))); }}>Expand all</Button>
+            <Button variant="ghost" size="sm" onClick={() => { setOpenGroups(new Set()); setOpenTasks(new Set()); }}>Collapse all</Button>
+          </span>
+        )}
+        {view === "Table" && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="secondary"><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length})` : ""}</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-60">
+              <DropdownMenuLabel>Show these columns</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {cols.map((c) => <DropdownMenuCheckboxItem key={c} checked={!hiddenCols.includes(c)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => toggleCol(c)}>{c}</DropdownMenuCheckboxItem>)}
+              {hiddenCols.length > 0 && <><DropdownMenuSeparator /><button type="button" onClick={resetCols} className="w-full rounded-md px-2.5 py-1.5 text-left text-small text-brand-fg hover:bg-brand-soft">Show all and reset the order</button></>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
       {res && (
         <p className="mb-3 text-sm text-slate-600">
@@ -129,68 +377,84 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
           <span className="ml-2 text-xs text-slate-500">as of {fmt(res.as_of)}, grace {res.grace_days} day(s)</span>
         </p>
       )}
-      {!res ? <Loading /> : res.items.length === 0 ? <>{can("projects:write") && <QuickAddBar phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} onQuickCreate={quickCreate} />}<Empty>No plan items match. Import a project plan under Smart Import, or add a task above.</Empty></> : view === "Gantt" ? (
+      {!res ? <Loading /> : res.items.length === 0 && (view !== "Table" || phases.length === 0) ? <>{can("projects:write") && <QuickAddBar phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} onQuickCreate={quickCreate} />}<Empty>No plan items match. Import a project plan under Smart Import, or add a milestone (phase) from the Gantt view.</Empty></> : view === "Gantt" ? (
         <Gantt items={res.items} phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} links={links} asOf={asOf} canEdit={can("projects:write")} onOpen={setOpen} onReschedule={reschedule} onLink={link} onUnlink={unlink} onAdd={add} statuses={statuses} statusColors={statusColors} onPatch={can("projects:write") ? patch : undefined} onQuickCreate={can("projects:write") ? quickCreate : undefined} onRenamePhase={(id, name) => setPhaseDialog({ id, name })} />
+      ) : view === "Board" ? (
+        <Board items={res.items} statuses={statuses} phases={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} canWrite={canWrite} onPatch={gridPatch} onOpen={setOpen} />
+      ) : view === "Workload" ? (
+        <Workload items={res.items} asOf={asOf} onOpen={setOpen} />
       ) : view === "Calendar" ? (
         <Calendar items={res.items} asOf={asOf} onOpen={setOpen} />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-300 uppercase text-slate-500">
-              <tr><th className="py-2 pr-3">Task</th><th className="pr-3">Responsible</th><th className="pr-3">Owner</th><th className="pr-3">Location</th><th className="pr-3">Mode</th><th className="pr-3">Planned</th><th className="pr-3">Revised</th><th className="pr-3">Actual</th><th className="pr-3">Status</th><th>Flag</th></tr>
-            </thead>
+        <div className="overflow-x-auto rounded-card border border-line">
+          <table className="wfx-plain w-full table-fixed border-collapse text-sm" style={{ minWidth: tableMin(shownCols) }}>
+            <GridHead cols={shownCols} onMove={canWrite ? moveCol : undefined} onReset={resetCols} custom={cols.join() !== [...COLS].join() || hiddenCols.length > 0} />
             <tbody>
-              {grouped.map(([phase, list]) => (
-                <PhaseRows key={phase} phase={phase} list={list} onOpen={setOpen} onTag={can("projects:write") ? () => tagPhase(phase) : undefined} canWrite={can("projects:write")} statuses={statuses} onPatch={patch} onQuickDate={setQuickDate} />
-              ))}
+              {groups.map((g, gi) => {
+                const shut = openGroups ? !openGroups.has(g.key) : gi !== 0;
+                const roots = g.items.filter((w) => !w.parent_id || !g.items.some((x) => x.id === w.parent_id)).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+                const rows = shut ? [] : flatten([...g.items].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)), counts, shutTasks, canWrite);
+                const drafting = !shut && adding && adding.phase === g.id && !adding.parent;
+                const toggle = () => setOpenGroups((s) => { const n = new Set(s ?? (groups[0] ? [groups[0].key] : [])); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; });
+                const lastRoot = roots[roots.length - 1]?.id ?? null;
+                const openAndAdd = () => { setOpenGroups((s) => new Set([...(s ?? (groups[0] ? [groups[0].key] : [])), g.key])); setAdding({ phase: g.id, parent: null, after: lastRoot }); };
+                const acts = g.id ? { addTask: openAndAdd, addAbove: () => setMAdd({ before: g.id, after: null }), addBelow: () => setMAdd({ after: g.id, before: null }), rename: () => setMDlg({ kind: "rename", id: g.id! }), remove: () => setMDlg({ kind: "delete", id: g.id! }) } : undefined;
+                return (
+                  <Fragment key={g.key}>
+                    {mAdd?.before === g.id && g.id && <MilestoneDraft onSave={addMilestone} onCancel={() => setMAdd(null)} />}
+                    <MilestoneRow id={g.id} name={g.name} shut={shut} stat={g.stat} ctx={ctx} onToggle={toggle} acts={acts} menuOpen={menu === `m:${g.id}`} setMenu={setMenu} canEdit={canWrite}
+                      dnd={canWrite && g.id ? phaseDnd : undefined} isOver={!!g.id && overPhase === g.id && dragPhase !== g.id} />
+                    {rows.map((f) => f.add ? (
+                      adding?.parent === f.w.id
+                        ? <DraftRow key={`add:${f.w.id}`} ctx={ctx} opt={opt} phaseId={f.w.phase_id} parentId={f.w.id} afterId={adding.after} place={f.place} keepAdding onSaved={(w) => setAdding({ phase: f.w.phase_id, parent: f.w.id, after: w.id })} onCancel={() => setAdding(null)} />
+                        : <tr key={`add:${f.w.id}`} className="border-b border-line/40"><td colSpan={COLS.length + 2} className="relative h-9 p-0">
+                            <SubGuides place={f.place} />
+                            <button type="button" onClick={() => { const kids = g.items.filter((x) => x.parent_id === f.w.id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); setAdding({ phase: f.w.phase_id, parent: f.w.id, after: kids[kids.length - 1]?.id ?? f.w.id }); }}
+                              style={{ marginLeft: 8 + f.place.depth * 22 + 26 }} className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add sub task…</button>
+                          </td></tr>
+                    ) : (
+                      <TaskRow key={f.w.id} w={f.w} place={f.place} subCount={f.subCount} ctx={ctx} opt={opt} collapsed={shutTasks.has(f.w.id)} onToggle={toggleTask} sel={selected.has(f.w.id)} anySel={selected.size > 0} onSelect={toggleSelect}
+                        menuOpen={menu === f.w.id} setMenu={setMenu} dnd={canWrite ? dnd : undefined} isOver={overId === f.w.id && dragId !== f.w.id} flash={flash === f.w.id} />
+                    ))}
+                    {drafting && <DraftRow ctx={ctx} opt={opt} phaseId={g.id} afterId={adding.after} place={{ depth: 0, guides: [], last: true }} keepAdding onSaved={(w) => setAdding({ phase: g.id, parent: null, after: w.id })} onCancel={() => setAdding(null)} />}
+                    {canWrite && !shut && g.id && (
+                      <tr><td colSpan={COLS.length + 2} className="border-b border-line py-1 pl-3">
+                        <button type="button" onClick={() => (drafting ? (document.querySelector('input[aria-label="Write a task name"]') as HTMLInputElement | null)?.focus() : setAdding({ phase: g.id, parent: null, after: lastRoot }))} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add task…</button>
+                      </td></tr>
+                    )}
+                    {mAdd?.after === g.id && g.id && <MilestoneDraft onSave={addMilestone} onCancel={() => setMAdd(null)} />}
+                  </Fragment>
+                );
+              })}
+              {mAdd && !mAdd.before && !mAdd.after && <MilestoneDraft onSave={addMilestone} onCancel={() => setMAdd(null)} />}
             </tbody>
           </table>
         </div>
       )}
-      {open && <WorkItemDrawer projectId={projectId} itemId={open === "new" ? null : open} prefill={open === "new" ? prefill : undefined} phases={phases} products={products} onClose={() => setOpen(null)} onChanged={changed} />}
-      {quickDate && <QuickFinish w={quickDate} onCancel={() => setQuickDate(null)} onApply={setFinish} />}
+      {canWrite && selected.size > 0 && view === "Table" && (
+        <BulkBar count={selected.size} statuses={statuses} team={team}
+          onStatus={(code) => void bulkApply("Status changed", () => ({ status: code }))}
+          onResponsible={(uid) => void bulkApply("Responsible added", (w) => ({ responsible_user_ids: [...new Set([...(w.responsible_users ?? []).map((u) => u.id), uid])] }))}
+          onFinish={(d) => void bulkApply("Finish date set", () => ({ planned_finish: d }))}
+          onDelete={() => setBulkDel(true)} onClear={() => setSelected(new Set())} />
+      )}
+      {bulkDel && <ConfirmDialog title={`Delete ${selected.size} task${selected.size === 1 ? "" : "s"}?`} confirmLabel="Delete" reasonLabel="" minReason={0} onCancel={() => setBulkDel(false)} onConfirm={bulkDelete}>They and their sub-tasks go to the trash. You can undo this straight afterwards, or restore them from the Archive tab.</ConfirmDialog>}
+      {open && <WorkItemDrawer projectId={projectId} itemId={open === "new" ? null : open} prefill={open === "new" ? prefill : undefined} phases={phases} products={products} onClose={() => setOpen(null)} onChanged={changed} onOpen={(id) => setOpen(id)} />}
+      {dlg?.kind === "assign" && <AssignDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
+      {dlg?.kind === "details" && <DetailsDialog projectId={projectId} task={{ id: dlg.id, title: taskOf(dlg.id).title, milestone: res?.items.find((x) => x.id === dlg.id)?.phase_name }} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
+      {dlg?.kind === "attach" && <AttachmentsDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
+      {dlg?.kind === "revise" && res?.items.find((x) => x.id === dlg.id) && <ReviseDialog task={res.items.find((x) => x.id === dlg.id)!} onClose={() => setDlg(null)} onApply={(st, fi, why) => reschedule(res.items.find((x) => x.id === dlg.id)!, st, fi, why)} />}
+      {dlg?.kind === "subs" && <SubTasksDialog key={dlg.id} ctx={ctx} opt={opt} rootId={dlg.id} rootTitle={taskOf(dlg.id).title} rootPhaseId={res?.items.find((x) => x.id === dlg.id)?.phase_id} startAdding={dlg.add} onClose={() => setDlg(null)} onReload={reloadItems} onSelfChanged={softChanged} />}
+      {mDlg?.kind === "rename" && <MilestoneDialog name={String(phases.find((x) => String(x.id) === mDlg.id)?.name ?? "")} onClose={() => setMDlg(null)} onSave={(n) => renameMilestone(mDlg.id, n)} />}
+      {mDlg?.kind === "delete" && (() => { const g = groups.find((x) => x.id === mDlg.id); return (
+        <ConfirmDialog title="Delete this milestone?" confirmLabel="Delete milestone" danger reasonLabel="" minReason={0} onCancel={() => setMDlg(null)} onConfirm={deleteMilestone}>
+          &ldquo;{g?.name}&rdquo;{g?.items.length ? ` and its ${g.items.length} task${g.items.length === 1 ? "" : "s"} (with their sub-tasks) go to the trash and can be restored from the Archive tab.` : " has no tasks and is removed."}
+        </ConfirmDialog>); })()}
+      {del && <ConfirmDialog title="Delete this task?" confirmLabel="Delete" reasonLabel="" minReason={0} onCancel={() => setDel(null)} onConfirm={confirmDelete}>&ldquo;{del.title}&rdquo; and its sub-tasks are removed from the plan.</ConfirmDialog>}
       {phaseDialog && (
         <ConfirmDialog title={phaseDialog.id ? "Rename phase" : "Add a phase"} confirmLabel={phaseDialog.id ? "Rename" : "Add phase"} reasonLabel="Phase name" minReason={1} initial={phaseDialog.name}
           onCancel={() => setPhaseDialog(null)} onConfirm={savePhase}>A phase groups tasks on the plan and on the dashboards. Add tasks to it afterwards.</ConfirmDialog>
       )}
     </>
-  );
-}
-
-function PhaseRows({ phase, list, onOpen, onTag, canWrite, statuses, onPatch, onQuickDate }: { phase: string; list: WorkItem[]; onOpen: (id: string) => void; onTag?: () => void; canWrite: boolean; statuses: Status[]; onPatch: (id: string, body: Record<string, unknown>) => Promise<void>; onQuickDate: (w: WorkItem) => void }) {
-  const [shut, setShut] = useState(false);
-  const done = list.filter((i) => i.is_closed).length;
-  return (
-    <>
-      <tr className="cursor-pointer bg-slate-100" onClick={() => setShut((s) => !s)}>
-        <td colSpan={10} className="px-2 py-1 font-semibold text-blue-950">
-          {shut ? "▸" : "▾"} {phase} <span className="font-normal text-slate-500">({done}/{list.length} done{list.some((i) => i.is_overdue) ? `, ${list.filter((i) => i.is_overdue).length} overdue` : ""})</span>
-          {onTag && <button className="ml-3 text-[11px] font-normal text-blue-900 underline" onClick={(e) => { e.stopPropagation(); onTag(); }}>tag with product</button>}
-        </td>
-      </tr>
-      {!shut && list.map((w) => (
-        <tr key={w.id} className="cursor-pointer border-b border-slate-100 hover:bg-blue-50" onClick={() => onOpen(w.id)}>
-          <td className="max-w-md py-1 pr-3">{w.kind === "milestone" ? "◆ " : ""}{w.title}</td>
-          <td className="pr-3">{w.responsible_party}</td><td className="pr-3"><InlineCell label="Owner" value={w.owner_name ?? ""} disabled={!canWrite} onSave={(v) => onPatch(w.id, { owner_name: v || null })} /></td><td className="max-w-40 truncate pr-3">{w.location_label}</td><td className="pr-3">{w.delivery_mode}</td>
-          <td className={`whitespace-nowrap pr-3 ${w.revised_start || w.revised_finish ? "text-slate-500" : ""}`}>{fmt(w.planned_start)} → {fmt(w.planned_finish)}</td>
-          <td className="whitespace-nowrap pr-3">{w.revised_start || w.revised_finish ? <span className="font-medium text-blue-950">{`${fmt(w.revised_start ?? w.planned_start)} → ${fmt(w.revised_finish ?? w.planned_finish)}`}</span> : ""}<Slip days={w.slippage_days} />
-            {canWrite && <button className="ml-1 rounded-md px-1 text-[11px] text-slate-400 transition-colors hover:bg-blue-100 hover:text-blue-900" title="Change the finish date (needs a reason; the original is kept)" onClick={(e) => { e.stopPropagation(); onQuickDate(w); }}>{w.revised_start || w.revised_finish ? "✎" : "✎ date"}</button>}</td>
-          <td className={`whitespace-nowrap pr-3 ${w.actual_finish ? "text-green-700" : ""}`}>{fmt(w.actual_start)} → {fmt(w.actual_finish)}</td>
-          <td className="pr-3"><InlineCell label="Status" kind="select" value={statuses.find((x) => x.label === w.status_raw)?.code ?? ""} display={w.status_raw ?? ""} disabled={!canWrite || !statuses.length} options={statuses.map((x) => ({ value: x.code, label: x.label }))} onSave={(v) => onPatch(w.id, { status: v })} /></td>
-          <td>{w.is_overdue ? <Badge tone="red">{w.days_late}d late</Badge> : w.is_start_delayed ? <Badge tone="amber">start delayed</Badge> : null}</td>
-        </tr>
-      ))}
-    </>
-  );
-}
-
-function QuickFinish({ w, onCancel, onApply }: { w: WorkItem; onCancel: () => void; onApply: (date: string, reason: string) => Promise<void> }) {
-  const [date, setDate] = useState(w.effective_finish ?? "");
-  return (
-    <ConfirmDialog title="Change the finish date" confirmLabel="Change date" reasonLabel="Why is the date changing?" onCancel={onCancel} onConfirm={(reason) => onApply(date, reason)}>
-      <div className="mb-2"><b>{w.title}</b></div>
-      <div className="mb-2 text-xs text-slate-500">Now {fmt(w.effective_finish)}{w.planned_finish && w.planned_finish !== w.effective_finish ? ` (originally ${fmt(w.planned_finish)})` : ""}. The original planned date is kept and this goes into the date history.</div>
-      <label className="mb-3 block text-xs font-medium text-slate-600"><span className="mb-1 block">New finish date</span><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-    </ConfirmDialog>
   );
 }

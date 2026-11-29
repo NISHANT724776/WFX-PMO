@@ -1,0 +1,77 @@
+"""My tasks across every project I can open: what is mine, grouped by when it is due. Read-only; it reuses the plan's rules for 'mine' and 'late'."""
+import uuid
+from datetime import date, timedelta
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.core.deps import accessible_project_ids, get_db, require
+from app.core.fields import denied_records
+from app.models import Project, ProjectPhase, User, WorkItemAssignee, WorkItemPerson
+from app.models.canonical import WorkItem
+from app.modules.planning.delays import assess
+
+router = APIRouter()  # /my
+
+
+def _bucket(eff: date | None, overdue: bool, today: date) -> str:
+    if overdue:
+        return "overdue"
+    if eff is None:
+        return "nodate"
+    if eff <= today:
+        return "today"
+    if eff <= today + timedelta(days=7):
+        return "upcoming"
+    return "later"
+
+
+@router.get("/tasks")
+def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None, as_of: Optional[date] = None, size: int = Query(500, ge=1, le=1000),
+             db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    today = as_of or date.today()
+    allowed = accessible_project_ids(db, user)
+    mine = or_(WorkItem.responsible_user_id == user.id, WorkItem.notification_user_id == user.id,
+               WorkItem.id.in_(select(WorkItemPerson.work_item_id).where(WorkItemPerson.user_id == user.id)),
+               WorkItem.id.in_(select(WorkItemAssignee.work_item_id).where(WorkItemAssignee.user_id == user.id)))
+    stmt = select(WorkItem, Project).join(Project, Project.id == WorkItem.project_id).where(mine)
+    if allowed is not None:
+        stmt = stmt.where(WorkItem.project_id.in_(allowed))
+    if project_id:
+        stmt = stmt.where(WorkItem.project_id == project_id)
+    if not include_done:
+        stmt = stmt.where(or_(WorkItem.status_category.is_(None), WorkItem.status_category.notin_(["done", "cancelled"])))
+    rows = db.execute(stmt.order_by(Project.code, WorkItem.sort_order).limit(size)).all()
+    ids = [w.id for w, _ in rows]
+    roles: dict[uuid.UUID, set[str]] = {i: set() for i in ids}
+    if ids:
+        for wid, kind in db.execute(select(WorkItemPerson.work_item_id, WorkItemPerson.kind).where(WorkItemPerson.work_item_id.in_(ids), WorkItemPerson.user_id == user.id)):
+            roles[wid].add(kind)
+        for wid in db.scalars(select(WorkItemAssignee.work_item_id).where(WorkItemAssignee.work_item_id.in_(ids), WorkItemAssignee.user_id == user.id)):
+            roles[wid].add("assigned")
+    phases = {p.id: p.name for p in db.scalars(select(ProjectPhase).where(ProjectPhase.id.in_({w.phase_id for w, _ in rows if w.phase_id})))} if rows else {}
+    hidden: dict[uuid.UUID, set[str]] = {}
+    items = []
+    for w, p in rows:
+        if p.id not in hidden:
+            hidden[p.id] = set(denied_records(user, "work_item", p.id, p.customer_id) or [])
+        if str(w.id) in hidden[p.id]:
+            continue
+        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, p.delay_grace_days or 0)
+        r = roles[w.id] or ({"responsible"} if w.responsible_user_id == user.id else {"notification"})
+        items.append({
+            "id": str(w.id), "title": w.title, "kind": w.kind, "parent_id": str(w.parent_id) if w.parent_id else None,
+            "project": {"id": str(p.id), "code": p.code, "name": p.name}, "phase_name": phases.get(w.phase_id),
+            "status": w.status_raw, "status_category": w.status_category, "is_closed": a.closed,
+            "start": a.effective_start.isoformat() if a.effective_start else None, "finish": a.effective_finish.isoformat() if a.effective_finish else None,
+            "overdue": a.overdue, "days_late": a.days_late, "bucket": _bucket(a.effective_finish, a.overdue, today),
+            "roles": sorted(r),
+        })
+    order = {"overdue": 0, "today": 1, "upcoming": 2, "later": 3, "nodate": 4}
+    items.sort(key=lambda i: (order[i["bucket"]], i["finish"] or "9999-12-31", i["project"]["code"], i["title"].lower()))
+    counts = {k: 0 for k in order}
+    for i in items:
+        counts[i["bucket"]] += 1
+    return {"as_of": today.isoformat(), "counts": counts, "total": len(items), "items": items}

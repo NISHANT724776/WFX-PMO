@@ -20,3 +20,8 @@ services:
         value: admin@example.com
       - key: ADMIN_PASSWORD      # choose a strong password (10+ characters) in the Render dashboard
         sync: false
+      - key: TRUST_PROXY         # the real visitor address comes from X-Forwarded-For (login limits and history use it)
+        value: "true"
+      - key: FRONTEND_URL        # your Vercel address, used in password-reset links
+        sync: false
+      # Optional: ACCESS_TOKEN_MINUTES (15), IDLE_TIMEOUT_MINUTES (30), ABSOLUTE_TIMEOUT_HOURS (12), SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD / SMTP_FROM

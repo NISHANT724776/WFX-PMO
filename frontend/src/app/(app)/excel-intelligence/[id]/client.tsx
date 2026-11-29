@@ -315,14 +315,17 @@ function ValidationTab({ batch, locked, reload }: { batch: Batch; locked: boolea
   const [sheets, setSheets] = useState<ValidationSheet[] | null>(batch.validation ?? null);
   const [issues, setIssues] = useState<Page<Issue> | null>(null);
   const [sev, setSev] = useState("");
+  const [code, setCode] = useState("");
+  const [quality, setQuality] = useState<{ code: string; severity: string; count: number; label: string; example: string }[] | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (sheets) api<{ items: { code: string; severity: string; count: number; label: string; example: string }[] }>(`/imports/${batch.id}/quality`).then((r) => setQuality(r.items)).catch(() => {}); }, [sheets, batch.id]);
 
   const loadIssues = useCallback(async () => {
-    try { setIssues(await api<Page<Issue>>(`/imports/${batch.id}/errors${qs({ severity: sev, page, size: 25 })}`)); }
+    try { setIssues(await api<Page<Issue>>(`/imports/${batch.id}/errors${qs({ severity: sev, code, page, size: 25 })}`)); }
     catch (e) { setError(e instanceof Error ? e.message : "Failed to load issues"); }
-  }, [batch.id, sev, page]);
+  }, [batch.id, sev, code, page]);
   useEffect(() => { if (sheets) void loadIssues(); }, [sheets, loadIssues]);
 
   async function run() {
@@ -356,6 +359,20 @@ function ValidationTab({ batch, locked, reload }: { batch: Batch; locked: boolea
               ))}
             </tbody>
           </table>
+          {quality && quality.length > 0 && (
+            <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <h3 className="mb-1 text-sm font-semibold text-blue-950">Data quality</h3>
+              <p className="mb-2 text-xs text-slate-600">What kinds of problem the file has, grouped. Click one to list only those rows.</p>
+              <div className="flex flex-wrap gap-2">
+                {quality.map((q) => (
+                  <button key={q.code + q.severity} onClick={() => { setCode(code === q.code ? "" : q.code); setPage(1); }} title={q.example}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-left text-xs transition-colors ${code === q.code ? "border-blue-900 bg-blue-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
+                    <Badge tone={SEV_TONE[q.severity as keyof typeof SEV_TONE] ?? "slate"}>{q.count}</Badge><span className="max-w-64 text-slate-700">{q.label}</span>
+                  </button>))}
+                {code && <button className="px-2 text-xs text-blue-900 underline" onClick={() => setCode("")}>show all</button>}
+              </div>
+            </div>
+          )}
           <div className="mb-2 max-w-xs"><Select value={sev} onChange={(e) => { setSev(e.target.value); setPage(1); }}><option value="">All severities</option><option value="error">Errors</option><option value="warning">Warnings</option><option value="info">Info</option></Select></div>
           {!issues ? <Loading /> : issues.items.length === 0 ? <Empty>No issues{sev ? " of this severity" : ""}.</Empty> : (
             <>

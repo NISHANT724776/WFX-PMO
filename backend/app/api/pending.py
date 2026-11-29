@@ -13,6 +13,7 @@ from app.api.plan import (
     HIDE, RevisionIn, _apply_status_generic, create_revision, project_or_404, revisions_out,
 )
 from app.core.lifecycle import move
+from app.core.fields import check_writable, denied_records, field_modes, mask, require_record
 from app.core.audit import row_to_dict, write_audit
 from app.core.deps import get_db, require
 from app.models import Product, Project, User
@@ -53,11 +54,15 @@ def list_pending(
         stmt = stmt.where(DependencyItem.product_id == product_id)
     if q:
         stmt = stmt.where(DependencyItem.description.ilike(f"%{q}%"))
-    items = [di_out(d, project, as_of) for d in db.scalars(stmt.order_by(DependencyItem.sort_order, DependencyItem.id))]
+    hidden_ids = denied_records(user, "pending_item", project.id, project.customer_id)
+    items = [di_out(d, project, as_of) for d in db.scalars(stmt.order_by(DependencyItem.sort_order, DependencyItem.id)) if str(d.id) not in hidden_ids]
     if overdue is not None:
         items = [i for i in items if i["is_overdue"] == overdue]
     if open_only:
         items = [i for i in items if not i["is_closed"]]
+    modes = _modes(user, project)
+    if "hidden" in modes.values():
+        items = [mask(i, modes) for i in items]
     total = len(items)
     return {"items": items[(page - 1) * size : page * size], "total": total, "page": page, "size": size, "as_of": as_of.isoformat()}
 
@@ -82,9 +87,10 @@ def pending_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
 def get_pending(project_id: uuid.UUID, did: uuid.UUID, as_of: date | None = None, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     d = di_or_404(db, project_id, did)
+    require_record(user, "pending_item", did, "view", project.id, project.customer_id)
     out = di_out(d, project, as_of or date.today())
     out["revisions"] = revisions_out(db, "dependency_item", did)
-    return out
+    return mask(out, _modes(user, project))
 
 
 class PendingCreate(BaseModel):
@@ -127,6 +133,7 @@ def _check(db: Session, project: Project, data: dict) -> None:
 def create_pending(project_id: uuid.UUID, body: PendingCreate, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
     project = project_or_404(db, user, project_id)
     data = body.model_dump()
+    check_writable({k: v for k, v in data.items() if v not in (None, "")}, _modes(user, project))
     _check(db, project, data)
     code = data.pop("status")
     last = max((d.sort_order for d in db.scalars(select(DependencyItem).where(DependencyItem.project_id == project_id))), default=0)
@@ -136,14 +143,16 @@ def create_pending(project_id: uuid.UUID, body: PendingCreate, db: Session = Dep
     db.flush()
     write_audit(db, user, "create", "dependency_item", d.id, after=row_to_dict(d))
     db.commit()
-    return di_out(d, project, date.today())
+    return mask(di_out(d, project, date.today()), _modes(user, project))
 
 
 @router.patch("/{project_id}/pending-items/{did}")
 def patch_pending(project_id: uuid.UUID, did: uuid.UUID, body: PendingPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
     project = project_or_404(db, user, project_id)
     d = di_or_404(db, project_id, did)
+    require_record(user, "pending_item", did, "edit", project.id, project.customer_id)
     data = body.model_dump(exclude_unset=True)
+    check_writable(data, _modes(user, project))
     _check(db, project, data)
     before = row_to_dict(d)
     code = data.pop("status", None)
@@ -153,13 +162,14 @@ def patch_pending(project_id: uuid.UUID, did: uuid.UUID, body: PendingPatch, db:
         _apply_status_generic(db, d, "dependency", code)
     write_audit(db, user, "update", "dependency_item", d.id, before=before, after=row_to_dict(d))
     db.commit()
-    return di_out(d, project, date.today())
+    return mask(di_out(d, project, date.today()), _modes(user, project))
 
 
 @router.delete("/{project_id}/pending-items/{did}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_pending(project_id: uuid.UUID, did: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
-    project_or_404(db, user, project_id)
+    project = project_or_404(db, user, project_id)
     d = di_or_404(db, project_id, did)
+    require_record(user, "pending_item", did, "delete", project.id, project.customer_id)
     move(db, user, "dependency_item", d, "delete")
     db.commit()
 
@@ -172,3 +182,7 @@ def add_pending_revision(project_id: uuid.UUID, did: uuid.UUID, body: RevisionIn
     create_revision(db, user, project, "dependency_item", d, body)
     db.commit()
     return revisions_out(db, "dependency_item", did)
+
+
+def _modes(user, project):
+    return field_modes(user, "pending_item", project.id, project.customer_id)

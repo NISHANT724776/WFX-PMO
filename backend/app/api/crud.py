@@ -20,6 +20,7 @@ def build_crud(
     search_fields: list[str],
     read_perm: str,
     write_perm: str,
+    rule: Any = None,
 ) -> APIRouter:
     """Standard paginated, searchable, audited CRUD for simple master-data entities."""
     update_schema = make_update_schema(create_schema)
@@ -66,6 +67,8 @@ def build_crud(
     @router.post("", response_model=read_schema, status_code=status.HTTP_201_CREATED)
     def create_item(body: create_schema, db: Session = Depends(get_db), user: User = Depends(require(write_perm))):  # type: ignore[valid-type]
         obj = model(**body.model_dump())
+        if rule:
+            rule(obj)
         db.add(obj)
         try:
             db.flush()
@@ -87,6 +90,12 @@ def build_crud(
         before = row_to_dict(obj)
         for k, v in body.model_dump(exclude_unset=True).items():
             setattr(obj, k, v)
+        if rule:
+            try:
+                rule(obj)
+            except HTTPException:
+                db.rollback()
+                raise
         try:
             db.flush()
         except IntegrityError as e:

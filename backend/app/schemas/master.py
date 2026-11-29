@@ -13,6 +13,8 @@ class CustomerCreate(ORMModel):
     code: str = Code
     name: str = Field(min_length=1, max_length=200)
     country: Optional[str] = Field(None, max_length=100)
+    contact_name: Optional[str] = Field(None, max_length=150)
+    contact_email: EmailStr  # mandatory: the primary contact, also used for optional notifications
     is_active: bool = True
 
 
@@ -34,14 +36,6 @@ class LocationCreate(ORMModel):
     name: str = Field(min_length=1, max_length=200)
     country: Optional[str] = Field(None, max_length=100)
     timezone: Optional[str] = Field(None, max_length=64)
-    is_active: bool = True
-
-
-class ResourceCreate(ORMModel):
-    full_name: str = Field(min_length=1, max_length=150)
-    email: Optional[EmailStr] = None
-    department_id: Optional[UUID] = None
-    user_id: Optional[UUID] = None
     is_active: bool = True
 
 
@@ -92,6 +86,7 @@ class ProjectCreate(ORMModel):
     target_go_live: Optional[date] = None
     manager_id: Optional[UUID] = None
     delay_grace_days: int = Field(0, ge=0, le=60)
+    current_stage: Optional[str] = Field(None, max_length=200)
 
 
 class ProjectUpdate(ORMModel):
@@ -102,6 +97,7 @@ class ProjectUpdate(ORMModel):
     target_go_live: Optional[date] = None
     manager_id: Optional[UUID] = None
     delay_grace_days: Optional[int] = Field(None, ge=0, le=60)
+    current_stage: Optional[str] = Field(None, max_length=200)
 
 
 class ProjectRead(ProjectCreate):

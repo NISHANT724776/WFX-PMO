@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, ErrorBox, Input } from "@/components/ui";
-import { API_BASE, api, qs, tokenStore } from "@/lib/api";
+import { api, qs, rawFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt } from "@/lib/plan";
 
@@ -79,6 +79,16 @@ export function LifecycleBar({ projectId, type, id, state, onDone, onGone, setEr
 
 /* ------------------------------------------------------------------ comments + attachments */
 type Cmt = { id: string; body: string; author_email: string | null; created_at: string };
+type Person = { id: string; name: string };
+type Event = { id: string; at: string; who: string; action: string; summary: string; text?: string; changes: { label: string; from: string; to: string }[] };
+const ago = (iso: string) => {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.round(m / 60)} h ago`;
+  return fmt(iso.slice(0, 10));
+};
+const initialsOf = (n: string) => n.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("") || "?";
 type Att = { id: string; filename: string; size_bytes: number; note: string | null; uploaded_by_email: string | null; created_at: string };
 const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
@@ -94,6 +104,35 @@ export function Discussion({ projectId, type, id, readOnly }: { projectId: strin
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const q = qs({ entity_type: type, entity_id: id });
+  const [tab, setTab] = useState<"comments" | "activity">("comments");
+  const [events, setEvents] = useState<Event[] | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [tagged, setTagged] = useState<Person[]>([]);
+  const [pick, setPick] = useState<{ query: string; at: number } | null>(null);
+  const [follow, setFollow] = useState<{ following: boolean; count: number; people: string[] } | null>(null);
+
+  useEffect(() => { if (canRead) api<{ items: { id: string; full_name: string }[] }>(`/projects/${projectId}/team`).then((r) => setPeople(r.items.map((m) => ({ id: m.id, name: m.full_name })))).catch(() => {}); }, [projectId, canRead]);
+  useEffect(() => { if (canRead && type === "work_item") api<NonNullable<typeof follow>>(`/projects/${projectId}/follow/${id}`).then(setFollow).catch(() => setFollow(null)); }, [projectId, id, type, canRead]);
+  const loadEvents = useCallback(async () => { try { setEvents((await api<{ items: Event[] }>(`/projects/${projectId}/activity${q}`)).items); } catch { setEvents([]); } }, [projectId, q]);
+  useEffect(() => { if (tab === "activity" && canRead) void loadEvents(); }, [tab, canRead, loadEvents]);
+  async function toggleFollow() {
+    if (!follow) return;
+    try { setFollow(await api(`/projects/${projectId}/follow/${id}`, { method: "PUT", body: { follow: !follow.following } })); } catch (err) { setError(err instanceof Error ? err.message : "Could not change following"); }
+  }
+  /** Typing @ opens the list of people on this project; picking one writes their name into the comment and remembers them to be notified. */
+  function onType(v: string, caret: number | null) {
+    setText(v);
+    const m = /(^|\s)@([\w.'-]*(?: [\w.'-]*)?)$/.exec(v.slice(0, caret ?? v.length));
+    setPick(m ? { query: m[2].toLowerCase(), at: (caret ?? v.length) - m[2].length - 1 } : null);
+  }
+  function choose(p: Person) {
+    const end = pick ? pick.at + 1 + pick.query.length : text.length;
+    setText(`${text.slice(0, pick?.at ?? text.length)}@${p.name} ${text.slice(end)}`);
+    setTagged((t) => (t.some((x) => x.id === p.id) ? t : [...t, p]));
+    setPick(null);
+  }
+  const mentionRe = people.length ? new RegExp(`(@(?:${[...people].sort((a, b) => b.name.length - a.name.length).map((x) => x.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}))`, "g") : null;
+  const withMentions = (body: string): ReactNode => (mentionRe ? body.split(mentionRe).map((part, i) => (i % 2 ? <span key={i} className="rounded bg-lavender-soft px-1 font-medium text-primary">{part}</span> : part)) : body);
 
   const load = useCallback(async () => {
     if (!canRead) return; // customers do not see internal comments or files
@@ -106,7 +145,7 @@ export function Discussion({ projectId, type, id, readOnly }: { projectId: strin
 
   async function post(e: React.FormEvent) {
     e.preventDefault(); setError(null);
-    try { await api(`/projects/${projectId}/comments`, { method: "POST", body: { entity_type: type, entity_id: id, body: text } }); setText(""); await load(); }
+    try { await api(`/projects/${projectId}/comments`, { method: "POST", body: { entity_type: type, entity_id: id, body: text, mentions: tagged.filter((t) => text.includes(`@${t.name}`)).map((t) => t.id) } }); setText(""); setTagged([]); setPick(null); await load(); if (tab === "activity") await loadEvents(); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not post"); }
   }
   async function removeComment(cid: string) {
@@ -117,14 +156,14 @@ export function Discussion({ projectId, type, id, readOnly }: { projectId: strin
     const form = new FormData();
     form.append("entity_type", type); form.append("entity_id", id); form.append("file", file); if (note.trim()) form.append("note", note.trim());
     try {
-      const res = await fetch(`${API_BASE}/api/v1/projects/${projectId}/attachments`, { method: "POST", body: form, headers: { Authorization: `Bearer ${tokenStore.get() ?? ""}` } });
+      const res = await rawFetch(`/projects/${projectId}/attachments`, { method: "POST", body: form });
       if (!res.ok) { const b = await res.json().catch(() => null); throw new Error(typeof b?.detail === "string" ? b.detail : `Upload failed (${res.status})`); }
       setNote(""); if (fileRef.current) fileRef.current.value = ""; await load();
     } catch (err) { setError(err instanceof Error ? err.message : "Upload failed"); } finally { setBusy(false); }
   }
   async function download(a: Att) {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/projects/${projectId}/attachments/${a.id}/download`, { headers: { Authorization: `Bearer ${tokenStore.get() ?? ""}` } });
+      const res = await rawFetch(`/projects/${projectId}/attachments/${a.id}/download`);
       if (!res.ok) throw new Error(`Download failed (${res.status})`);
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a"); link.href = url; link.download = a.filename; link.click(); URL.revokeObjectURL(url);
@@ -138,23 +177,52 @@ export function Discussion({ projectId, type, id, readOnly }: { projectId: strin
 
   return (
     <section className="mb-6">
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">Comments ({comments.length})</h3>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="Comments or activity" className="inline-flex rounded-full bg-surface-2 p-0.5 text-xs">
+          {([["comments", `Comments (${comments.length})`], ["activity", "Activity"]] as const).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1 font-medium transition-colors ${tab === k ? "" : "text-slate-600 hover:text-slate-900"}`}>{label}</button>
+          ))}
+        </div>
+        {follow && (
+          <button type="button" onClick={() => void toggleFollow()} aria-pressed={follow.following} title={follow.people.length ? `Following: ${follow.people.join(", ")}` : "Nobody is following yet"}
+            className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${follow.following ? "bg-brand text-brand-on" : "bg-surface-2 text-slate-700 hover:bg-brand/10"}`}>
+            {follow.following ? "✓ Following" : "Follow"}<span className="opacity-70">{follow.count}</span>
+          </button>
+        )}
+      </div>
       <ErrorBox message={error} />
-      {comments.length === 0 ? <p className="mb-2 text-sm text-slate-500">No comments yet.</p> : (
+      {tab === "activity" ? (
+        events === null ? <p className="mb-2 text-sm text-slate-500">Loading…</p> : events.length === 0 ? <p className="mb-2 text-sm text-slate-500">Nothing has happened here yet.</p> : (
+          <ol className="relative mb-4 space-y-3 border-l-2 border-line pl-4 text-xs">
+            {events.map((e) => (
+              <li key={e.id} className="relative">
+                <span aria-hidden="true" className="absolute -left-[27px] top-0 grid size-5 place-items-center rounded-full bg-lavender-soft text-[9px] font-semibold text-primary">{initialsOf(e.who)}</span>
+                <div><b className="text-slate-900">{e.who}</b> <span className="text-slate-700">{e.summary}</span> <span className="text-slate-400" title={e.at}>· {ago(e.at)}</span></div>
+                {e.text && <div className="mt-0.5 rounded-lg bg-surface-2 px-2 py-1 text-slate-700">{e.text}</div>}
+                {e.changes.length > 0 && <ul className="mt-0.5 space-y-0.5 text-slate-600">{e.changes.map((c, i) => <li key={i}>{c.label}: <span className="text-slate-400 line-through">{c.from}</span> → <b className="text-slate-800">{c.to}</b></li>)}</ul>}
+              </li>
+            ))}
+          </ol>
+        )
+      ) : comments.length === 0 ? <p className="mb-2 text-sm text-slate-500">No comments yet.</p> : (
         <ul className="mb-2 divide-y divide-slate-100 text-xs">
           {comments.map((c) => (
             <li key={c.id} className="py-1.5">
               <div className="text-slate-500">{c.author_email} · {fmt(c.created_at.slice(0, 10))} {c.created_at.slice(11, 16)}
                 {(mine(c.author_email) || can("projects:write")) && !readOnly && <button className="ml-2 text-red-700" onClick={() => removeComment(c.id)} aria-label="Remove comment">remove</button>}</div>
-              <div className="whitespace-pre-wrap text-slate-800">{c.body}</div>
+              <div className="whitespace-pre-wrap text-slate-800">{withMentions(c.body)}</div>
             </li>
           ))}
         </ul>
       )}
       {canComment && (
-        <form onSubmit={post} className="mb-4 flex gap-2">
-          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment" maxLength={4000} />
+        <form onSubmit={post} className="relative mb-4 flex gap-2">
+          <Input value={text} onChange={(e) => onType(e.target.value, e.target.selectionStart)} onKeyDown={(e) => { if (e.key === "Escape") setPick(null); }} placeholder="Add a comment. Type @ to tag someone" maxLength={4000} aria-label="Add a comment" />
           <Button type="submit" disabled={!text.trim()}>Post</Button>
+          {pick && (() => { const list = people.filter((x) => x.name.toLowerCase().includes(pick.query)).slice(0, 6); return list.length ? (
+            <ul role="listbox" aria-label="People to tag" className="absolute bottom-full left-0 z-20 mb-1 w-64 overflow-hidden rounded-xl border border-line bg-elevated p-1 shadow-pop">
+              {list.map((x) => <li key={x.id}><button type="button" role="option" aria-selected="false" onMouseDown={(e) => { e.preventDefault(); choose(x); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-brand-soft"><span className="grid size-6 place-items-center rounded-full bg-lavender-soft text-[10px] font-semibold text-primary">{initialsOf(x.name)}</span>{x.name}</button></li>)}
+            </ul>) : null; })()}
         </form>
       )}
       <h3 className="mb-1 text-sm font-semibold text-blue-950">Attachments ({files.length})</h3>

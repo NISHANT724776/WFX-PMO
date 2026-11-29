@@ -5,6 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Empty, ErrorBox, PageHeader, Pager, Loading } from "@/components/ui";
 import { api, qs, type Page } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import MasterImport from "@/components/imports/MasterImport";
+import SetupGuide from "@/components/imports/SetupGuide";
+import ProjectWorkbook from "@/components/imports/ProjectWorkbook";
+import TeggraCheck from "@/components/imports/TeggraCheck";
 import { fmtSize, uploadWorkbook, type Batch } from "@/lib/imports";
 
 const SIZE = 15;
@@ -12,7 +16,7 @@ const TONE: Record<string, "green" | "amber" | "red" | "slate"> = {
   ready: "amber", committed: "green", failed: "red", rolled_back: "slate", analyzing: "slate", uploaded: "slate",
 };
 
-export default function ExcelIntelligencePage() {
+function WorkbookTab() {
   const { can } = useAuth();
   const [data, setData] = useState<Page<Batch> | null>(null);
   const [page, setPage] = useState(1);
@@ -58,9 +62,9 @@ export default function ExcelIntelligencePage() {
 
   return (
     <>
-      <PageHeader title="Excel Intelligence" subtitle="Upload a workbook, review the suggested mapping, validate, then import" />
       <ErrorBox message={error} />
       {notice && <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{notice}</div>}
+      <TeggraCheck canUpload={canUpload} onUploaded={load} />
       {canUpload ? (
         <div
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
@@ -99,6 +103,30 @@ export default function ExcelIntelligencePage() {
           <Pager page={page} size={SIZE} total={data.total} onPage={setPage} />
         </>
       )}
+    </>
+  );
+}
+
+export default function ExcelIntelligencePage() {
+  const { can } = useAuth();
+  const canMasters = can("master:write");
+  const [tab, setTab] = useState<"project" | "masters" | "setup">("project");
+  useEffect(() => {
+    // lets the Master Data pages link straight to the masters tab
+    if (canMasters && new URLSearchParams(window.location.search).get("tab") === "masters") setTab("masters");
+  }, [canMasters]);
+  return (
+    <>
+      <PageHeader title="Excel Intelligence" subtitle={tab === "masters" ? "Create customers, products, locations, departments and people from Excel" : "Upload a workbook, review the suggested mapping, validate, then import"} />
+      <SetupGuide onMasters={() => setTab("masters")} onWorkbook={() => setTab("project")} />
+      {canMasters && (
+        <div className="mb-4 inline-flex rounded-lg bg-slate-100 p-0.5 text-sm" role="tablist">
+          {([["project", "Project workbook"], ["masters", "Masters from Excel"], ["setup", "One-file setup"]] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1 transition-colors duration-150 ${tab === k ? "bg-white font-medium text-blue-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{l}</button>
+          ))}
+        </div>
+      )}
+      {tab === "setup" && canMasters ? <ProjectWorkbook /> : tab === "masters" && canMasters ? <MasterImport /> : <WorkbookTab />}
     </>
   );
 }

@@ -111,8 +111,16 @@ def party(snap: Snapshot, value: str | None) -> str:
 
 
 # ------------------------------------------------------------------ item normalisation
+def item_grace(snap: Snapshot, w: WorkItem) -> int:
+    """Grace allowed for a task: its own value, else its phase's, else the project's. With no overrides this is the project value, as before."""
+    if w.grace_days is not None:
+        return w.grace_days
+    ph = snap.phases.get(w.phase_id) if w.phase_id else None
+    return ph.grace_days if ph is not None and ph.grace_days is not None else snap.grace
+
+
 def task_info(snap: Snapshot, w: WorkItem):
-    return assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, snap.as_of, snap.grace)
+    return assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, snap.as_of, item_grace(snap, w))
 
 
 def task_item(snap: Snapshot, w: WorkItem) -> dict:
@@ -676,6 +684,7 @@ def delays(snap: Snapshot) -> dict:
             "ageing": [{"bucket": b, "count": ageing.get(b, 0)} for b in ("1-7", "8-14", "15-30", "31-60", "60+")],
             "by_product": [{"name": k, "count": v} for k, v in by_product.most_common()],
             "by_party": [{"party": k, "count": v} for k, v in by_party.most_common()],
+            "by_party_days": [{"party": k, "count": by_party[k], "days": sum(max(0, r["days_late"]) for r in rows if r["party"] == k)} for k in sorted(by_party, key=lambda k: -sum(max(0, r["days_late"]) for r in rows if r["party"] == k))],
             "by_owner": [{"name": k, "count": v} for k, v in by_owner.most_common(10)],
             "slippage": slipped[:25], "available": any(avail.values()),
             "notes": ["Slippage = current date minus original (baseline) date, so revised dates never hide a delay.", "Development delivery appears once a delivery tracker has been imported or entered."]}
