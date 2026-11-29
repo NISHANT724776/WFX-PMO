@@ -122,7 +122,7 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
     <QuickCtx.Provider value={value}>
       {children}
       {can("projects:write") && (
-        <button onClick={() => open()} title="Quick add (Alt+Q)" className="fixed bottom-5 right-5 z-30 rounded-full lg:hidden bg-blue-900 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-blue-800 print:hidden">＋ Quick add</button>
+        <button onClick={() => open()} title="Quick add (Alt+Q)" className="fixed bottom-5 right-5 z-30 rounded-full lg:hidden bg-primary px-4 py-2.5 text-sm font-semibold text-brand-on shadow-lg hover:bg-primary print:hidden">＋ Quick add</button>
       )}
       {openType && <QuickAddModal initial={openType === "choose" ? null : openType} ctx={ctx} onClose={() => setOpenType(null)} onCreated={() => setVersion((n) => n + 1)} />}
     </QuickCtx.Provider>
@@ -185,22 +185,22 @@ function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | 
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-16" role="dialog" aria-modal="true" aria-label="Quick add" onClick={close} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
-      <div className="w-full max-w-2xl rounded-md bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-2xl rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between">
-          <h2 className="text-base font-semibold text-blue-950">Quick add{def ? `: ${def.label}` : ""}</h2>
+          <h2 className="text-base font-semibold text-primary">Quick add{def ? `: ${def.label}` : ""}</h2>
           <button onClick={close} aria-label="Close">✕</button>
         </div>
         <div className="mb-3 grid grid-cols-4 gap-1.5">
           {ORDER.map((t) => (
-            <button key={t} onClick={() => { setType(t); setError(null); setV({}); }} title={DEFS[t].hint} className={`rounded-md border px-2 py-1.5 text-xs ${type === t ? "border-blue-900 bg-blue-900 text-white" : "border-slate-300 text-slate-700 hover:bg-slate-100"}`}>{DEFS[t].label}</button>
+            <button key={t} onClick={() => { setType(t); setError(null); setV({}); }} title={DEFS[t].hint} className={`rounded-ctl border px-2 py-1.5 text-xs ${type === t ? "border-line-strong bg-primary text-brand-on" : "border-line-strong text-fg hover:bg-surface-2"}`}>{DEFS[t].label}</button>
           ))}
         </div>
-        {!def ? <p className="py-6 text-center text-sm text-slate-500">Choose what to add. It opens already set to the project and product you are looking at.</p> : (
+        {!def ? <p className="py-6 text-center text-sm text-fg-muted">Choose what to add. It opens already set to the project and product you are looking at.</p> : (
           <form onSubmit={submit}>
-            <p className="mb-2 text-xs text-slate-500">{def.hint}.</p>
-            <div className="mb-3 grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-slate-50 p-2">
+            <p className="mb-2 text-xs text-fg-muted">{def.hint}.</p>
+            <div className="mb-3 grid grid-cols-3 gap-2 rounded-ctl border border-line bg-surface-2 p-2">
               <Label text="Project *"><Select value={project} onChange={(e) => { setProject(e.target.value); setV((s) => ({ ...s, phase_id: "", predecessor: "", successor: "" })); }}><option value="">Choose…</option>{projects.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
-              <Label text="Customer"><div className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700">{proj ? customers[String(proj.customer_id)] ?? "…" : "–"}</div></Label>
+              <Label text="Customer"><div className="rounded-ctl border border-line bg-surface px-2.5 py-1.5 text-sm text-fg">{proj ? customers[String(proj.customer_id)] ?? "…" : "–"}</div></Label>
               <Label text="Product"><Select value={product} onChange={(e) => setProduct(e.target.value)}><option value="">All / not specific</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
             </div>
             <ErrorBox message={error} />
@@ -208,7 +208,7 @@ function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | 
               {visible.map((f) => (
                 <div key={f.key} className={f.wide || f.kind === "task" ? "col-span-2" : ""}>
                   <Label text={f.label + (f.required ? " *" : "")}>
-                    {f.kind === "area" ? <textarea className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" rows={2} value={v[f.key] ?? ""} onChange={set(f.key)} autoFocus={f === visible[0]} />
+                    {f.kind === "area" ? <textarea className="w-full rounded-ctl border border-line-strong px-2.5 py-1.5 text-sm" rows={2} value={v[f.key] ?? ""} onChange={set(f.key)} autoFocus={f === visible[0]} />
                       : f.kind === "date" ? <Input type="date" value={v[f.key] ?? ""} onChange={set(f.key)} />
                       : f.kind === "select" ? <Select value={v[f.key] ?? f.options![0][0]} onChange={set(f.key)}>{f.options!.map(([val, l]) => <option key={val} value={val}>{l}</option>)}</Select>
                       : f.kind === "phase" ? <Select value={v[f.key] ?? ""} onChange={set(f.key)}><option value="">No phase</option>{phases.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.name)}</option>)}</Select>
@@ -219,7 +219,7 @@ function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | 
               ))}
             </div>
             <div className="mt-4 flex items-center justify-between">
-              <label className="text-xs text-slate-600"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> keep open to add another</label>
+              <label className="text-xs text-fg-muted"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> keep open to add another</label>
               <div className="flex gap-2"><Button type="button" variant="ghost" onClick={close}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create"}</Button></div>
             </div>
           </form>

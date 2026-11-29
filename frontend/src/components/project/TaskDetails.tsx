@@ -91,6 +91,7 @@ function Designer({ sheet, onCancel, onSave }: { sheet: Sheet; onCancel: () => v
 }
 
 /* ------------------------------------------------------------------------------------------------ the detailed view of a task */
+type Impact = { applied: boolean; proposed: boolean; finish: string | null; moved: { id: string; title: string }[] };
 export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }: { projectId: string; task: { id: string; title: string; milestone?: string | null }; canWrite: boolean; onClose: () => void; onChanged: () => void | Promise<void> }) {
   const toast = useToast();
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -131,9 +132,19 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
     return sheet.rows.filter((r) => Object.entries(filters).every(([k, v]) => !v || String(r.data[k] ?? "") === v) && (!n || Object.values(r.data).some((v) => v != null && String(v).toLowerCase().includes(n))));
   }, [sheet, q, filters]);
 
+  function tellImpact(i: Impact | null | undefined) {
+    if (!i) return;
+    const fin = i.finish ? new Date(i.finish + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "";
+    if (i.applied) toast.success(`The task now ends ${fin}.${i.moved.length ? ` ${i.moved.length} follow-on task${i.moved.length === 1 ? "" : "s"} moved: ${i.moved.slice(0, 3).map((m) => m.title).join(", ")}${i.moved.length > 3 ? "…" : ""}.` : ""}`);
+    else toast.info("Sent to the project manager as a date change request. The task keeps its dates until it is approved.");
+    void onChanged();
+  }
   async function save(r: DRow, key: string, v: Val) {
     setSheet((s) => (s ? { ...s, rows: s.rows.map((x) => (x.id === r.id ? { ...x, data: { ...x.data, [key]: v } } : x)) } : s));
-    try { await api(`${base}/rows/${r.id}`, { method: "PATCH", body: { data: { [key]: v } } }); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); void load(); }
+    try {
+      const res = await api<{ impact: Impact | null }>(`${base}/rows/${r.id}`, { method: "PATCH", body: { data: { [key]: v } } });
+      tellImpact(res?.impact);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); void load(); }
   }
   async function add(afterId?: string) {
     try {

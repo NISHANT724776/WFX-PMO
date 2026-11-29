@@ -84,6 +84,8 @@ export default function MyTasks() {
   const [role, setRole] = useState("");
   const [q, setQ] = useState("");
   const [tick, setTick] = useState(0);
+  const [rows, setRows] = useState<{ items: { row_id: string; item: string | null; planned: string | null; status: string | null; done: boolean; task_id: string; task: string; project: { id: string; code: string } }[]; open: number } | null>(null);
+  useEffect(() => { api<NonNullable<typeof rows>>("/my/detail-items").then(setRows).catch(() => setRows(null)); }, [tick]);
   const [appr, setAppr] = useState<{ waiting_for_me: Approval[]; asked_by_me: Approval[] } | null>(null);
   const loadAppr = () => api<NonNullable<typeof appr>>("/my/approvals").then(setAppr).catch(() => setAppr(null));
   useEffect(() => { void loadAppr(); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -119,6 +121,22 @@ export default function MyTasks() {
                     </div>
                     {a.request_note && <p className="text-small text-fg-muted">&ldquo;{a.request_note}&rdquo;</p>}
                     <DecideBar projectId={a.project!.id} approval={a} onDone={() => { void loadAppr(); setTick((n) => n + 1); }} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {rows && rows.open > 0 && (
+            <section aria-label="Detail items for you" className="rounded-card border-[1.5px] border-card-edge bg-blue-soft p-5 shadow-card">
+              <h2 className="text-body font-semibold text-primary">Detail items for you ({rows.open})</h2>
+              <p className="text-small text-fg-muted">Lines inside a task&rsquo;s detail grid where you are the responsible person.</p>
+              <ul className="mt-2 divide-y divide-primary/10">
+                {rows.items.filter((r) => !r.done).slice(0, 8).map((r) => (
+                  <li key={r.row_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                    <Link href={`/projects/${r.project.id}?tab=Plan&task=${r.task_id}`} className="min-w-0 flex-1 truncate text-body font-medium text-primary hover:underline">{r.item || "Untitled item"}</Link>
+                    <span className="text-small text-fg-muted">{r.task}</span>
+                    <Badge tone="brand">{r.project.code}</Badge>
+                    {r.planned && <span className="text-small text-fg-muted">{new Date(r.planned + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>}
                   </li>
                 ))}
               </ul>

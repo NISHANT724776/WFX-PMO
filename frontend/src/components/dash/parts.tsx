@@ -15,20 +15,20 @@ export function Kpi({ value, label, color = "#0b1f4b", onClick, active, sub }: {
   const body = (
     <>
       <div className="text-3xl font-normal leading-none" style={{ color }}><CountUp value={value} /></div>
-      <div className="mt-2 text-[11px] font-semibold uppercase leading-tight tracking-wide text-slate-600">{label}</div>
-      {sub && <div className="mt-0.5 text-[11px] leading-tight text-slate-500">{sub}</div>}
+      <div className="mt-2 text-[11px] font-semibold uppercase leading-tight tracking-wide text-fg-muted">{label}</div>
+      {sub && <div className="mt-0.5 text-[11px] leading-tight text-fg-muted">{sub}</div>}
     </>
   );
   const cls = `wfx-tile px-3.5 py-3.5 text-left ${active ? "ring-2 ring-brand" : ""}`;
-  return onClick ? <button onClick={onClick} className={`${cls} print:hover:bg-slate-50`}>{body}</button> : <div className={cls}>{body}</div>;
+  return onClick ? <button onClick={onClick} className={`${cls} print:hover:bg-surface-2`}>{body}</button> : <div className={cls}>{body}</div>;
 }
 
 export function DashFooter({ meta, extra }: { meta: Meta; extra?: string }) {
   return (
-    <div className="mt-3 border-t border-slate-200 pt-2 text-[11px] text-slate-500">
+    <div className="mt-3 border-t border-line pt-2 text-[11px] text-fg-muted">
       <div className="mb-1 flex flex-wrap gap-4">
         <Swatch c={STATE_COLOR.done} t="Completed" /><Swatch c={STATE_COLOR.in_progress} t="In progress (fill = % done)" /><Swatch c={STATE_COLOR.overdue} t="Overdue / planned start passed" /><Swatch c={STATE_COLOR.upcoming} t="Upcoming" />
-        <span><b className="text-blue-950">★</b> Key milestone / sign-off</span><span><span className="inline-block w-0.5 bg-red-600 align-middle" style={{ height: 10 }} /> Today</span>
+        <span><b className="text-primary">★</b> Key milestone / sign-off</span><span><span className="inline-block w-0.5 bg-danger-solid align-middle" style={{ height: 10 }} /> Today</span>
       </div>
       <div>% = {meta.formulas.completion} · Source: imported plan and trackers ({Object.entries(meta.sources).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ")}) · Report date {fmt(meta.as_of)} · grace {meta.grace_days} day(s){extra ? ` · ${extra}` : ""}</div>
       <div>{meta.formulas.gates}. {meta.formulas.phase_state}.</div>
@@ -43,8 +43,8 @@ function Swatch({ c, t }: { c: string; t: string }) {
 export function GateRow({ g, onClick }: { g: Gate; onClick?: () => void }) {
   const plan = g.actual && g.planned && g.actual !== g.planned ? ` (plan ${fmt(g.planned).slice(0, 6)})` : "";
   return (
-    <button onClick={onClick} disabled={!onClick} className="flex w-full items-center justify-between gap-2 rounded-md bg-slate-50 px-2 py-1.5 text-left hover:bg-blue-50 disabled:hover:bg-slate-50 print:hover:bg-slate-50">
-      <div className="min-w-0"><div className="truncate text-xs font-semibold text-slate-800">{g.name}</div><div className="text-[11px] text-slate-500">{fmt(g.actual ?? g.planned)}{plan}{g.owner ? ` · ${g.owner}` : ""}</div></div>
+    <button onClick={onClick} disabled={!onClick} className="flex w-full items-center justify-between gap-2 rounded-ctl bg-surface-2 px-2 py-1.5 text-left hover:bg-info-soft disabled:hover:bg-surface-2 print:hover:bg-surface-2">
+      <div className="min-w-0"><div className="truncate text-xs font-semibold text-fg">{g.name}</div><div className="text-[11px] text-fg-muted">{fmt(g.actual ?? g.planned)}{plan}{g.owner ? ` · ${g.owner}` : ""}</div></div>
       <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{ background: GATE_COLOR[g.state] }}>{GATE_LABEL[g.state]}</span>
     </button>
   );
@@ -69,20 +69,20 @@ export function PhaseTimeline({ rows, asOf, onRow, labelWidth = 290 }: { rows: D
     months.forEach((m) => { const q = `Q${Math.floor(m.m / 3) + 1} ${m.y}`; const l = quarters[quarters.length - 1]; if (l && l.q === q) l.w += m.w; else quarters.push({ q, x: m.x, w: m.w }); });
     return { lo, total, months, quarters };
   }, [rows, asOf]);
-  if (!axis) return <p className="text-sm text-slate-500">No dated items to draw.</p>;
+  if (!axis) return <p className="text-sm text-fg-muted">No dated items to draw.</p>;
   const pos = (s: string) => (daysBetween(axis.lo, toDate(s)!) / axis.total) * 100;
   const todayX = pos(asOf);
   const status = (r: DashRow) => ({ color: r.state === "overdue" ? "#dc2626" : r.state === "done" ? "#16a34a" : "#475569", bold: r.state === "overdue" });
 
   return (
     <div className="text-xs">
-      <div className="flex border-b border-slate-300">
-        <div style={{ width: labelWidth }} className="shrink-0 py-1 pr-2 text-[11px] font-semibold text-blue-950">Area · Phase</div>
+      <div className="flex border-b border-line-strong">
+        <div style={{ width: labelWidth }} className="shrink-0 py-1 pr-2 text-[11px] font-semibold text-primary">Area · Phase</div>
         <div className="relative h-9 flex-1">
-          {axis.quarters.map((q) => <div key={q.q + q.x} className="absolute top-0 truncate border-l border-white bg-blue-950 px-1 text-[10px] font-semibold leading-4 text-white" style={{ left: `${q.x}%`, width: `${q.w}%` }}>{q.w > 7 ? q.q : ""}</div>)}
-          {axis.months.map((m) => <div key={m.y * 12 + m.m} className="absolute top-4 border-l border-slate-200 text-center text-[10px] leading-4 text-slate-500" style={{ left: `${m.x}%`, width: `${m.w}%` }}>{"JFMAMJJASOND"[m.m]}</div>)}
+          {axis.quarters.map((q) => <div key={q.q + q.x} className="absolute top-0 truncate border-l border-white bg-primary px-1 text-[10px] font-semibold leading-4 text-brand-on" style={{ left: `${q.x}%`, width: `${q.w}%` }}>{q.w > 7 ? q.q : ""}</div>)}
+          {axis.months.map((m) => <div key={m.y * 12 + m.m} className="absolute top-4 border-l border-line text-center text-[10px] leading-4 text-fg-muted" style={{ left: `${m.x}%`, width: `${m.w}%` }}>{"JFMAMJJASOND"[m.m]}</div>)}
         </div>
-        <div className="w-28 shrink-0 py-1 text-center text-[11px] font-semibold text-blue-950">Status</div>
+        <div className="w-28 shrink-0 py-1 text-center text-[11px] font-semibold text-primary">Status</div>
       </div>
       <div className="relative">
         {rows.map((r, i) => {
@@ -90,13 +90,13 @@ export function PhaseTimeline({ rows, asOf, onRow, labelWidth = 290 }: { rows: D
           const col = STATE_COLOR[r.state];
           const st = status(r);
           return (
-            <div key={`${r.area}|${r.label}|${i}`} className={`flex items-stretch ${first && i > 0 ? "border-t border-slate-300" : "border-t border-slate-100"}`} style={{ height: 24 }}>
+            <div key={`${r.area}|${r.label}|${i}`} className={`flex items-stretch ${first && i > 0 ? "border-t border-line-strong" : "border-t border-line"}`} style={{ height: 24 }}>
               <div style={{ width: labelWidth }} className="flex shrink-0 items-center gap-1 pr-2">
-                <span className="w-14 shrink-0 truncate text-[10px] font-bold uppercase text-blue-800">{first ? (r.area === "Project-wide" ? "All" : r.area) : ""}</span>
-                <button className="truncate text-left text-slate-800 hover:underline print:no-underline" title={`${r.label} · ${r.done}/${r.items} done${r.late_items ? ` · ${r.late_items} late` : ""}`} onClick={() => onRow?.(r)}>{r.label}</button>
+                <span className="w-14 shrink-0 truncate text-[10px] font-bold uppercase text-primary">{first ? (r.area === "Project-wide" ? "All" : r.area) : ""}</span>
+                <button className="truncate text-left text-fg hover:underline print:no-underline" title={`${r.label} · ${r.done}/${r.items} done${r.late_items ? ` · ${r.late_items} late` : ""}`} onClick={() => onRow?.(r)}>{r.label}</button>
               </div>
               <div className="relative flex-1 cursor-pointer" onClick={() => onRow?.(r)}>
-                {axis.months.map((m) => <div key={m.y * 12 + m.m} className="absolute top-0 h-full border-l border-slate-100" style={{ left: `${m.x}%` }} />)}
+                {axis.months.map((m) => <div key={m.y * 12 + m.m} className="absolute top-0 h-full border-l border-line" style={{ left: `${m.x}%` }} />)}
                 {r.start && r.end && (
                   <div className="wfx-grow absolute top-1 h-4 overflow-hidden rounded-sm" style={{ animationDelay: `${Math.min(i, 24) * 30}ms`, left: `${pos(r.start)}%`, width: `max(4px, ${pos(r.end) - pos(r.start)}%)`, background: r.state === "done" || r.state === "upcoming" ? col : `${col}22`, border: `1px solid ${col}` }}
                     title={`${fmt(r.start)} → ${fmt(r.end)}`}>
@@ -104,18 +104,18 @@ export function PhaseTimeline({ rows, asOf, onRow, labelWidth = 290 }: { rows: D
                   </div>
                 )}
                 {r.start && r.end && pos(r.end) - pos(r.start) > 9 && (
-                  <span className="pointer-events-none absolute top-1 text-center text-[9px] leading-4 text-slate-900" style={{ left: `${pos(r.start)}%`, width: `${pos(r.end) - pos(r.start)}%` }}>
+                  <span className="pointer-events-none absolute top-1 text-center text-[9px] leading-4 text-fg" style={{ left: `${pos(r.start)}%`, width: `${pos(r.end) - pos(r.start)}%` }}>
                     {span(r.start, r.end)}
                   </span>
                 )}
-                {r.stars.filter((s) => s.date).map((s, k) => <span key={k} title={`${s.title} · ${fmt(s.date)}`} className="absolute top-0 -translate-x-1/2 text-[13px] leading-6 text-blue-950" style={{ left: `${pos(s.date!)}%` }}>★</span>)}
+                {r.stars.filter((s) => s.date).map((s, k) => <span key={k} title={`${s.title} · ${fmt(s.date)}`} className="absolute top-0 -translate-x-1/2 text-[13px] leading-6 text-primary" style={{ left: `${pos(s.date!)}%` }}>★</span>)}
               </div>
               <div className="w-28 shrink-0 text-center text-[11px] leading-6" style={{ color: st.color, fontWeight: st.bold ? 700 : 400 }}>{statusText(r)}</div>
             </div>
           );
         })}
         <div className="pointer-events-none absolute top-0 bottom-0" style={{ left: labelWidth, right: 112 }}>
-          <div className="absolute top-0 bottom-0 border-l-2 border-red-600" style={{ left: `${todayX}%` }}><span className="absolute -bottom-4 -translate-x-1/2 text-[10px] font-semibold text-red-600">Today</span></div>
+          <div className="absolute top-0 bottom-0 border-l-2 border-danger/30" style={{ left: `${todayX}%` }}><span className="absolute -bottom-4 -translate-x-1/2 text-[10px] font-semibold text-danger">Today</span></div>
         </div>
       </div>
       <div className="h-4" />

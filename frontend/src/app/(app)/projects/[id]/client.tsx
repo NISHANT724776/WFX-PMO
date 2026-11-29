@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Dashboards from "@/components/dash/Dashboards";
+import FilesTab from "@/components/project/FilesTab";
+import ProjectSummary from "@/components/project/ProjectSummary";
 import { Icon, type IconName } from "@/components/icons";
 import DeliveryTab from "@/components/delivery/DeliveryTab";
 import ProjectHierarchyTab from "@/components/hierarchy/ProjectHierarchyTab";
@@ -27,11 +29,11 @@ type Project = {
   products: { id: string; go_live_date: string | null; product: { code: string; name: string } }[];
   sites: { id: string; entity_name: string | null; location: { code: string; name: string; country: string | null } }[];
 };
-const TABS = ["Dashboard", "Plan", "Delivery", "Pending", "Register", "Rules", "UAT", "Reports & integrations", "Archive"] as const;
+const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "Register", "Rules", "UAT", "Reports & integrations", "Files", "Archive"] as const;
 /** Older links and bookmarks: the tabs that were folded into others. */
 const TAB_ALIAS: Record<string, string> = { Dashboards: "Dashboard", Overview: "Dashboard", Trackers: "Dashboard", RACI: "Dashboard" };
 type Tab = (typeof TABS)[number];
-const TAB_ICON: Record<Tab, IconName> = { Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
+const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
 
 export default function ProjectWorkspace() {
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -39,7 +41,7 @@ export default function ProjectWorkspace() {
   const { id } = useParams<{ id: string }>();
   const { can } = useAuth();
   const [p, setP] = useState<Project | null>(null);
-  const [tab, setTab] = useState<Tab>("Dashboard");
+  const [tab, setTab] = useState<Tab>("Summary");
   const [hier, setHier] = useState(false); // the Hierarchy screen, opened from the button beside Edit project
   const [planSub, setPlanSub] = useState<"plan" | "weekly">("plan");
   const [initialKind, setInitialKind] = useState<string | undefined>();
@@ -84,19 +86,21 @@ export default function ProjectWorkspace() {
 
   return (
     <>
-      <PageHeader title={`${p.code} · ${p.name}`} subtitle={`${p.status}${p.current_stage ? ` · Stage: ${p.current_stage}` : ""} · ${fmt(p.start_date)} → ${fmt(p.target_go_live)}`} actions={<><Link className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50" href="/projects">← Projects</Link>{can("projects:write") && <Link className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50" href={`/projects/${p.id}/edit`}>Edit project</Link>}{can("projects:read") && <button type="button" onClick={() => setHier(true)} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50"><Icon name="users" size={15} />Hierarchy</button>}</>} />
+      <PageHeader title={`${p.code} · ${p.name}`} subtitle={`${p.status}${p.current_stage ? ` · Stage: ${p.current_stage}` : ""} · ${fmt(p.start_date)} → ${fmt(p.target_go_live)}`} actions={<><Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href="/projects">← Projects</Link>{can("projects:write") && <Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href={`/projects/${p.id}/edit`}>Edit project</Link>}{can("projects:read") && <button type="button" onClick={() => setHier(true)} className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2"><Icon name="users" size={15} />Hierarchy</button>}</>} />
       <ErrorBox message={error} />
-      <div hidden={hier} className="relative mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200" role="tablist">
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-blue-900 transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ left: ind.left, width: ind.width, opacity: ind.width ? 1 : 0 }} />
-        {TABS.map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) setTab(t); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition-colors duration-150 ${tab === t ? "border-transparent font-semibold text-blue-950" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900"}`}><Icon name={TAB_ICON[t]} size={15} />{t}</button>)}
+      <div hidden={hier} className="relative mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line" role="tablist">
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-primary transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ left: ind.left, width: ind.width, opacity: ind.width ? 1 : 0 }} />
+        {TABS.map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) setTab(t); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold text-primary" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`}><Icon name={TAB_ICON[t]} size={15} />{t}</button>)}
       </div>
       <div key={shown} className="wfx-enter">
       {hier && (
         <div>
-          <button type="button" onClick={() => { if (unsaved.confirmLeave()) setHier(false); }} className="mb-4 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">← Back to project</button>
+          <button type="button" onClick={() => { if (unsaved.confirmLeave()) setHier(false); }} className="mb-4 inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2">← Back to project</button>
           <ProjectHierarchyTab projectId={id} />
         </div>
       )}
+      {!hier && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) setTab(t as Tab); }} />}
+      {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
       {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} />}
       {!hier && tab === "Register" && <RegisterTab projectId={id} />}

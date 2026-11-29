@@ -82,7 +82,7 @@ export default function Dashboards({ projectId, products, onChanged, initialKind
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 print:hidden">
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3 print:hidden">
         {shown.length > 1 && <Label text="View"><Select value={kind} onChange={(e) => { if (!unsaved.confirmLeave()) return; setKind(e.target.value as Kind); }}>{shown.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</Select></Label>}
         {kind === "product" && <Label text="Product"><Select value={productId} onChange={(e) => setProductId(e.target.value)}>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)} · {String(p.name)}</option>)}</Select></Label>}
         {kind === "next-week" && <Label text="Period"><Select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="this_week">This week</option><option value="next_week">Next week</option><option value="next_month">Next month</option></Select></Label>}
@@ -100,7 +100,7 @@ export default function Dashboards({ projectId, products, onChanged, initialKind
       : !data ? (!error && <Loading />) : !(data as { available: boolean }).available && kind !== "next-week" ? (
         <>
           <Empty>Not enough data for this dashboard yet. Import a plan or tracker under Smart Import, or add items to the project. Nothing is shown as zero when there is nothing to measure.</Empty>
-          {kind === "overall" && <p className="mb-2 mt-4 text-sm text-slate-600">This project has no plan tasks yet. See its <button className="text-blue-900 underline" onClick={() => setKind("devplan")}>Dev plan timeline</button> built from the imported records{can("projects:write") ? ", or build the plan here:" : "."}</p>}
+          {kind === "overall" && <p className="mb-2 mt-4 text-sm text-fg-muted">This project has no plan tasks yet. See its <button className="text-primary underline" onClick={() => setKind("devplan")}>Dev plan timeline</button> built from the imported records{can("projects:write") ? ", or build the plan here:" : "."}</p>}
           {kind === "overall" && can("projects:write") && <PlanTab projectId={projectId} products={products} initialView="Gantt" onChanged={() => { setEditing(true); refresh(); }} />}
         </>
       ) : kind === "overall" ? <MyDashboard d={data as Overall} onRow={setRowOpen} onDrill={setDrill} onItem={setItemOpen} projectId={projectId} products={products} canEdit={can("projects:write")} onChanged={refresh} editing={editing} setEditing={setEditing} tick={tick} />
@@ -116,7 +116,7 @@ export default function Dashboards({ projectId, products, onChanged, initialKind
 }
 
 function Title({ t, sub }: { t: string; sub: string }) {
-  return <div className="mb-3"><h2 className="text-xl font-semibold text-blue-950">{t}</h2><p className="text-xs text-slate-500">{sub}</p></div>;
+  return <div className="mb-3"><h2 className="text-xl font-semibold text-primary">{t}</h2><p className="text-xs text-fg-muted">{sub}</p></div>;
 }
 
 /* ------------------------------------------------------------------ B. product */
@@ -138,19 +138,19 @@ function ProductDashboard({ d, projectId, onRow, onItem, onRecord, onChanged }: 
         <div className="min-w-0"><PhaseTimeline rows={d.rows} asOf={d.as_of} onRow={onRow} labelWidth={210} /></div>
         <div className="space-y-4">
           <section>
-            <h3 className="mb-1 text-sm font-semibold text-blue-950">Sign-Off Gate Tracker</h3>
-            {d.gates.length === 0 ? <p className="text-xs text-slate-500">No sign-off gates found in the imported tracker.</p> : <div className="space-y-1">{d.gates.map((g, i) => <GateRow key={i} g={g} />)}</div>}
+            <h3 className="mb-1 text-sm font-semibold text-primary">Sign-Off Gate Tracker</h3>
+            {d.gates.length === 0 ? <p className="text-xs text-fg-muted">No sign-off gates found in the imported tracker.</p> : <div className="space-y-1">{d.gates.map((g, i) => <GateRow key={i} g={g} />)}</div>}
           </section>
           {d.approvals.length > 0 && (
             <section>
-              <h3 className="mb-1 text-sm font-semibold text-blue-950">Blueprint approvals by department</h3>
-              {Object.entries(d.approval_summary).map(([set, s]) => <p key={set} className="text-xs text-slate-700">{set.replace(/_/g, " ")}: <b>{s.approved}</b> of {s.total} approved</p>)}
-              <ul className="mt-1 max-h-40 overflow-y-auto text-[11px] text-slate-600">{d.approvals.filter((a) => a.state !== "done").slice(0, 12).map((a) => <li key={a.id}>• {a.name} <span className="text-slate-400">({a.status ?? "open"})</span></li>)}</ul>
+              <h3 className="mb-1 text-sm font-semibold text-primary">Blueprint approvals by department</h3>
+              {Object.entries(d.approval_summary).map(([set, s]) => <p key={set} className="text-xs text-fg">{set.replace(/_/g, " ")}: <b>{s.approved}</b> of {s.total} approved</p>)}
+              <ul className="mt-1 max-h-40 overflow-y-auto text-[11px] text-fg-muted">{d.approvals.filter((a) => a.state !== "done").slice(0, 12).map((a) => <li key={a.id}>• {a.name} <span className="text-fg-subtle">({a.status ?? "open"})</span></li>)}</ul>
             </section>
           )}
           <section>
-            <h3 className="mb-1 text-sm font-semibold text-red-700">Needs attention</h3>
-            {d.needs_attention.length === 0 ? <p className="text-xs text-slate-500">Nothing is overdue or waiting.</p> : (
+            <h3 className="mb-1 text-sm font-semibold text-danger">Needs attention</h3>
+            {d.needs_attention.length === 0 ? <p className="text-xs text-fg-muted">Nothing is overdue or waiting.</p> : (
               <ul className="space-y-1.5">{d.needs_attention.map((a, i) => <AttentionRow key={i} a={a} projectId={projectId} productId={d.product.id} onItem={onItem} onRecord={onRecord} onChanged={onChanged} />)}</ul>
             )}
           </section>
@@ -165,9 +165,9 @@ function ProductDashboard({ d, projectId, onRow, onItem, onRecord, onChanged }: 
 function RefsList({ title, refs, onItem, onClose }: { title: string; refs: Ref[]; onItem: (id: string) => void; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/30 print:hidden" onClick={onClose}>
-      <aside className="h-full w-full max-w-lg overflow-y-auto bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex justify-between"><h3 className="text-base font-semibold text-blue-950">{title} ({refs.length})</h3><button onClick={onClose} aria-label="Close">✕</button></div>
-        <ul className="divide-y divide-slate-100 text-sm">{refs.map((r, i) => <li key={i} className="py-1.5">{r.type === "task" && r.id ? <button className="text-left text-blue-900 hover:underline" onClick={() => onItem(r.id!)}>{r.title}</button> : <span>{r.title} <span className="text-xs text-slate-400">(tracker event)</span></span>}</li>)}</ul>
+      <aside className="h-full w-full max-w-lg overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex justify-between"><h3 className="text-base font-semibold text-primary">{title} ({refs.length})</h3><button onClick={onClose} aria-label="Close">✕</button></div>
+        <ul className="divide-y divide-line text-sm">{refs.map((r, i) => <li key={i} className="py-1.5">{r.type === "task" && r.id ? <button className="text-left text-primary hover:underline" onClick={() => onItem(r.id!)}>{r.title}</button> : <span>{r.title} <span className="text-xs text-fg-subtle">(tracker event)</span></span>}</li>)}</ul>
       </aside>
     </div>
   );
@@ -184,19 +184,19 @@ function RowDrawer({ projectId, row, asOf, onClose, onItem }: { projectId: strin
   }, [projectId, row, asOf]);
   return (
     <div className="fixed inset-0 z-30 flex justify-end bg-black/30 print:hidden" onClick={onClose}>
-      <aside className="h-full w-full max-w-2xl overflow-y-auto bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-1 flex justify-between"><h3 className="text-base font-semibold text-blue-950">{row.label}</h3><button onClick={onClose} aria-label="Close">✕</button></div>
-        <p className="mb-3 text-xs text-slate-500">{row.area} · {row.done} of {row.items} done · {row.start ? `${fmt(row.start)} → ${fmt(row.end)}` : "no dates"} · these are the source records behind the bar{row.kind === "phase" ? "; click a task to open and update it" : ""}.</p>
+      <aside className="h-full w-full max-w-2xl overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-1 flex justify-between"><h3 className="text-base font-semibold text-primary">{row.label}</h3><button onClick={onClose} aria-label="Close">✕</button></div>
+        <p className="mb-3 text-xs text-fg-muted">{row.area} · {row.done} of {row.items} done · {row.start ? `${fmt(row.start)} → ${fmt(row.end)}` : "no dates"} · these are the source records behind the bar{row.kind === "phase" ? "; click a task to open and update it" : ""}.</p>
         {!items && !events ? <Loading /> : items ? (
-          <table className="w-full text-left text-xs"><thead className="border-b border-slate-300 uppercase text-slate-500"><tr><th className="py-1 pr-2">Task</th><th className="pr-2">Planned</th><th className="pr-2">Current</th><th className="pr-2">Status</th><th /></tr></thead>
+          <table className="w-full text-left text-xs"><thead className="border-b border-line-strong uppercase text-fg-muted"><tr><th className="py-1 pr-2">Task</th><th className="pr-2">Planned</th><th className="pr-2">Current</th><th className="pr-2">Status</th><th /></tr></thead>
             <tbody>{items.map((w) => (
-              <tr key={w.id} className="cursor-pointer border-b border-slate-100 hover:bg-blue-50" onClick={() => onItem(w.id)}>
+              <tr key={w.id} className="cursor-pointer border-b border-line hover:bg-info-soft" onClick={() => onItem(w.id)}>
                 <td className="py-1 pr-2">{w.kind === "milestone" ? "◆ " : ""}{w.title}</td><td className="whitespace-nowrap pr-2">{fmt(w.planned_finish)}</td><td className="whitespace-nowrap pr-2">{fmt(w.effective_finish)}</td><td className="pr-2">{w.status_raw}</td>
                 <td>{w.is_overdue ? <Badge tone="red">{w.days_late}d late</Badge> : w.is_start_delayed ? <Badge tone="amber">start delayed</Badge> : null}</td>
               </tr>))}</tbody></table>
         ) : (
-          <table className="w-full text-left text-xs"><thead className="border-b border-slate-300 uppercase text-slate-500"><tr><th className="py-1 pr-2">Event</th><th className="pr-2">Responsibility</th><th className="pr-2">Planned</th><th className="pr-2">Actual</th></tr></thead>
-            <tbody>{(events ?? []).map((e) => <tr key={String(e.id)} className="border-b border-slate-100"><td className="py-1 pr-2">{String(e.event_name)}</td><td className="pr-2">{String(e.responsibility ?? "")}</td><td className="pr-2">{fmt(e.planned_date as string | null)}</td><td className="pr-2">{fmt(e.actual_date as string | null)}</td></tr>)}</tbody></table>
+          <table className="w-full text-left text-xs"><thead className="border-b border-line-strong uppercase text-fg-muted"><tr><th className="py-1 pr-2">Event</th><th className="pr-2">Responsibility</th><th className="pr-2">Planned</th><th className="pr-2">Actual</th></tr></thead>
+            <tbody>{(events ?? []).map((e) => <tr key={String(e.id)} className="border-b border-line"><td className="py-1 pr-2">{String(e.event_name)}</td><td className="pr-2">{String(e.responsibility ?? "")}</td><td className="pr-2">{fmt(e.planned_date as string | null)}</td><td className="pr-2">{fmt(e.actual_date as string | null)}</td></tr>)}</tbody></table>
         )}
       </aside>
     </div>
@@ -212,17 +212,17 @@ function WeekPlan({ d, projectId, onItem, onRecord, onChanged }: { d: WeekDash; 
         <Title t={`${d.week.label}  —  Plan`} sub={`${d.project.name} · report date ${fmt(d.as_of)} · weeks run Monday to Sunday`} />
         <div className="flex items-start gap-2">
           {can("projects:write") && <Button className="print:hidden" onClick={() => onRecord({ kind: "week-plan-items", id: null, initial: { week_start: mondayOf(d.week.start) } })}>＋ Add activity</Button>}
-          <div className="rounded-lg bg-blue-950 px-4 py-2 text-center text-white"><div className="text-[10px] uppercase opacity-70">Period</div><div className="text-sm font-semibold">{fmt(d.week.start)} – {fmt(d.week.end)}</div></div>
+          <div className="rounded-lg bg-primary px-4 py-2 text-center text-brand-on"><div className="text-[10px] uppercase opacity-70">Period</div><div className="text-sm font-semibold">{fmt(d.week.start)} – {fmt(d.week.end)}</div></div>
         </div>
       </div>
       {d.groups.length === 0 && <Empty>Nothing is due or planned in this period. Use “Add activity” to put work on the plan.</Empty>}
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))" }}>
         {d.groups.map((g) => (
           <section key={g.name}>
-            <div className="rounded-t bg-blue-900 px-3 py-1.5 text-sm font-semibold text-white">{g.name} <span className="font-normal opacity-80">· {g.count} activit{g.count === 1 ? "y" : "ies"}</span></div>
-            <div className="space-y-2 rounded-b border border-t-0 border-slate-200 p-2">
+            <div className="rounded-t bg-primary px-3 py-1.5 text-sm font-semibold text-brand-on">{g.name} <span className="font-normal opacity-80">· {g.count} activit{g.count === 1 ? "y" : "ies"}</span></div>
+            <div className="space-y-2 rounded-b border border-t-0 border-line p-2">
               {g.cards.map((c) => <WeekCard key={c.seq} c={c} group={g.name} d={d} projectId={projectId} onItem={onItem} onRecord={onRecord} onChanged={onChanged} />)}
-              {g.carry_over_hidden > 0 && <p className="text-[11px] text-slate-500">+ {g.carry_over_hidden} more overdue carry-over(s) not shown (see Delays)</p>}
+              {g.carry_over_hidden > 0 && <p className="text-[11px] text-fg-muted">+ {g.carry_over_hidden} more overdue carry-over(s) not shown (see Delays)</p>}
             </div>
           </section>
         ))}
@@ -250,42 +250,42 @@ function DelayView({ d, onItem }: { d: DelayDash; onItem: (id: string) => void }
         ))}
       </div>
       <div className="mb-5 grid gap-5 md:grid-cols-3">
-        <section><h3 className="mb-1 text-sm font-semibold text-blue-950">Ageing (days late)</h3>
+        <section><h3 className="mb-1 text-sm font-semibold text-primary">Ageing (days late)</h3>
           {d.ageing.map((a, i) => <Bar key={a.bucket} label={`${a.bucket} d`} n={a.count} max={maxAge} color={i >= 3 ? STATE_COLOR.overdue : STATE_COLOR.in_progress} />)}</section>
-        <section><h3 className="mb-1 text-sm font-semibold text-blue-950">By product</h3>
+        <section><h3 className="mb-1 text-sm font-semibold text-primary">By product</h3>
           {d.by_product.slice(0, 8).map((a) => <Bar key={a.name} label={a.name} n={a.count} max={maxProd} color="#1e3a8a" />)}</section>
-        <section><h3 className="mb-1 text-sm font-semibold text-blue-950">Customer vs WFX</h3>
-          <ul className="text-xs text-slate-700">{(d.by_party_days ?? d.by_party.map((p) => ({ ...p, days: null as number | null }))).map((p) => <li key={p.party}>{p.party === "other" ? "Other / named person" : p.party[0].toUpperCase() + p.party.slice(1)}: <b>{p.count}</b> item(s){p.days !== null && <> · <b>{p.days}</b> delay-days</>}</li>)}</ul>
-          <p className="mt-1 text-[11px] text-slate-400">Delay-days = days past each due date (plus grace days), added up per item. Who holds an item comes from its Responsible party.</p>
-          <h3 className="mt-3 mb-1 text-sm font-semibold text-blue-950">Most affected owners</h3>
-          <ul className="text-xs text-slate-700">{d.by_owner.slice(0, 5).map((p) => <li key={p.name}>{p.name}: <b>{p.count}</b></li>)}</ul></section>
+        <section><h3 className="mb-1 text-sm font-semibold text-primary">Customer vs WFX</h3>
+          <ul className="text-xs text-fg">{(d.by_party_days ?? d.by_party.map((p) => ({ ...p, days: null as number | null }))).map((p) => <li key={p.party}>{p.party === "other" ? "Other / named person" : p.party[0].toUpperCase() + p.party.slice(1)}: <b>{p.count}</b> item(s){p.days !== null && <> · <b>{p.days}</b> delay-days</>}</li>)}</ul>
+          <p className="mt-1 text-[11px] text-fg-subtle">Delay-days = days past each due date (plus grace days), added up per item. Who holds an item comes from its Responsible party.</p>
+          <h3 className="mt-3 mb-1 text-sm font-semibold text-primary">Most affected owners</h3>
+          <ul className="text-xs text-fg">{d.by_owner.slice(0, 5).map((p) => <li key={p.name}>{p.name}: <b>{p.count}</b></li>)}</ul></section>
       </div>
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">{src ? SOURCE_LABEL[src] : "All sources"} · most delayed first</h3>
+      <h3 className="mb-1 text-sm font-semibold text-primary">{src ? SOURCE_LABEL[src] : "All sources"} · most delayed first</h3>
       <DelayTable rows={rows.slice(0, 80)} onItem={onItem} />
-      {rows.length > 80 && <p className="mt-1 text-xs text-slate-500">Showing 80 of {rows.length}.</p>}
-      {d.slippage.length > 0 && <><h3 className="mt-5 mb-1 text-sm font-semibold text-blue-950">Slippage against the original date</h3><DelayTable rows={d.slippage.slice(0, 15)} onItem={onItem} showSlip /></>}
+      {rows.length > 80 && <p className="mt-1 text-xs text-fg-muted">Showing 80 of {rows.length}.</p>}
+      {d.slippage.length > 0 && <><h3 className="mt-5 mb-1 text-sm font-semibold text-primary">Slippage against the original date</h3><DelayTable rows={d.slippage.slice(0, 15)} onItem={onItem} showSlip /></>}
       <DashFooter meta={d} extra={d.notes.join(" ")} />
     </div>
   );
 }
 
 function Bar({ label, n, max, color }: { label: string; n: number; max: number; color: string }) {
-  return <div className="mb-1 flex items-center gap-2 text-xs"><span className="w-20 shrink-0 truncate text-slate-600">{label}</span><div className="wfx-grow h-3.5 rounded-full" style={{ width: `${(n / max) * 60}%`, minWidth: n ? 3 : 0, background: color }} /><b>{n}</b></div>;
+  return <div className="mb-1 flex items-center gap-2 text-xs"><span className="w-20 shrink-0 truncate text-fg-muted">{label}</span><div className="wfx-grow h-3.5 rounded-full" style={{ width: `${(n / max) * 60}%`, minWidth: n ? 3 : 0, background: color }} /><b>{n}</b></div>;
 }
 
 function DelayTable({ rows, onItem, showSlip }: { rows: DelayRow[]; onItem: (id: string) => void; showSlip?: boolean }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead className="border-b border-slate-300 uppercase text-slate-500"><tr><th className="py-1 pr-2">Item</th><th className="pr-2">Source</th><th className="pr-2">Product</th><th className="pr-2">Owner</th><th className="pr-2">Original</th><th className="pr-2">Current due</th><th className="pr-2">Late</th>{showSlip && <th>Slipped</th>}</tr></thead>
+        <thead className="border-b border-line-strong uppercase text-fg-muted"><tr><th className="py-1 pr-2">Item</th><th className="pr-2">Source</th><th className="pr-2">Product</th><th className="pr-2">Owner</th><th className="pr-2">Original</th><th className="pr-2">Current due</th><th className="pr-2">Late</th>{showSlip && <th>Slipped</th>}</tr></thead>
         <tbody>
           {rows.map((r) => {
             const click = r.source === "plan_task";
             return (
-              <tr key={r.source + r.id} className={`border-b border-slate-100 ${click ? "cursor-pointer hover:bg-blue-50" : ""}`} onClick={click ? () => onItem(r.id) : undefined}>
+              <tr key={r.source + r.id} className={`border-b border-line ${click ? "cursor-pointer hover:bg-info-soft" : ""}`} onClick={click ? () => onItem(r.id) : undefined}>
                 <td className="max-w-md py-1 pr-2">{r.title}</td><td className="pr-2">{SOURCE_LABEL[r.source]}</td><td className="pr-2">{r.product}</td><td className="pr-2">{r.owner ?? r.responsibility ?? ""}</td>
-                <td className="whitespace-nowrap pr-2">{fmt(r.baseline)}</td><td className="whitespace-nowrap pr-2">{fmt(r.due)}</td><td className="pr-2 font-semibold text-red-700">{r.days_late} d{r.kind === "start_delayed" ? " (start)" : ""}</td>
-                {showSlip && <td className="text-amber-700">+{r.slippage} d</td>}
+                <td className="whitespace-nowrap pr-2">{fmt(r.baseline)}</td><td className="whitespace-nowrap pr-2">{fmt(r.due)}</td><td className="pr-2 font-semibold text-danger">{r.days_late} d{r.kind === "start_delayed" ? " (start)" : ""}</td>
+                {showSlip && <td className="text-warning">+{r.slippage} d</td>}
               </tr>
             );
           })}

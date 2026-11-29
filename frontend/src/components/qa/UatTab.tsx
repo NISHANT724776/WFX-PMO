@@ -31,8 +31,8 @@ export default function UatTab({ projectId, onChanged }: { projectId: string; on
 
   return (
     <div>
-      <div className="mb-3"><h2 className="text-xl font-semibold text-blue-950">User acceptance testing</h2>
-        <p className="text-xs text-slate-500">Passed and Failed need a tester and the date it was run; Failed needs the actual result; a scenario cannot be Passed while it has an open defect. Import a UAT sheet under Smart Import, or add scenarios here (Quick add also works).</p></div>
+      <div className="mb-3"><h2 className="text-xl font-semibold text-primary">User acceptance testing</h2>
+        <p className="text-xs text-fg-muted">Passed and Failed need a tester and the date it was run; Failed needs the actual result; a scenario cannot be Passed while it has an open defect. Import a UAT sheet under Smart Import, or add scenarios here (Quick add also works).</p></div>
       <ErrorBox message={error} />
       {sum && S && D && (sum.available ? (
         <div className="mb-4">
@@ -44,22 +44,22 @@ export default function UatTab({ projectId, onChanged }: { projectId: string; on
           </div>
           {S.by_module.length > 0 && (
             <details className="text-xs">
-              <summary className="cursor-pointer text-blue-900">Results by module and cycle</summary>
+              <summary className="cursor-pointer text-primary">Results by module and cycle</summary>
               <div className="mt-2 grid gap-4 md:grid-cols-2">
                 {[["Module", S.by_module], ["UAT cycle", S.by_cycle]].map(([title, rows]) => (
-                  <table key={String(title)} className="w-full text-left"><thead className="border-b border-slate-300 uppercase text-slate-500"><tr><th className="py-1">{String(title)}</th><th>Total</th><th>Passed</th><th>Failed</th><th>Blocked</th><th>Retest</th><th>Pass %</th></tr></thead>
-                    <tbody>{(rows as Group[]).map((g) => <tr key={g.name} className="border-b border-slate-100"><td className="py-1 pr-2">{g.name}</td><td>{g.total}</td><td>{g.passed}</td><td>{g.failed}</td><td>{g.blocked}</td><td>{g.retest}</td><td>{g.pass_rate ?? "n/a"}</td></tr>)}</tbody></table>
+                  <table key={String(title)} className="w-full text-left"><thead className="border-b border-line-strong uppercase text-fg-muted"><tr><th className="py-1">{String(title)}</th><th>Total</th><th>Passed</th><th>Failed</th><th>Blocked</th><th>Retest</th><th>Pass %</th></tr></thead>
+                    <tbody>{(rows as Group[]).map((g) => <tr key={g.name} className="border-b border-line"><td className="py-1 pr-2">{g.name}</td><td>{g.total}</td><td>{g.passed}</td><td>{g.failed}</td><td>{g.blocked}</td><td>{g.retest}</td><td>{g.pass_rate ?? "n/a"}</td></tr>)}</tbody></table>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] text-slate-500">{sum.formula}</p>
+              <p className="mt-2 text-[11px] text-fg-muted">{sum.formula}</p>
             </details>
           )}
         </div>
       ) : <div className="mb-4"><Empty>No UAT scenarios or defects yet. Add a scenario below, or import a UAT sheet under Smart Import.</Empty></div>)}
-      <div className="mb-3 inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-0.5">
+      <div className="mb-3 inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">
         {(["uat-scenarios", "uat-defects"] as const).map((k) => (
-          <button key={k} onClick={() => { setSub(k); setPreset({}); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${sub === k ? "rounded-md bg-white font-medium text-blue-950 shadow-sm" : "rounded-md text-slate-600 hover:text-slate-900"}`}>
-            {BY_SLUG[k].label} <span className={sub === k ? "text-slate-400" : "text-slate-400"}>{k === "uat-scenarios" ? S?.total ?? "" : D?.total ?? ""}</span>
+          <button key={k} onClick={() => { setSub(k); setPreset({}); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${sub === k ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>
+            {BY_SLUG[k].label} <span className={sub === k ? "text-fg-subtle" : "text-fg-subtle"}>{k === "uat-scenarios" ? S?.total ?? "" : D?.total ?? ""}</span>
           </button>
         ))}
       </div>

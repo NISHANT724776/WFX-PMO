@@ -27,8 +27,8 @@ export default function DeliverablesTab({ projectId, onChanged }: { projectId: s
 
   return (
     <div>
-      <div className="mb-3"><h2 className="text-xl font-semibold text-blue-950">Reports, prints and integrations</h2>
-        <p className="text-xs text-slate-500">Each item has an owner, a status and a target date. The target is the baseline: it moves only through a dated revision with a reason (Revise in the item), so slippage is always measured against the original. Late items appear on the Delays dashboard and the week plan.</p></div>
+      <div className="mb-3"><h2 className="text-xl font-semibold text-primary">Reports, prints and integrations</h2>
+        <p className="text-xs text-fg-muted">Each item has an owner, a status and a target date. The target is the baseline: it moves only through a dated revision with a reason (Revise in the item), so slippage is always measured against the original. Late items appear on the Delays dashboard and the week plan.</p></div>
       <ErrorBox message={error} />
       {sum && (sum.available ? (
         <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -40,14 +40,14 @@ export default function DeliverablesTab({ projectId, onChanged }: { projectId: s
           <Kpi value={sum.reports.due_in_14_days} label="Reports due in 14 days" color="#b45309" />
         </div>
       ) : <div className="mb-3"><Empty>No integrations or reports yet. Add them below, or import the integration register / reports inventory sheet under Smart Import.</Empty></div>)}
-      <div className="mb-3 inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-0.5">
+      <div className="mb-3 inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">
         {KINDS.map((k) => (
-          <button key={k} onClick={() => { setSub(k); setPreset({}); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${sub === k ? "rounded-md bg-white font-medium text-blue-950 shadow-sm" : "rounded-md text-slate-600 hover:text-slate-900"}`}>
-            {BY_SLUG[k].label} <span className={sub === k ? "text-slate-400" : "text-slate-400"}>{sum ? (k === "integration-items" ? sum.integrations.total : sum.reports.total) : ""}</span>
+          <button key={k} onClick={() => { setSub(k); setPreset({}); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${sub === k ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>
+            {BY_SLUG[k].label} <span className={sub === k ? "text-fg-subtle" : "text-fg-subtle"}>{sum ? (k === "integration-items" ? sum.integrations.total : sum.reports.total) : ""}</span>
           </button>
         ))}
       </div>
-      {b && b.total > 0 && <p className="mb-2 text-xs text-slate-500">{Object.entries(b.by_status).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(" · ")}</p>}
+      {b && b.total > 0 && <p className="mb-2 text-xs text-fg-muted">{Object.entries(b.by_status).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(" · ")}</p>}
       <RecordsTab key={sub} projectId={projectId} cfg={BY_SLUG[sub]} preset={preset} onChanged={changed} />
     </div>
   );

@@ -98,7 +98,7 @@ export default function RecordsTab({ projectId, cfg, onChanged, preset }: { proj
   return (
     <>
       <ErrorBox message={error} />
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3">
         <Label text="Search"><Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Text, ID…" /></Label>
         {cfg.filters.map((f) => (
           <Label key={f.key} text={f.label}>
@@ -108,14 +108,14 @@ export default function RecordsTab({ projectId, cfg, onChanged, preset }: { proj
             </Select>
           </Label>
         ))}
-        {hasDelay && <label className="pb-1.5 text-xs text-slate-600"><input type="checkbox" checked={late} onChange={(e) => { setLate(e.target.checked); setPage(1); }} /> delayed only</label>}
+        {hasDelay && <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => { setLate(e.target.checked); setPage(1); }} /> delayed only</label>}
         {hasDelay && <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>}
         <Label text="Show"><Select value={state} onChange={(e) => { setState(e.target.value as State); setPage(1); setPicked(new Set()); }}><option value="active">Active</option><option value="archived">Archived</option><option value="deleted">Trash</option></Select></Label>
         {can("projects:write") && state === "active" && <Button onClick={() => setOpen({ kind: cfg.slug, id: null })}>New {cfg.singular}</Button>}
       </div>
-      {notice && <div role="status" className="mb-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900">{notice} <button className="ml-2 underline" onClick={() => setNotice(null)}>dismiss</button></div>}
+      {notice && <div role="status" className="mb-3 rounded-ctl border border-success/30 bg-success-soft px-3 py-2 text-sm text-success">{notice} <button className="ml-2 underline" onClick={() => setNotice(null)}>dismiss</button></div>}
       {can("projects:write") && picked.size > 0 && (
-        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-md border border-blue-200 bg-blue-50 p-2 text-sm">
+        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-ctl border border-line bg-info-soft p-2 text-sm">
           <b>{picked.size} selected</b>
           {state === "active" && <><Button variant="ghost" onClick={() => setBulk({ action: "archive", label: "Archive" })}>Archive</Button>
             <Button variant="danger" onClick={() => setBulk({ action: "delete", label: "Delete", danger: true })}>Delete</Button>
@@ -139,10 +139,10 @@ export default function RecordsTab({ projectId, cfg, onChanged, preset }: { proj
         <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-300 uppercase text-slate-500"><tr>{can("projects:write") && <th className="w-6 py-2"><input type="checkbox" aria-label="Select all on this page" checked={data.items.length > 0 && data.items.every((r) => picked.has(r.id))} onChange={(e) => setPicked(e.target.checked ? new Set(data.items.map((r) => r.id)) : new Set())} /></th>}{cfg.columns.map((c) => <th key={c.key} className="py-2 pr-3">{c.label}</th>)}<th>Flag</th></tr></thead>
+              <thead className="border-b border-line-strong uppercase text-fg-muted"><tr>{can("projects:write") && <th className="w-6 py-2"><input type="checkbox" aria-label="Select all on this page" checked={data.items.length > 0 && data.items.every((r) => picked.has(r.id))} onChange={(e) => setPicked(e.target.checked ? new Set(data.items.map((r) => r.id)) : new Set())} /></th>}{cfg.columns.map((c) => <th key={c.key} className="py-2 pr-3">{c.label}</th>)}<th>Flag</th></tr></thead>
               <tbody>
                 {data.items.map((r) => (
-                  <tr key={r.id} className="cursor-pointer border-b border-slate-100 align-top hover:bg-blue-50" onClick={() => setOpen({ kind: cfg.slug, id: r.id, state })}>
+                  <tr key={r.id} className="cursor-pointer border-b border-line align-top hover:bg-info-soft" onClick={() => setOpen({ kind: cfg.slug, id: r.id, state })}>
                     {can("projects:write") && <td className="py-1" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label="Select record" checked={picked.has(r.id)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} /></td>}
                     {cfg.columns.map((c) => <td key={c.key} className={`py-1 pr-3 ${c.wide ? "max-w-md" : "max-w-40 truncate"}`} title={val(r, c, refs)}>{cell(r, c)}</td>)}
                     <td className="whitespace-nowrap">{r.is_overdue ? <Badge tone="red">{r.days_late}d late</Badge> : r.is_start_delayed ? <Badge tone="amber">start delayed</Badge> : r.is_closed ? <Badge tone="green">closed</Badge> : null}</td>
@@ -213,17 +213,17 @@ export function RecordDrawer({ projectId, start, onClose, onChanged, onOpen }: {
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
-      <aside className="h-full w-full max-w-2xl overflow-y-auto bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <aside className="h-full w-full max-w-2xl overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between">
-          <h2 className="pr-4 text-base font-semibold text-blue-950">{rec ? `${cfg.singular[0].toUpperCase()}${cfg.singular.slice(1)}: ${rec.title}` : `New ${cfg.singular}`}</h2>
-          <button className="text-slate-500 hover:text-slate-900" onClick={requestClose} aria-label="Close">✕</button>
+          <h2 className="pr-4 text-base font-semibold text-primary">{rec ? `${cfg.singular[0].toUpperCase()}${cfg.singular.slice(1)}: ${rec.title}` : `New ${cfg.singular}`}</h2>
+          <button className="text-fg-muted hover:text-fg" onClick={requestClose} aria-label="Close">✕</button>
         </div>
         <ErrorBox message={error} />
         {rec && (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
             {rec.is_overdue && <Badge tone="red">{rec.days_late} days late</Badge>}{rec.is_start_delayed && !rec.is_overdue && <Badge tone="amber">start delayed</Badge>}{rec.is_closed && <Badge tone="green">closed</Badge>}
-            {rec.effective_target_date && <span className="text-slate-500">Current date {fmt(rec.effective_target_date)}{rec.slippage_days ? ` (${rec.slippage_days > 0 ? "+" : ""}${rec.slippage_days} d vs baseline)` : ""}</span>}
-            {rec.sources && <span className="text-slate-500">Source: {rec.sources.map((s) => s.replace(/_/g, " ")).join(" + ")}</span>}
+            {rec.effective_target_date && <span className="text-fg-muted">Current date {fmt(rec.effective_target_date)}{rec.slippage_days ? ` (${rec.slippage_days > 0 ? "+" : ""}${rec.slippage_days} d vs baseline)` : ""}</span>}
+            {rec.sources && <span className="text-fg-muted">Source: {rec.sources.map((s) => s.replace(/_/g, " ")).join(" + ")}</span>}
           </div>
         )}
         {rec && rec.effective_target_date && (() => {
@@ -240,7 +240,7 @@ export function RecordDrawer({ projectId, start, onClose, onChanged, onOpen }: {
             {cfg.fields.filter((f) => !(f.createOnly && rec)).map((f) => (
               <div key={f.key} className={f.wide ? "col-span-2" : ""}>
                 <Label text={f.label + (cfg.required.includes(f.key) ? " *" : "")}>
-                  {f.kind === "area" ? <textarea disabled={!canWrite} className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" rows={2} value={vals[f.key] ?? ""} onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))} />
+                  {f.kind === "area" ? <textarea disabled={!canWrite} className="w-full rounded-ctl border border-line-strong px-2.5 py-1.5 text-sm" rows={2} value={vals[f.key] ?? ""} onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))} />
                     : f.kind === "ref" ? <Select disabled={!canWrite} value={vals[f.key] ?? ""} onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))}><option value="">{cfg.required.includes(f.key) ? "Choose…" : "—"}</option>{(refOptions[f.ref!] ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</Select>
                     : f.kind === "select" ? <Select disabled={!canWrite} value={vals[f.key] ?? ""} onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))}>{f.options!.map((o) => <option key={o} value={o}>{o}</option>)}</Select>
                     : <Input disabled={!canWrite} type={f.kind === "date" ? "date" : f.kind === "number" ? "number" : "text"} min={f.kind === "number" ? 0 : undefined} value={vals[f.key] ?? ""} onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))} />}
@@ -248,7 +248,7 @@ export function RecordDrawer({ projectId, start, onClose, onChanged, onOpen }: {
               </div>
             ))}
           </div>
-          {canWrite && <div className="mt-3 flex items-center gap-2"><Button type="submit">{rec ? "Save" : "Create"}</Button>{saved && <span className="text-xs text-green-700">Saved</span>}</div>}
+          {canWrite && <div className="mt-3 flex items-center gap-2"><Button type="submit">{rec ? "Save" : "Create"}</Button>{saved && <span className="text-xs text-success">Saved</span>}</div>}
         </form>
         {rec && <FlexFields entity={cfg.typeName} id={rec.id} canWrite={canWrite} setError={setError} />}
         {rec && rec.merge_notes && Object.keys(rec.merge_notes).length > 0 && <MergeNotes notes={rec.merge_notes} />}
@@ -268,23 +268,23 @@ function Lifecycle({ stages }: { stages: NonNullable<Rec["stages"]> }) {
       <div className="flex items-start">
         {stages.map((s, i) => (
           <div key={s.key} className="flex-1 text-center">
-            <div className="flex items-center"><div className={`h-0.5 flex-1 ${i === 0 ? "bg-transparent" : "bg-slate-200"}`} /><div className="h-3 w-3 rounded-full" style={{ background: color[s.state] }} /><div className={`h-0.5 flex-1 ${i === stages.length - 1 ? "bg-transparent" : "bg-slate-200"}`} /></div>
-            <div className="mt-1 px-0.5 text-[10px] leading-tight text-slate-600">{s.label}</div>
-            <div className={`text-[10px] ${s.state === "late" ? "font-semibold text-red-700" : "text-slate-500"}`}>{s.date ? fmt(s.date) : "–"}</div>
+            <div className="flex items-center"><div className={`h-0.5 flex-1 ${i === 0 ? "bg-transparent" : "bg-surface-3"}`} /><div className="h-3 w-3 rounded-full" style={{ background: color[s.state] }} /><div className={`h-0.5 flex-1 ${i === stages.length - 1 ? "bg-transparent" : "bg-surface-3"}`} /></div>
+            <div className="mt-1 px-0.5 text-[10px] leading-tight text-fg-muted">{s.label}</div>
+            <div className={`text-[10px] ${s.state === "late" ? "font-semibold text-danger" : "text-fg-muted"}`}>{s.date ? fmt(s.date) : "–"}</div>
           </div>
         ))}
       </div>
-      <p className="mt-1 text-[10px] text-slate-400">Stage dates are planned dates. A stage shows done only when the ticket is closed or there is evidence (actual spec closure, work started); red = planned date passed.</p>
+      <p className="mt-1 text-[10px] text-fg-subtle">Stage dates are planned dates. A stage shows done only when the ticket is closed or there is evidence (actual spec closure, work started); red = planned date passed.</p>
     </div>
   );
 }
 
 function MergeNotes({ notes }: { notes: NonNullable<Rec["merge_notes"]> }) {
   return (
-    <section className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-3">
-      <h3 className="mb-1 text-sm font-semibold text-amber-900">The two source sheets disagree on {Object.keys(notes).length} field(s)</h3>
-      <p className="mb-2 text-xs text-amber-900">Delivery Schedule decides the customer-facing dates, Tech_Final decides owners and QA fields. Otherwise the first value is kept. Nothing was lost.</p>
-      <ul className="text-xs text-slate-800">
+    <section className="mb-6 rounded-ctl border border-warning/30 bg-warning-soft p-3">
+      <h3 className="mb-1 text-sm font-semibold text-warning">The two source sheets disagree on {Object.keys(notes).length} field(s)</h3>
+      <p className="mb-2 text-xs text-warning">Delivery Schedule decides the customer-facing dates, Tech_Final decides owners and QA fields. Otherwise the first value is kept. Nothing was lost.</p>
+      <ul className="text-xs text-fg">
         {Object.entries(notes).map(([k, n]) => <li key={k}><b>{k.replace(/_/g, " ")}</b>: kept “{String(n.kept ?? "")}” · {n.replaced !== undefined ? `replaced “${String(n.replaced)}”` : `ignored “${String(n.ignored ?? "")}”`} (from {n.from.replace(/_/g, " ")})</li>)}
       </ul>
     </section>
@@ -307,22 +307,22 @@ function Revisions({ projectId, cfg, rec, canWrite, onChanged, setError }: { pro
   const revs = rec.revisions ?? [];
   return (
     <section className="mb-6">
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">{cfg.revisionLabel}: revision history</h3>
-      <p className="mb-2 text-xs text-slate-500">The original date is kept; each change needs a reason and only approved revisions move the date.</p>
-      {revs.length === 0 ? <p className="mb-2 text-sm text-slate-500">No revisions.</p> : (
-        <ul className="mb-3 ml-1.5 space-y-3 border-l-2 border-slate-200 text-xs">
+      <h3 className="mb-1 text-sm font-semibold text-primary">{cfg.revisionLabel}: revision history</h3>
+      <p className="mb-2 text-xs text-fg-muted">The original date is kept; each change needs a reason and only approved revisions move the date.</p>
+      {revs.length === 0 ? <p className="mb-2 text-sm text-fg-muted">No revisions.</p> : (
+        <ul className="mb-3 ml-1.5 space-y-3 border-l-2 border-line text-xs">
           {revs.map((r) => (
-            <li key={r.id} className="relative pl-4"><span className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full border-2 border-white ${r.status === "approved" ? "bg-green-500" : r.status === "rejected" ? "bg-slate-300" : "bg-amber-400"}`} /><div className="flex flex-wrap items-center gap-2"><Badge tone={r.status === "approved" ? "green" : r.status === "rejected" ? "slate" : "amber"}>{r.status}</Badge>{fmt(r.old_date)} → <b>{fmt(r.new_date)}</b>
+            <li key={r.id} className="relative pl-4"><span className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full border-2 border-white ${r.status === "approved" ? "bg-health-green" : r.status === "rejected" ? "bg-surface-3" : "bg-warning-soft"}`} /><div className="flex flex-wrap items-center gap-2"><Badge tone={r.status === "approved" ? "green" : r.status === "rejected" ? "slate" : "amber"}>{r.status}</Badge>{fmt(r.old_date)} → <b>{fmt(r.new_date)}</b>
               {r.status === "proposed" && can("plan:approve") && <><Button variant="ghost" onClick={() => decide(r.id, true)}>Approve</Button><Button variant="ghost" onClick={() => decide(r.id, false)}>Reject</Button></>}</div>
-              <div className="text-slate-600">“{r.reason}” — {r.requested_by_email}</div></li>
+              <div className="text-fg-muted">“{r.reason}” — {r.requested_by_email}</div></li>
           ))}
         </ul>
       )}
       {canWrite && (
-        <form onSubmit={propose} className="grid grid-cols-2 gap-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+        <form onSubmit={propose} className="grid grid-cols-2 gap-2 rounded-ctl border border-line bg-surface-2 p-3">
           <Label text="New date"><Input required type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Label>
           <Label text="Reason *"><Input required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Label>
-          <div className="col-span-2 flex items-center gap-3"><Button type="submit">{approve ? "Revise and approve" : "Propose revision"}</Button>{can("plan:approve") && <label className="text-xs text-slate-600"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> approve immediately</label>}</div>
+          <div className="col-span-2 flex items-center gap-3"><Button type="submit">{approve ? "Revise and approve" : "Propose revision"}</Button>{can("plan:approve") && <label className="text-xs text-fg-muted"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> approve immediately</label>}</div>
         </form>
       )}
     </section>
@@ -348,14 +348,14 @@ function Links({ projectId, cfg, rec, canWrite, onChanged, onOpen, setError }: {
   const links = rec.links ?? [];
   return (
     <section className="mb-6">
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">Linked records ({links.length})</h3>
-      {links.length === 0 ? <p className="mb-2 text-sm text-slate-500">Not linked to anything yet.</p> : (
-        <ul className="mb-3 divide-y divide-slate-100 text-xs">
+      <h3 className="mb-1 text-sm font-semibold text-primary">Linked records ({links.length})</h3>
+      {links.length === 0 ? <p className="mb-2 text-sm text-fg-muted">Not linked to anything yet.</p> : (
+        <ul className="mb-3 divide-y divide-line text-xs">
           {links.map((l) => (
             <li key={l.id} className="flex items-center justify-between gap-2 py-1.5">
-              <div className="min-w-0"><button className="text-left text-blue-900 hover:underline" onClick={() => onOpen(l.kind, l.record_id)}><span className="mr-1 text-slate-400">{BY_TYPE[l.type]?.singular ?? l.type} ›</span>{l.title}</button>
-                <div className="text-[11px] text-slate-500">{l.link_type.replace(/_/g, " ")}{l.basis ? ` · ${l.basis}` : ""}</div></div>
-              {canWrite && <button className="shrink-0 text-red-700" onClick={() => remove(l.id)} aria-label="Remove link">✕</button>}
+              <div className="min-w-0"><button className="text-left text-primary hover:underline" onClick={() => onOpen(l.kind, l.record_id)}><span className="mr-1 text-fg-subtle">{BY_TYPE[l.type]?.singular ?? l.type} ›</span>{l.title}</button>
+                <div className="text-[11px] text-fg-muted">{l.link_type.replace(/_/g, " ")}{l.basis ? ` · ${l.basis}` : ""}</div></div>
+              {canWrite && <button className="shrink-0 text-danger" onClick={() => remove(l.id)} aria-label="Remove link">✕</button>}
             </li>
           ))}
         </ul>
@@ -397,11 +397,11 @@ export function LinkSuggestions({ projectId, onClose, onChanged }: { projectId: 
   }
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
-      <aside className="h-full w-full max-w-3xl overflow-y-auto bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-2 flex justify-between"><h2 className="text-base font-semibold text-blue-950">Suggested links</h2><button onClick={onClose} aria-label="Close">✕</button></div>
-        <p className="mb-3 text-xs text-slate-600">Each suggestion shows the evidence in the data. Nothing is linked until you apply. Items where the same ID appears on several records are unticked: tick the ones you want.</p>
+      <aside className="h-full w-full max-w-3xl overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex justify-between"><h2 className="text-base font-semibold text-primary">Suggested links</h2><button onClick={onClose} aria-label="Close">✕</button></div>
+        <p className="mb-3 text-xs text-fg-muted">Each suggestion shows the evidence in the data. Nothing is linked until you apply. Items where the same ID appears on several records are unticked: tick the ones you want.</p>
         <ErrorBox message={error} />
-        {msg && <div className="mb-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900">{msg}</div>}
+        {msg && <div className="mb-3 rounded-ctl border border-success/30 bg-success-soft px-3 py-2 text-sm text-success">{msg}</div>}
         {!data ? <Loading /> : data.suggestions.length === 0 ? <Empty>No further links are suggested by the data.</Empty> : (
           <>
             <div className="mb-2 flex flex-wrap items-center gap-3">
@@ -410,20 +410,20 @@ export function LinkSuggestions({ projectId, onClose, onChanged }: { projectId: 
               <Button variant="ghost" onClick={() => setChosen(new Set())}>Untick all</Button>
               <Button onClick={apply} disabled={chosen.size === 0}>Apply {chosen.size} link(s)</Button>
             </div>
-            <p className="mb-2 text-xs text-slate-500">Not matched: {data.unmatched.helpdesk_without_delivery} helpdesk item(s) have no delivery ticket with that ID; {data.unmatched.discussions_without_requirement} discussion(s) name a BRD serial that is not in the requirements.</p>
+            <p className="mb-2 text-xs text-fg-muted">Not matched: {data.unmatched.helpdesk_without_delivery} helpdesk item(s) have no delivery ticket with that ID; {data.unmatched.discussions_without_requirement} discussion(s) name a BRD serial that is not in the requirements.</p>
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-300 uppercase text-slate-500"><tr><th /><th className="py-1 pr-2">From</th><th className="pr-2">To</th><th>Evidence</th></tr></thead>
+              <thead className="border-b border-line-strong uppercase text-fg-muted"><tr><th /><th className="py-1 pr-2">From</th><th className="pr-2">To</th><th>Evidence</th></tr></thead>
               <tbody>
                 {shown.slice(0, 200).map(({ s, i }) => (
-                  <tr key={i} className="border-b border-slate-100 align-top">
+                  <tr key={i} className="border-b border-line align-top">
                     <td className="py-1 pr-2"><input type="checkbox" checked={chosen.has(i)} onChange={(e) => setChosen((c) => { const n = new Set(c); if (e.target.checked) n.add(i); else n.delete(i); return n; })} /></td>
                     <td className="max-w-48 pr-2">{s.source_title}</td><td className="max-w-48 pr-2">{s.target_title}</td>
-                    <td className="text-slate-600">{s.basis}{s.ambiguous && <Badge tone="amber">same ID on several records</Badge>}</td>
+                    <td className="text-fg-muted">{s.basis}{s.ambiguous && <Badge tone="amber">same ID on several records</Badge>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {shown.length > 200 && <p className="mt-1 text-xs text-slate-500">Showing 200 of {shown.length}; apply, then reopen for the rest.</p>}
+            {shown.length > 200 && <p className="mt-1 text-xs text-fg-muted">Showing 200 of {shown.length}; apply, then reopen for the rest.</p>}
           </>
         )}
       </aside>

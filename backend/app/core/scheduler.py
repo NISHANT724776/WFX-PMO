@@ -6,7 +6,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from app.config import get_settings
-from app.core.escalation import run_escalations, send_weekly_digest
+from app.core.escalation import run_escalations, send_delay_notices, send_weekly_digest, send_weekly_team_mail
 from app.db.session import SessionLocal
 from app.models import AppSetting
 
@@ -33,6 +33,14 @@ def tick(now: datetime | None = None) -> dict:
     if now.hour >= s.escalation_run_hour and _claim("escalation_last_run", today):
         with SessionLocal() as db:
             did["escalation"] = {k: (len(v) if isinstance(v, list) else v) for k, v in run_escalations(db, today).items() if k in ("moved", "reset", "at_top")}
+            db.commit()
+    if now.hour >= s.escalation_run_hour and _claim("delay_notice_last_run", today):
+        with SessionLocal() as db:
+            did["delay_notices"] = len(send_delay_notices(db, today)["sent"])
+            db.commit()
+    if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("weekly_team_last_run", today):
+        with SessionLocal() as db:
+            did["weekly_mail"] = len(send_weekly_team_mail(db, today)["mails"])
             db.commit()
     if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("digest_last_run", today):
         with SessionLocal() as db:

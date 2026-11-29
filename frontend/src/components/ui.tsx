@@ -5,7 +5,7 @@ import { fmt } from "@/lib/plan";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const field =
-  "w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 shadow-[0_1px_1px_rgba(16,24,40,0.03)] transition-[border-color,box-shadow] duration-150 placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20";
+  "w-full rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 py-2 text-small text-fg transition-[border-color,box-shadow] duration-150 placeholder:text-fg-subtle focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20";
 
 export function Button({
   variant = "primary",
@@ -13,14 +13,14 @@ export function Button({
   ...p
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" }) {
   const v = {
-    primary: "bg-blue-900 text-white shadow-sm hover:bg-blue-800 active:bg-blue-950",
-    ghost: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-400",
-    danger: "border border-red-300 bg-white text-red-700 hover:bg-red-50",
+    primary: "bg-primary text-brand-on shadow-sm hover:opacity-90 active:opacity-80",
+    ghost: "border-[1.5px] border-line-strong bg-surface text-fg hover:bg-surface-2",
+    danger: "border-[1.5px] border-danger/40 bg-surface text-danger hover:bg-danger-soft",
   }[variant];
   return (
     <button
       {...p}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${v} ${className}`}
+      className={`rounded-btn px-4 py-2 text-small font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${v} ${className}`}
     />
   );
 }
@@ -35,7 +35,7 @@ export function Select(p: React.ComponentProps<"select">) {
 
 export function Label({ text, children }: { text: string; children: ReactNode }) {
   return (
-    <label className="block text-xs font-medium text-slate-600">
+    <label className="block text-xs font-medium text-fg-muted">
       <span className="mb-1 block">{text}</span>
       {children}
     </label>
@@ -57,7 +57,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 export function ErrorBox({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+    <div role="alert" className="mb-3 rounded-ctl border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
       {message}
     </div>
   );
@@ -80,7 +80,7 @@ export function Pager({
 }) {
   const pages = Math.max(1, Math.ceil(total / size));
   return (
-    <div className="mt-3 flex items-center justify-between text-sm text-slate-600">
+    <div className="mt-3 flex items-center justify-between text-sm text-fg-muted">
       <span>{total} record{total === 1 ? "" : "s"}</span>
       <div className="flex items-center gap-2">
         <Button variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>Prev</Button>
@@ -93,11 +93,11 @@ export function Pager({
 
 export function Badge({ tone, children }: { tone: "green" | "amber" | "red" | "blue" | "slate"; children: ReactNode }) {
   const t = {
-    green: "bg-green-50 text-green-700 ring-green-600/20",
-    amber: "bg-amber-50 text-amber-800 ring-amber-600/20",
-    red: "bg-red-50 text-red-700 ring-red-600/20",
-    blue: "bg-blue-50 text-blue-800 ring-blue-700/20",
-    slate: "bg-slate-100 text-slate-700 ring-slate-500/20",
+    green: "bg-success-soft text-success ring-success/30",
+    amber: "bg-warning-soft text-warning ring-warning/30",
+    red: "bg-danger-soft text-danger ring-danger/30",
+    blue: "bg-info-soft text-primary ring-brand/20",
+    slate: "bg-surface-2 text-fg ring-line",
   }[tone];
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${t}`}>{children}</span>;
 }
@@ -105,7 +105,7 @@ export function Badge({ tone, children }: { tone: "green" | "amber" | "red" | "b
 /** Days a date has moved against its original: amber when later, green when earlier. */
 export function Slip({ days }: { days: number | null | undefined }) {
   if (!days) return null;
-  return <span title={days > 0 ? `${days} day(s) later than the original date` : `${-days} day(s) earlier than the original date`} className={`ml-1 inline-flex items-center rounded-full px-1.5 py-px text-[11px] font-medium tabular-nums ring-1 ring-inset ${days > 0 ? "bg-amber-50 text-amber-800 ring-amber-600/20" : "bg-green-50 text-green-700 ring-green-600/20"}`}>{days > 0 ? "+" : "−"}{Math.abs(days)}d</span>;
+  return <span title={days > 0 ? `${days} day(s) later than the original date` : `${-days} day(s) earlier than the original date`} className={`ml-1 inline-flex items-center rounded-full px-1.5 py-px text-[11px] font-medium tabular-nums ring-1 ring-inset ${days > 0 ? "bg-warning-soft text-warning ring-warning/30" : "bg-success-soft text-success ring-success/30"}`}>{days > 0 ? "+" : "−"}{Math.abs(days)}d</span>;
 }
 
 /** The life of one date: the original commitment, the latest approved date, and what actually happened. Only data the record already holds. */
@@ -119,18 +119,18 @@ export function DateJourney({ original, current, actual, days, originalLabel = "
   );
   return (
     <div className="mb-3 flex items-stretch gap-1.5" aria-label="Date commitment: original, current and actual">
-      {cell(originalLabel, original, "border-slate-200 bg-slate-50 text-slate-600")}
-      <span className="self-center text-slate-300" aria-hidden="true">→</span>
-      {cell(moved ? "Current (approved)" : "Current", current, moved ? "border-amber-200 bg-amber-50/60 text-blue-950" : "border-blue-200 bg-blue-50/60 text-blue-950", moved ? <Slip days={days ?? undefined} /> : <span className="ml-1.5 text-[11px] font-normal text-slate-500">unchanged</span>)}
-      <span className="self-center text-slate-300" aria-hidden="true">→</span>
-      {cell("Actual", actual ?? null, actual ? "border-green-200 bg-green-50/60 text-green-800" : "border-dashed border-slate-200 bg-white text-slate-500")}
+      {cell(originalLabel, original, "border-line bg-surface-2 text-fg-muted")}
+      <span className="self-center text-fg-subtle" aria-hidden="true">→</span>
+      {cell(moved ? "Current (approved)" : "Current", current, moved ? "border-warning/30 bg-warning-soft text-primary" : "border-line bg-info-soft text-primary", moved ? <Slip days={days ?? undefined} /> : <span className="ml-1.5 text-[11px] font-normal text-fg-muted">unchanged</span>)}
+      <span className="self-center text-fg-subtle" aria-hidden="true">→</span>
+      {cell("Actual", actual ?? null, actual ? "border-success/30 bg-success-soft text-success" : "border-dashed border-line bg-surface text-fg-muted")}
     </div>
   );
 }
 
 /** A shimmering placeholder block. */
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`wfx-shimmer rounded-md bg-slate-200/70 ${className}`} aria-hidden="true" />;
+  return <div className={`wfx-shimmer rounded-ctl bg-surface-3 ${className}`} aria-hidden="true" />;
 }
 
 /** Placeholder for a list or table that is still loading: a header line and a few rows that fade in one after another. */

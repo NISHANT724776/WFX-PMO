@@ -261,3 +261,92 @@ def escalated_tasks(db: Session, project_id: uuid.UUID) -> list[dict]:
     out.sort(key=lambda x: (-x["step"], x["title"]))
     return out
 
+
+
+# ------------------------------------------------------------------------------------------------ weekly mail for everyone with work
+def send_weekly_team_mail(db: Session, today: date, dry_run: bool = False) -> dict:
+    """Every person with work gets one Monday mail per run: what they finished in the last 7 days, what is overdue, and what is due in the next 7."""
+    from datetime import timedelta
+
+    report: dict = {"as_of": today.isoformat(), "dry_run": dry_run, "mails": []}
+    projects, _ = _projects(db, None)
+    mine: dict[uuid.UUID, dict[str, list]] = {}
+    for p in projects:
+        for w in db.scalars(select(WorkItem).where(WorkItem.project_id == p.id, WorkItem.kind == "task", WorkItem.deleted_at.is_(None))):
+            who = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "responsible")))
+            if w.responsible_user_id:
+                who.add(w.responsible_user_id)
+            if not who:
+                continue
+            start, fin = w.revised_start or w.planned_start, w.revised_finish or w.planned_finish
+            closed = w.status_category in ("done", "cancelled") or w.actual_finish is not None
+            if closed:
+                done_on = w.actual_finish or (w.updated_at.date() if w.updated_at else None)
+                bucket = "done" if (w.status_category == "done" and done_on and today - timedelta(days=7) <= done_on <= today) else None
+            elif fin and fin < today:
+                bucket = "overdue"
+            elif fin and today <= fin <= today + timedelta(days=7):
+                bucket = "next"
+            else:
+                bucket = None
+            if bucket:
+                for uid in who:
+                    mine.setdefault(uid, {"done": [], "overdue": [], "next": []})[bucket].append((p, w, fin))
+    for uid, b in mine.items():
+        u = db.get(User, uid)
+        if u is None or u.status != "ACTIVE":
+            continue
+        lines = [f"Your week, {today.isoformat()}", ""]
+        for key, head in (("overdue", "Overdue"), ("next", "Due in the next 7 days"), ("done", "Done in the last 7 days")):
+            if b[key]:
+                lines.append(f"{head} ({len(b[key])})")
+                lines += [f"  - {p.code} · {w.title}" + (f" (due {fin.isoformat()})" if fin and key != "done" else "") for p, w, fin in sorted(b[key], key=lambda x: x[2] or today)[:15]]
+                lines.append("")
+        report["mails"].append({"to": u.full_name, "email": u.email, "overdue": len(b["overdue"]), "next": len(b["next"]), "done": len(b["done"])})
+        if not dry_run:
+            notify(db, u, "weekly", f"Your week: {len(b['overdue'])} overdue, {len(b['next'])} due soon, {len(b['done'])} done", "\n".join(lines), "/my-tasks", None)
+    return report
+
+
+# ------------------------------------------------------------------------------------------------ 3-day and 5-day delay notices
+NOTICE_DAYS = (3, 5)
+
+
+def send_delay_notices(db: Session, today: date, dry_run: bool = False) -> dict:
+    """A task that is 3 working days late tells its owner and the project manager; at 5 days it tells top management. Each notice is sent once per task."""
+    report: dict = {"as_of": today.isoformat(), "dry_run": dry_run, "sent": []}
+    projects, _ = _projects(db, None)
+    for p in projects:
+        team = team_users(db, p)
+        lm = level_map(db, p, team)
+        levels = _levels(db, p, lm) if lm else []
+        top = next((lv.user_ids for lv in levels if lv.user_ids), []) or ([p.manager_id] if p.manager_id else [])
+        cal = project_workcal(db, p)
+        for w in db.scalars(select(WorkItem).where(WorkItem.project_id == p.id, WorkItem.kind == "task", WorkItem.deleted_at.is_(None))):
+            if w.status_category in ("done", "cancelled") or w.actual_finish is not None:
+                continue
+            fin = w.revised_finish or w.planned_finish
+            if fin is None or fin >= today:
+                continue
+            late = wd.working_days_between(fin, today, cal)
+            for n in sorted(NOTICE_DAYS, reverse=True):
+                if late < n:
+                    continue
+                kind = f"delay{n}"
+                if db.scalar(select(Notification.id).where(Notification.work_item_id == w.id, Notification.kind == kind)) is not None:
+                    break  # the highest stage reached has been sent; lower ones were sent before it
+                owners = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "responsible")))
+                if w.responsible_user_id:
+                    owners.add(w.responsible_user_id)
+                to = set(top) if n >= 5 else (owners | ({p.manager_id} if p.manager_id else set()))
+                for uid in to:
+                    u = db.get(User, uid)
+                    if u is None or u.status != "ACTIVE":
+                        continue
+                    report["sent"].append({"task": w.title, "project": p.code, "days": n, "to": u.full_name})
+                    if not dry_run:
+                        notify(db, u, kind, f"{n} working days late: {w.title}", f"{p.code} · {w.title} was due {fin.isoformat()} and is now {late} working days late.", f"/projects/{p.id}?tab=Plan&task={w.id}", p.id, w.id)
+                if dry_run:
+                    break
+                break
+    return report

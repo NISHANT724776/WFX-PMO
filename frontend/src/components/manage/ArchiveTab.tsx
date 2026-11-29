@@ -46,16 +46,16 @@ export default function ArchiveTab({ projectId, onChanged }: { projectId: string
   return (
     <>
       <ErrorBox message={error} />
-      <p className="mb-3 text-sm text-slate-600">Archived records are hidden from lists and dashboards but kept. Records in the trash can be restored until someone with permission deletes them permanently.</p>
+      <p className="mb-3 text-sm text-fg-muted">Archived records are hidden from lists and dashboards but kept. Records in the trash can be restored until someone with permission deletes them permanently.</p>
       {!summary ? <Loading /> : Object.keys(summary).length === 0 ? <Empty>Nothing is archived or in the trash.</Empty> : (
         Object.entries(items).map(([type, rows]) => (
           <section key={type} className="mb-5">
-            <h3 className="mb-1 text-sm font-semibold text-blue-950">{LABEL[type] ?? type} ({rows.length})</h3>
-            <ul className="divide-y divide-slate-100 text-sm">
+            <h3 className="mb-1 text-sm font-semibold text-primary">{LABEL[type] ?? type} ({rows.length})</h3>
+            <ul className="divide-y divide-line text-sm">
               {rows.map((it) => (
                 <li key={it.id} className="flex items-center justify-between gap-3 py-1.5">
                   <div className="min-w-0 truncate"><Badge tone={it.state === "deleted" ? "red" : "amber"}>{it.state === "deleted" ? "trash" : "archived"}</Badge> <span className="ml-1">{it.title}</span>
-                    <span className="ml-2 text-xs text-slate-500">{fmt((it.deleted_at ?? it.archived_at ?? "").slice(0, 10))}</span></div>
+                    <span className="ml-2 text-xs text-fg-muted">{fmt((it.deleted_at ?? it.archived_at ?? "").slice(0, 10))}</span></div>
                   {can("projects:write") && (
                     <div className="flex shrink-0 gap-2">
                       <Button variant="ghost" onClick={() => restore(type, it)}>Restore</Button>

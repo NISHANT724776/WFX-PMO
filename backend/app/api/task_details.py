@@ -17,6 +17,8 @@ from app.core.deps import get_db, require
 from app.core.fields import require_record
 from app.models import ProjectPhase, TaskDetailRow, TaskDetailSheet, User
 from app.models.canonical import WorkItem
+from app.api.rollup import planned_key, sync_task_from_rows
+from app.core.escalation import notify
 
 router = APIRouter()
 TYPES = {"text", "longtext", "date", "number", "select", "person"}  # person: a member of the project team (the value is the user id; an older plain name is kept until someone picks)
@@ -136,9 +138,43 @@ def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session 
     return _sheet_out(s, _rows(db, s))
 
 
+def _people(cols: list[dict], data: dict) -> set[str]:
+    return {str(data[c["key"]]) for c in cols if c.get("type") == "person" and data.get(c["key"])}
+
+
+def _label(cols: list[dict], data: dict) -> str:
+    for c in cols:
+        if c.get("type") in ("text", "longtext") and data.get(c["key"]):
+            return str(data[c["key"]])[:120]
+    return "a detail item"
+
+
+def _tell_row_people(db: Session, user: User, project, w: WorkItem, cols: list[dict], before: dict, after: dict) -> None:
+    """Whoever is newly picked in a person column is told (in the app and by e-mail) and finds the item under My tasks."""
+    import uuid as _u
+
+    for sid in _people(cols, after) - _people(cols, before):
+        try:
+            u = db.get(User, _u.UUID(sid))
+        except ValueError:
+            continue
+        if u is None or u.id == user.id:
+            continue
+        notify(db, u, "assigned", f"Detail item assigned to you: {_label(cols, after)}",
+               f"{user.full_name} gave you an item under '{w.title}' ({project.code}).", f"/projects/{project.id}?tab=Plan&task={w.id}", project.id, w.id)
+
+
+def _after_row_change(db: Session, user: User, project, w: WorkItem, s: TaskDetailSheet, before: dict, after: dict) -> dict | None:
+    _tell_row_people(db, user, project, w, s.columns or [], before, after)
+    key = planned_key(s.columns or [])
+    if key and (before.get(key) != after.get(key)):
+        return sync_task_from_rows(db, user, project, w, _label(s.columns or [], after))
+    return None
+
+
 @router.post("/{project_id}/work-items/{wid}/details/rows", status_code=status.HTTP_201_CREATED)
 def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
-    _, w = _guard(db, user, project_id, wid, True)
+    project, w = _guard(db, user, project_id, wid, True)
     s = _ensure(db, project_id, w)
     order = (db.scalar(select(func.max(TaskDetailRow.sort_order)).where(TaskDetailRow.sheet_id == s.id)) or 0) + 1
     if body.after_id:
@@ -151,20 +187,25 @@ def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = De
         order = ref.sort_order + 1
     r = TaskDetailRow(sheet_id=s.id, sort_order=order, data=_clean(s.columns, body.data))
     db.add(r)
+    db.flush()
+    impact = _after_row_change(db, user, project, w, s, {}, r.data or {})
     db.commit()
-    return {"id": str(r.id), "data": r.data}
+    return {"id": str(r.id), "data": r.data, "impact": impact}
 
 
 @router.patch("/{project_id}/work-items/{wid}/details/rows/{rid}")
 def patch_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, body: RowPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
-    _guard(db, user, project_id, wid, True)
+    project, w = _guard(db, user, project_id, wid, True)
     s = _get_sheet(db, wid)
     r = db.get(TaskDetailRow, rid)
     if s is None or r is None or r.sheet_id != s.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Row not found")
-    r.data = {**(r.data or {}), **_clean(s.columns, body.data)}
+    before = dict(r.data or {})
+    r.data = {**before, **_clean(s.columns, body.data)}
+    db.flush()
+    impact = _after_row_change(db, user, project, w, s, before, r.data)
     db.commit()
-    return {"id": str(r.id), "data": r.data}
+    return {"id": str(r.id), "data": r.data, "impact": impact}
 
 
 @router.delete("/{project_id}/work-items/{wid}/details/rows/{rid}", status_code=status.HTTP_204_NO_CONTENT)

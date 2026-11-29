@@ -82,6 +82,18 @@ export default function RulesTab({ projectId }: { projectId: string }) {
           <Button size="sm" variant="secondary" className="ml-auto" onClick={() => { setFormErr(null); setEdit(blank()); }}><Plus className="size-4" aria-hidden="true" />New rule</Button>
         </div>
       )}
+      <section aria-label="Always on" className="rounded-card border-[1.5px] border-card-edge bg-lavender-soft p-5">
+        <h3 className="text-body font-semibold text-primary">Always on for every project</h3>
+        <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-small text-fg sm:grid-cols-2">
+          <li><b>3 working days late:</b> the task&rsquo;s owner and the project manager are told.</li>
+          <li><b>5 working days late:</b> top management is told.</li>
+          <li><b>Keeps slipping:</b> the task moves up the escalation matrix one level every few days.</li>
+          <li><b>Every Monday:</b> each person gets a mail with what is overdue, due next week and done last week.</li>
+          <li><b>Every Monday:</b> management gets the delay digest.</li>
+          <li><b>A detail date moves:</b> the task and the tasks that follow it move with it.</li>
+        </ul>
+        <p className="mt-2 text-caption text-fg-muted">Your own rules below add to these.</p>
+      </section>
       {rules.length === 0 ? (
         <EmptyState title="No rules yet" description="Pick an example above. For instance: when a task is blocked, tell the project manager straight away." />
       ) : (

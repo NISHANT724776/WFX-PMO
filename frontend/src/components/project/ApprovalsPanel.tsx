@@ -62,7 +62,7 @@ export default function ApprovalsPanel({ projectId, taskId }: { projectId: strin
   return (
     <section className="mb-6" aria-label="Approvals">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-blue-950"><ShieldCheck className="size-4" aria-hidden="true" />Approvals{items.length ? ` (${items.length})` : ""}</h3>
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary"><ShieldCheck className="size-4" aria-hidden="true" />Approvals{items.length ? ` (${items.length})` : ""}</h3>
         {canAsk && !asking && <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setAsking(true)}>Ask for approval</Button>}
       </div>
       {asking && (
@@ -74,18 +74,18 @@ export default function ApprovalsPanel({ projectId, taskId }: { projectId: strin
           <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Cancel</Button><Button size="sm" loading={busy} disabled={!who} onClick={() => void ask()}>Send request</Button></div>
         </div>
       )}
-      {items.length === 0 ? <p className="text-sm text-slate-500">Nobody has been asked to approve this yet.</p> : (
+      {items.length === 0 ? <p className="text-sm text-fg-muted">Nobody has been asked to approve this yet.</p> : (
         <ul className="space-y-2 text-xs">
           {items.map((a) => (
             <li key={a.id} className="rounded-xl border border-line bg-surface p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={cn("rounded-full px-2 py-0.5 font-semibold", PILL[a.status])}>{LABEL[a.status]}</span>
-                <span className="text-slate-800"><b>{a.approver ?? "Someone"}</b> was asked by {a.requested_by ?? "someone"}</span>
-                <span className="text-slate-400">{a.created_at ? fmt(a.created_at.slice(0, 10)) : ""}</span>
-                {a.status === "pending" && canAsk && a.approver_user_id !== me?.id && <button type="button" onClick={() => void withdraw(a)} className="ml-auto text-slate-500 underline">Withdraw</button>}
+                <span className="text-fg"><b>{a.approver ?? "Someone"}</b> was asked by {a.requested_by ?? "someone"}</span>
+                <span className="text-fg-subtle">{a.created_at ? fmt(a.created_at.slice(0, 10)) : ""}</span>
+                {a.status === "pending" && canAsk && a.approver_user_id !== me?.id && <button type="button" onClick={() => void withdraw(a)} className="ml-auto text-fg-muted underline">Withdraw</button>}
               </div>
-              {a.request_note && <p className="mt-1 text-slate-600">&ldquo;{a.request_note}&rdquo;</p>}
-              {a.decision_note && <p className="mt-1 text-slate-700"><b>{a.approver}:</b> {a.decision_note}</p>}
+              {a.request_note && <p className="mt-1 text-fg-muted">&ldquo;{a.request_note}&rdquo;</p>}
+              {a.decision_note && <p className="mt-1 text-fg"><b>{a.approver}:</b> {a.decision_note}</p>}
               {a.status === "pending" && a.approver_user_id === me?.id && <DecideBar projectId={projectId} approval={a} onDone={load} />}
             </li>
           ))}

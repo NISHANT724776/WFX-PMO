@@ -22,11 +22,11 @@ export function ConfirmDialog({ title, children, confirmLabel, danger, reasonLab
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={title} onClick={onCancel}
       onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
-      <div className="w-full max-w-md rounded-md bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="mb-2 text-base font-semibold text-blue-950">{title}</h3>
-        <div className="mb-3 text-sm text-slate-700">{children}</div>
+      <div className="w-full max-w-md rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="mb-2 text-base font-semibold text-primary">{title}</h3>
+        <div className="mb-3 text-sm text-fg">{children}</div>
         {reasonLabel && (
-          <label className="mb-3 block text-xs font-medium text-slate-600"><span className="mb-1 block">{reasonLabel} *</span>
+          <label className="mb-3 block text-xs font-medium text-fg-muted"><span className="mb-1 block">{reasonLabel} *</span>
             <Input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ok && !busy) { e.preventDefault(); void go(); } }} /></label>
         )}
         <ErrorBox message={error} />
@@ -53,7 +53,7 @@ export function LifecycleBar({ projectId, type, id, state, onDone, onGone, setEr
   };
   if (!can("projects:write")) return null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm">
+    <div className="mb-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
       {state === "active" && <>
         <Button variant="ghost" onClick={async () => { if (await run("archive")) await onGone(); }}>Archive</Button>
         <Button variant="ghost" onClick={async () => { if (await run("duplicate")) await onDone(); }}>Duplicate</Button>
@@ -180,37 +180,37 @@ export function Discussion({ projectId, type, id, readOnly }: { projectId: strin
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <div role="tablist" aria-label="Comments or activity" className="inline-flex rounded-full bg-surface-2 p-0.5 text-xs">
           {([["comments", `Comments (${comments.length})`], ["activity", "Activity"]] as const).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1 font-medium transition-colors ${tab === k ? "" : "text-slate-600 hover:text-slate-900"}`}>{label}</button>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1 font-medium transition-colors ${tab === k ? "" : "text-fg-muted hover:text-fg"}`}>{label}</button>
           ))}
         </div>
         {follow && (
           <button type="button" onClick={() => void toggleFollow()} aria-pressed={follow.following} title={follow.people.length ? `Following: ${follow.people.join(", ")}` : "Nobody is following yet"}
-            className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${follow.following ? "bg-brand text-brand-on" : "bg-surface-2 text-slate-700 hover:bg-brand/10"}`}>
+            className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${follow.following ? "bg-brand text-brand-on" : "bg-surface-2 text-fg hover:bg-brand/10"}`}>
             {follow.following ? "✓ Following" : "Follow"}<span className="opacity-70">{follow.count}</span>
           </button>
         )}
       </div>
       <ErrorBox message={error} />
       {tab === "activity" ? (
-        events === null ? <p className="mb-2 text-sm text-slate-500">Loading…</p> : events.length === 0 ? <p className="mb-2 text-sm text-slate-500">Nothing has happened here yet.</p> : (
+        events === null ? <p className="mb-2 text-sm text-fg-muted">Loading…</p> : events.length === 0 ? <p className="mb-2 text-sm text-fg-muted">Nothing has happened here yet.</p> : (
           <ol className="relative mb-4 space-y-3 border-l-2 border-line pl-4 text-xs">
             {events.map((e) => (
               <li key={e.id} className="relative">
                 <span aria-hidden="true" className="absolute -left-[27px] top-0 grid size-5 place-items-center rounded-full bg-lavender-soft text-[9px] font-semibold text-primary">{initialsOf(e.who)}</span>
-                <div><b className="text-slate-900">{e.who}</b> <span className="text-slate-700">{e.summary}</span> <span className="text-slate-400" title={e.at}>· {ago(e.at)}</span></div>
-                {e.text && <div className="mt-0.5 rounded-lg bg-surface-2 px-2 py-1 text-slate-700">{e.text}</div>}
-                {e.changes.length > 0 && <ul className="mt-0.5 space-y-0.5 text-slate-600">{e.changes.map((c, i) => <li key={i}>{c.label}: <span className="text-slate-400 line-through">{c.from}</span> → <b className="text-slate-800">{c.to}</b></li>)}</ul>}
+                <div><b className="text-fg">{e.who}</b> <span className="text-fg">{e.summary}</span> <span className="text-fg-subtle" title={e.at}>· {ago(e.at)}</span></div>
+                {e.text && <div className="mt-0.5 rounded-lg bg-surface-2 px-2 py-1 text-fg">{e.text}</div>}
+                {e.changes.length > 0 && <ul className="mt-0.5 space-y-0.5 text-fg-muted">{e.changes.map((c, i) => <li key={i}>{c.label}: <span className="text-fg-subtle line-through">{c.from}</span> → <b className="text-fg">{c.to}</b></li>)}</ul>}
               </li>
             ))}
           </ol>
         )
-      ) : comments.length === 0 ? <p className="mb-2 text-sm text-slate-500">No comments yet.</p> : (
-        <ul className="mb-2 divide-y divide-slate-100 text-xs">
+      ) : comments.length === 0 ? <p className="mb-2 text-sm text-fg-muted">No comments yet.</p> : (
+        <ul className="mb-2 divide-y divide-line text-xs">
           {comments.map((c) => (
             <li key={c.id} className="py-1.5">
-              <div className="text-slate-500">{c.author_email} · {fmt(c.created_at.slice(0, 10))} {c.created_at.slice(11, 16)}
-                {(mine(c.author_email) || can("projects:write")) && !readOnly && <button className="ml-2 text-red-700" onClick={() => removeComment(c.id)} aria-label="Remove comment">remove</button>}</div>
-              <div className="whitespace-pre-wrap text-slate-800">{withMentions(c.body)}</div>
+              <div className="text-fg-muted">{c.author_email} · {fmt(c.created_at.slice(0, 10))} {c.created_at.slice(11, 16)}
+                {(mine(c.author_email) || can("projects:write")) && !readOnly && <button className="ml-2 text-danger" onClick={() => removeComment(c.id)} aria-label="Remove comment">remove</button>}</div>
+              <div className="whitespace-pre-wrap text-fg">{withMentions(c.body)}</div>
             </li>
           ))}
         </ul>
@@ -225,14 +225,14 @@ export function Discussion({ projectId, type, id, readOnly }: { projectId: strin
             </ul>) : null; })()}
         </form>
       )}
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">Attachments ({files.length})</h3>
-      {files.length === 0 ? <p className="mb-2 text-sm text-slate-500">No files attached.</p> : (
-        <ul className="mb-2 divide-y divide-slate-100 text-xs">
+      <h3 className="mb-1 text-sm font-semibold text-primary">Attachments ({files.length})</h3>
+      {files.length === 0 ? <p className="mb-2 text-sm text-fg-muted">No files attached.</p> : (
+        <ul className="mb-2 divide-y divide-line text-xs">
           {files.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2 py-1.5">
-              <div className="min-w-0"><button className="truncate text-blue-900 hover:underline" onClick={() => download(a)}>{a.filename}</button>
-                <div className="text-[11px] text-slate-500">{kb(a.size_bytes)} · {a.uploaded_by_email} · {fmt(a.created_at.slice(0, 10))}{a.note ? ` · ${a.note}` : ""}</div></div>
-              {!readOnly && (mine(a.uploaded_by_email) || can("projects:write")) && <button className="shrink-0 text-red-700" onClick={() => removeFile(a.id)} aria-label="Remove attachment">✕</button>}
+              <div className="min-w-0"><button className="truncate text-primary hover:underline" onClick={() => download(a)}>{a.filename}</button>
+                <div className="text-[11px] text-fg-muted">{kb(a.size_bytes)} · {a.uploaded_by_email} · {fmt(a.created_at.slice(0, 10))}{a.note ? ` · ${a.note}` : ""}</div></div>
+              {!readOnly && (mine(a.uploaded_by_email) || can("projects:write")) && <button className="shrink-0 text-danger" onClick={() => removeFile(a.id)} aria-label="Remove attachment">✕</button>}
             </li>
           ))}
         </ul>
@@ -242,10 +242,10 @@ export function Discussion({ projectId, type, id, readOnly }: { projectId: strin
           <input ref={fileRef} type="file" disabled={busy} className="max-w-60 text-xs" aria-label="Choose a file to attach"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
           <Input className="max-w-52" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={300} />
-          {busy && <span className="text-xs text-slate-500">Uploading…</span>}
+          {busy && <span className="text-xs text-fg-muted">Uploading…</span>}
         </div>
       )}
-      <p className="mt-1 text-[11px] text-slate-400">Documents, spreadsheets, decks, images, text and zip files up to 25 MB.</p>
+      <p className="mt-1 text-[11px] text-fg-subtle">Documents, spreadsheets, decks, images, text and zip files up to 25 MB.</p>
     </section>
   );
 }
@@ -263,13 +263,13 @@ export function ActionSteps({ projectId, rec, onDone, setError }: { projectId: s
   };
   const copy = { escalate: ["Escalate this action", "Why is it being escalated?", "Escalate"], resolve: ["Mark as resolved", "What resolved it?", "Mark resolved"], reopen: ["Reopen this action", "Why is it being reopened?", "Reopen"] } as const;
   return (
-    <section className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
+    <section className="mb-4 rounded-ctl border border-line bg-surface-2 p-3 text-xs">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Badge tone={status === "resolved" ? "green" : status === "escalated" ? "red" : status === "in_progress" ? "amber" : "slate"}>{status.replace("_", " ")}</Badge>
-        {Number(rec.escalation_level) > 0 && <span className="text-slate-600">escalation level {String(rec.escalation_level)}{rec.escalated_to ? ` to ${String(rec.escalated_to)}` : ""}</span>}
-        {rec.resolution_note ? <span className="text-slate-600">Resolution: {String(rec.resolution_note)}</span> : null}
+        {Number(rec.escalation_level) > 0 && <span className="text-fg-muted">escalation level {String(rec.escalation_level)}{rec.escalated_to ? ` to ${String(rec.escalated_to)}` : ""}</span>}
+        {rec.resolution_note ? <span className="text-fg-muted">Resolution: {String(rec.resolution_note)}</span> : null}
       </div>
-      {rec.last_action ? <div className="mb-2 text-slate-600">Latest action: <b>{String(rec.last_action)}</b> — {String(rec.last_action_by ?? "")} {rec.last_action_at ? fmt(String(rec.last_action_at).slice(0, 10)) : ""}</div> : null}
+      {rec.last_action ? <div className="mb-2 text-fg-muted">Latest action: <b>{String(rec.last_action)}</b> — {String(rec.last_action_by ?? "")} {rec.last_action_at ? fmt(String(rec.last_action_at).slice(0, 10)) : ""}</div> : null}
       {can("projects:write") && (
         <div className="flex gap-2">
           {status !== "resolved" && <Button variant="ghost" onClick={() => setAsk("escalate")}>Escalate</Button>}
@@ -279,7 +279,7 @@ export function ActionSteps({ projectId, rec, onDone, setError }: { projectId: s
       )}
       {ask && (
         <ConfirmDialog title={copy[ask][0]} confirmLabel={copy[ask][2]} reasonLabel={copy[ask][1]} onCancel={() => setAsk(null)} onConfirm={(r) => go(ask, r)}>
-          {ask === "escalate" && <label className="block text-xs font-medium text-slate-600"><span className="mb-1 block">Escalate to (optional)</span><Input value={to} onChange={(e) => setTo(e.target.value)} /></label>}
+          {ask === "escalate" && <label className="block text-xs font-medium text-fg-muted"><span className="mb-1 block">Escalate to (optional)</span><Input value={to} onChange={(e) => setTo(e.target.value)} /></label>}
         </ConfirmDialog>
       )}
     </section>

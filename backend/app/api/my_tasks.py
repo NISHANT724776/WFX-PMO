@@ -75,3 +75,31 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
     for i in items:
         counts[i["bucket"]] += 1
     return {"as_of": today.isoformat(), "counts": counts, "total": len(items), "items": items}
+
+
+@router.get("/detail-items")
+def my_detail_items(db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """Rows of the detail grids where I am picked in a person column (open ones first, by planned date)."""
+    from app.api.rollup import planned_key
+    from app.models import TaskDetailRow, TaskDetailSheet
+
+    allowed = accessible_project_ids(db, user)
+    stmt = select(TaskDetailSheet, WorkItem, Project).join(WorkItem, WorkItem.id == TaskDetailSheet.work_item_id).join(Project, Project.id == WorkItem.project_id)
+    if allowed is not None:
+        stmt = stmt.where(WorkItem.project_id.in_(allowed))
+    me, out = str(user.id), []
+    for s, w, p in db.execute(stmt).all():
+        pcols = [c["key"] for c in (s.columns or []) if c.get("type") == "person"]
+        if not pcols:
+            continue
+        pk = planned_key(s.columns or [])
+        skey = next((c["key"] for c in s.columns if c.get("type") == "select" and "status" in f"{c['key']} {c.get('label', '')}".lower()), None)
+        label = next((c["key"] for c in s.columns if c.get("type") in ("text", "longtext")), None)
+        for r in db.scalars(select(TaskDetailRow).where(TaskDetailRow.sheet_id == s.id)):
+            d = r.data or {}
+            if any(str(d.get(k) or "") == me for k in pcols):
+                st = d.get(skey) if skey else None
+                out.append({"row_id": str(r.id), "item": d.get(label) if label else None, "planned": d.get(pk) if pk else None, "status": st,
+                            "done": str(st or "").lower() in ("done", "complete", "completed", "closed"), "task_id": str(w.id), "task": w.title, "project": {"id": str(p.id), "code": p.code}})
+    out.sort(key=lambda x: (x["done"], x["planned"] or "9999"))
+    return {"items": out[:200], "open": sum(1 for x in out if not x["done"])}

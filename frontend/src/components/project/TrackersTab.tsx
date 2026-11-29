@@ -38,8 +38,8 @@ export default function TrackersTab({ projectId, products }: { projectId: string
   return (
     <>
       <ErrorBox message={error} />
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-0.5">{KINDS.map((k) => <button key={k.key} onClick={() => { setKind(k.key); setPage(1); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${kind === k.key ? "rounded-md bg-white font-medium text-blue-950 shadow-sm" : "rounded-md text-slate-600 hover:text-slate-900"}`}>{k.label}</button>)}</div>
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">{KINDS.map((k) => <button key={k.key} onClick={() => { setKind(k.key); setPage(1); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${kind === k.key ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>{k.label}</button>)}</div>
         {kind === "tracker-events" && <Select className="max-w-40" value={productId} onChange={(e) => { setProductId(e.target.value); setPage(1); }}><option value="">All products</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select>}
         {kind === "gap-specifications" && <Input className="max-w-xs" placeholder="Search description or module…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />}
       </div>
@@ -47,10 +47,10 @@ export default function TrackersTab({ projectId, products }: { projectId: string
         <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-300 uppercase text-slate-500"><tr>{COLS[kind].map((c) => <th key={c.k} className="py-2 pr-3">{c.label}</th>)}</tr></thead>
+              <thead className="border-b border-line-strong uppercase text-fg-muted"><tr>{COLS[kind].map((c) => <th key={c.k} className="py-2 pr-3">{c.label}</th>)}</tr></thead>
               <tbody>
                 {data.items.map((r) => (
-                  <tr key={String(r.id)} className="border-b border-slate-100 align-top">
+                  <tr key={String(r.id)} className="border-b border-line align-top">
                     {COLS[kind].map((c) => <td key={c.k} className="max-w-md py-1 pr-3">{c.k === "product" ? pname(r.product_id) : c.date ? fmt(r[c.k] as string | null) : String(r[c.k] ?? "")}</td>)}
                   </tr>
                 ))}

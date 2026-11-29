@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import current_user, ensure_project_access, get_db, require, require_account_type
 from app.config import get_settings
-from app.core.escalation import escalated_tasks, queue_email, run_escalations, send_weekly_digest
+from app.core.escalation import escalated_tasks, queue_email, run_escalations, send_delay_notices, send_weekly_digest, send_weekly_team_mail
 from app.models import Notification, OutboundEmail, User
 
 router = APIRouter()  # /notifications
@@ -72,6 +72,22 @@ def run_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(requir
 @router.post("/digest/run")
 def digest_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(require_account_type("admin"))):
     rep = send_weekly_digest(db, body.as_of or date.today(), dry_run=body.dry_run)
+    db.commit()
+    return rep
+
+
+@router.post("/weekly/run")
+def weekly_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(require_account_type("admin"))):
+    """The per-person weekly mail (overdue, due next week, done last week). dry_run lists who would get one."""
+    rep = send_weekly_team_mail(db, body.as_of or date.today(), dry_run=body.dry_run)
+    db.commit()
+    return rep
+
+
+@router.post("/delay-notices/run")
+def delay_notices_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(require_account_type("admin"))):
+    """The 3-day and 5-day delay notices. dry_run lists what would be sent."""
+    rep = send_delay_notices(db, body.as_of or date.today(), dry_run=body.dry_run)
     db.commit()
     return rep
 

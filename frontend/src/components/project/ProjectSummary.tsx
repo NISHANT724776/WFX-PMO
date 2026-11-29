@@ -1,0 +1,128 @@
+"use client";
+
+import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Flag, Hourglass, ListChecks, ShieldAlert, UserCheck } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { Badge, Card } from "@/components/ui/display";
+import { ProgressBar, ProgressRing } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/ui/states";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { fmt } from "@/lib/plan";
+
+type Row = { id: string; title: string; phase: string | null; finish: string | null; days_late: number; slip: number; who: string | null; kind?: "finish" | "start" };
+type Sum = {
+  as_of: string; health: "green" | "amber" | "red"; health_reasons: string[]; progress: number; go_live: string | null;
+  counts: { total: number; done: number; in_progress: number; not_started: number; blocked: number; late: number; due_soon: number };
+  late: Row[]; due_soon: Row[]; milestones: { id: string; name: string; total: number; done: number; late: number; finish: string | null; pct: number }[];
+  blocked_by_late: { id: string; title: string; waiting_on: string; waiting_on_id: string; days_late: number }[];
+  people: { user_id: string; name: string; open: number; late: number }[];
+  register: Record<string, number>; approvals_waiting: number; attachments: { count: number; bytes: number }; uat: { scenarios: number; defects: number };
+};
+const HEALTH = {
+  green: { label: "On track", box: "bg-success-soft", text: "text-success", tone: "success" as const },
+  amber: { label: "At risk", box: "bg-warning-soft", text: "text-warning", tone: "warning" as const },
+  red: { label: "Late", box: "bg-danger-soft", text: "text-danger", tone: "danger" as const },
+};
+const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n > 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
+
+function Tile({ icon: I, label, value, hint, tone, onClick }: { icon: typeof Flag; label: string; value: number | string; hint?: string; tone: string; onClick?: () => void }) {
+  const inner = (<><span className={cn("grid size-9 place-items-center rounded-full", tone)}><I className="size-[18px]" aria-hidden /></span>
+    <div className="min-w-0"><div className="text-h2 font-semibold tabular leading-none text-fg">{value}</div><div className="mt-1 text-small text-fg-muted">{label}</div>{hint && <div className="text-xs text-fg-subtle">{hint}</div>}</div></>);
+  const cls = "wfx-tile flex items-start gap-3 rounded-card border-[1.5px] border-card-edge bg-surface px-4 py-4 text-left shadow-card";
+  return onClick ? <button type="button" onClick={onClick} className={cn(cls, "transition-transform hover:-translate-y-0.5")}>{inner}</button> : <div className={cls}>{inner}</div>;
+}
+
+/** The first thing a project member sees: is it healthy, what is late, what is next, who is stuck, what needs a decision. */
+export default function ProjectSummary({ projectId, onTab }: { projectId: string; onTab: (t: string) => void }) {
+  const [s, setS] = useState<Sum | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(async () => { try { setErr(null); setS(await api<Sum>(`/projects/${projectId}/summary`)); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the summary"); } }, [projectId]);
+  useEffect(() => { void load(); }, [load]);
+
+  if (err) return <ErrorState description={err} onRetry={load} />;
+  if (!s) return <div className="grid gap-4 lg:grid-cols-3"><Skeleton className="h-40 lg:col-span-3" /><Skeleton className="h-64" /><Skeleton className="h-64" /><Skeleton className="h-64" /></div>;
+  const h = HEALTH[s.health];
+  const c = s.counts;
+  const link = (id: string) => `/projects/${projectId}?tab=Plan&task=${id}`;
+  const open = Object.values(s.register).reduce((a, b) => a + b, 0);
+  if (!c.total) return <EmptyState title="No tasks yet" description="Add milestones and tasks on the Plan tab, or import your tracker. The summary fills in by itself." actionLabel="Go to Plan" onAction={() => onTab("Plan")} />;
+
+  return (
+    <div className="space-y-5">
+      <section aria-label="Project health" className={cn("flex flex-wrap items-center gap-5 rounded-card border-[1.5px] border-card-edge p-5 shadow-card sm:p-6", h.box)}>
+        <ProgressRing value={s.progress} size={88} tone={h.tone}><span className="text-h3 font-semibold tabular">{s.progress}%</span></ProgressRing>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2"><h2 className={cn("text-h2 font-semibold", h.text)}>{h.label}</h2><Badge tone="neutral">as of {fmt(s.as_of)}</Badge>{s.go_live && <Badge tone="brand">Go-live {fmt(s.go_live)}</Badge>}</div>
+          <p className="mt-1 text-body text-fg">{s.health_reasons.join(" · ").replace(/^./, (c) => c.toUpperCase())}.</p>
+          <p className="text-small text-fg-muted">{c.done} of {c.total} tasks done{c.in_progress ? `, ${c.in_progress} in progress` : ""}{c.not_started ? `, ${c.not_started} not started` : ""}.</p>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Tile icon={AlertTriangle} label="Late" value={c.late} tone="bg-danger-soft text-danger" hint={c.late ? "needs action" : "all good"} onClick={() => onTab("Dashboard")} />
+        <Tile icon={CalendarClock} label="Due in 14 days" value={c.due_soon} tone="bg-warning-soft text-warning" onClick={() => onTab("Plan")} />
+        <Tile icon={ShieldAlert} label="Open risks & issues" value={open} tone="bg-lavender-soft text-primary" onClick={() => onTab("Register")} />
+        <Tile icon={UserCheck} label="Waiting approval" value={s.approvals_waiting} tone="bg-peach-soft text-primary" />
+        <Tile icon={FileText} label="Files" value={s.attachments.count} hint={size(s.attachments.bytes)} tone="bg-blue-soft text-primary" onClick={() => onTab("Files")} />
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2">
+          <h3 className="flex items-center gap-2 text-h3 font-semibold"><Flag className="size-4" aria-hidden />Milestones</h3>
+          <ul className="mt-3 space-y-3">
+            {s.milestones.map((m) => (
+              <li key={m.id}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="text-body font-medium text-fg">{m.name}</span>
+                  <span className="text-small text-fg-muted">{m.done}/{m.total} done{m.finish ? ` · ends ${fmt(m.finish)}` : ""}{m.late ? <span className="ml-2 font-medium text-danger">{m.late} late</span> : null}</span></div>
+                <ProgressBar value={m.pct} tone={m.late ? "danger" : m.pct === 100 ? "success" : "brand"} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card className="p-5">
+          <h3 className="flex items-center gap-2 text-h3 font-semibold"><Hourglass className="size-4" aria-hidden />Waiting on a late task</h3>
+          {s.blocked_by_late.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is held up by a late predecessor.</p> : (
+            <ul className="mt-3 space-y-2.5">{s.blocked_by_late.map((b) => (
+              <li key={b.id + b.waiting_on_id} className="text-small"><Link className="font-medium text-primary hover:underline" href={link(b.id)}>{b.title}</Link><div className="text-fg-muted">waits on <Link className="hover:underline" href={link(b.waiting_on_id)}>{b.waiting_on}</Link> ({b.days_late} d late)</div></li>
+            ))}</ul>
+          )}
+        </Card>
+
+        <Card className="p-5 lg:col-span-2">
+          <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 text-h3 font-semibold text-danger"><AlertTriangle className="size-4" aria-hidden />Late tasks</h3>{s.late.length > 0 && <button type="button" onClick={() => onTab("Dashboard")} className="text-small text-primary hover:underline">See all delays</button>}</div>
+          {s.late.length === 0 ? <p className="mt-3 flex items-center gap-2 text-small text-fg-muted"><CheckCircle2 className="size-4 text-health-green" aria-hidden />Nothing is late.</p> : (
+            <ul className="mt-2 divide-y divide-line">{s.late.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5">
+                <Link href={link(r.id)} className="min-w-0 flex-1 truncate text-body font-medium text-fg hover:underline">{r.title}</Link>
+                <span className="text-small text-fg-muted">{r.who ?? "Unassigned"}</span>
+                <Badge tone="danger">{r.kind === "start" ? `starts ${r.days_late} d late` : `${r.days_late} d late`}</Badge>
+              </li>
+            ))}</ul>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <h3 className="flex items-center gap-2 text-h3 font-semibold"><ListChecks className="size-4" aria-hidden />Next two weeks</h3>
+          {s.due_soon.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is due in the next 14 days.</p> : (
+            <ul className="mt-2 divide-y divide-line">{s.due_soon.map((r) => (
+              <li key={r.id} className="py-2.5"><Link href={link(r.id)} className="block truncate text-body font-medium text-fg hover:underline">{r.title}</Link><div className="text-small text-fg-muted">{fmt(r.finish)} · {r.who ?? "Unassigned"}</div></li>
+            ))}</ul>
+          )}
+        </Card>
+
+        <Card className="p-5 lg:col-span-3">
+          <h3 className="text-h3 font-semibold">Who has the work</h3>
+          {s.people.length === 0 ? <p className="mt-3 text-small text-fg-muted">No tasks have a responsible person yet. Assign people on the Plan tab.</p> : (
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{s.people.map((p) => (
+              <li key={p.user_id} className="rounded-ctl bg-surface-2 px-3.5 py-3"><div className="truncate text-body font-medium">{p.name}</div>
+                <div className="text-small text-fg-muted">{p.open} open{p.late ? <span className="font-medium text-danger"> · {p.late} late</span> : ""}</div></li>
+            ))}</ul>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}

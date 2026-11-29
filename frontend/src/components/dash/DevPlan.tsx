@@ -96,10 +96,10 @@ export default function DevPlan({ projectId, asOf }: { projectId: string; asOf: 
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 print:hidden">
+      <div className="mb-3 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3 print:hidden">
         <Label text="Timeline of"><Select value={slug} onChange={(e) => { setRecs(null); setSlug(e.target.value); }}>{available.map((g) => <option key={g.slug} value={g.slug}>{g.label} ({totals[g.slug]})</option>)}</Select></Label>
         {groupKeys.length > 1 && <Label text="One bar per"><Select value={by} onChange={(e) => setGroupBy(e.target.value)}>{groupKeys.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>}
-        <p className="max-w-xl pb-1 text-xs text-slate-500">Built from the dates on the imported records, so it works for every project. Edit the records themselves in the Delivery tab; edit plan tasks under Overall status → Edit timeline.</p>
+        <p className="max-w-xl pb-1 text-xs text-fg-muted">Built from the dates on the imported records, so it works for every project. Edit the records themselves in the Delivery tab; edit plan tasks under Overall status → Edit timeline.</p>
       </div>
       <ErrorBox message={error} />
       {!recs ? <Loading /> : rows.length === 0 ? <Empty>These records carry no dates, so there is nothing to draw. Pick another register above.</Empty> : (
@@ -111,7 +111,7 @@ export default function DevPlan({ projectId, asOf }: { projectId: string; asOf: 
             <Kpi value={rows.length} label="BARS" sub={by ? `by ${GROUPS.find(([k]) => k === by)?.[1].toLowerCase()}` : undefined} />
           </div>
           <PhaseTimeline rows={rows} asOf={asOf} />
-          <p className="mt-2 text-[11px] text-slate-500">Each bar runs from the earliest to the latest date on its records ({fmt(rows[0].start)} → {fmt(rows.map((r) => r.end ?? "").sort().slice(-1)[0])} overall). Fill = share closed. ★ = latest spec, development, release and target dates in the group.</p>
+          <p className="mt-2 text-[11px] text-fg-muted">Each bar runs from the earliest to the latest date on its records ({fmt(rows[0].start)} → {fmt(rows.map((r) => r.end ?? "").sort().slice(-1)[0])} overall). Fill = share closed. ★ = latest spec, development, release and target dates in the group.</p>
         </>
       )}
     </div>
