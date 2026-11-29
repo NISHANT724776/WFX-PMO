@@ -1,7 +1,8 @@
 """Project stage history, customer-product links and the RACI matrix. All additive."""
 import uuid
+from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import DateTime, Date, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, TimestampMixin
@@ -182,3 +183,59 @@ class TaskDetailRow(IdMixin, TimestampMixin, Base):
     sheet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("task_detail_sheets.id", ondelete="CASCADE"), index=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class RegisterItem(IdMixin, TimestampMixin, Base):
+    """The project's risk, issue, decision and assumption log: written by people, not computed."""
+
+    __tablename__ = "register_items"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))  # risk | issue | decision | assumption
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16))
+    impact: Mapped[str | None] = mapped_column(String(8))  # low | medium | high
+    likelihood: Mapped[str | None] = mapped_column(String(8))  # low | medium | high (risks)
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    response: Mapped[str | None] = mapped_column(Text)  # the mitigation, the fix or the decision taken
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("work_items.id", ondelete="SET NULL"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class CalendarFeed(IdMixin, TimestampMixin, Base):
+    """A private link that shows a person's dated tasks in Outlook or Google Calendar. Whoever holds the link sees those tasks, so it can be reset."""
+
+    __tablename__ = "calendar_feeds"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    token: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+
+
+class TaskApproval(IdMixin, TimestampMixin, Base):
+    """Someone asks a person to approve a task; that person approves or rejects it with a note."""
+
+    __tablename__ = "task_approvals"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    work_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("work_items.id", ondelete="CASCADE"), index=True)
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    approver_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending | approved | rejected | cancelled
+    request_note: Mapped[str | None] = mapped_column(Text)
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AutomationRule(IdMixin, TimestampMixin, Base):
+    """When something happens to a task, do something: tell people, or flag a risk. Written by a project editor."""
+
+    __tablename__ = "automation_rules"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    trigger: Mapped[str] = mapped_column(String(24))  # status_changed | finish_moved_later | task_created
+    condition: Mapped[dict | None] = mapped_column(JSON)  # {to_category, phase_id, product_id, min_days}
+    action: Mapped[str] = mapped_column(String(24))  # notify | flag_risk
+    params: Mapped[dict | None] = mapped_column(JSON)  # {user_ids, message}
+    enabled: Mapped[bool] = mapped_column(Integer, default=1)
+    run_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

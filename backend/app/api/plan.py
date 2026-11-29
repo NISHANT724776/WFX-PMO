@@ -396,6 +396,9 @@ def create_work_item(project_id: uuid.UUID, body: WorkItemCreate, db: Session = 
     if "location_ids" in lists:
         set_locations(db, w, lists["location_ids"])
     write_audit(db, user, "create", "work_item", w.id, after=row_to_dict(w))
+    from app.core.automation import run_rules
+
+    run_rules(db, project, w, None, user, "task_created")
     db.commit()
     out = wi_out(w, project, date.today())
     out.update(enrich(db, [w])[w.id], assignees=[])
@@ -433,6 +436,9 @@ def patch_work_item(project_id: uuid.UUID, wid: uuid.UUID, body: WorkItemPatch, 
         db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "actual_finish is before actual_start")
     write_audit(db, user, "update", "work_item", w.id, before=before, after=row_to_dict(w))
+    from app.core.automation import run_rules
+
+    run_rules(db, project, w, before, user, "status_changed")
     db.commit()
     from app.api.hierarchy import assignees_map
 
@@ -553,7 +559,14 @@ def decide(db: Session, user: User, entity: str, obj: Any, rev: DateRevision, ap
             f = rev.new_date if rev.field == "planned_finish" else (obj.revised_finish or obj.planned_finish)
             if s and f and f < s:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That date would put the finish before the start")
+        before = {"planned_finish": obj.planned_finish.isoformat() if getattr(obj, "planned_finish", None) else None, "revised_finish": obj.revised_finish.isoformat() if getattr(obj, "revised_finish", None) else None} if entity == "work_item" else None
         setattr(obj, revcol, rev.new_date)
+        if before is not None and rev.field == "planned_finish":  # a finish date that moves later can trigger the project's rules
+            from app.core.automation import run_rules
+
+            proj = db.get(Project, obj.project_id)
+            if proj is not None:
+                run_rules(db, proj, obj, before, user, "finish_moved_later")
     rev.status = "approved" if approve else "rejected"
     rev.decided_by, rev.decided_by_email, rev.decided_at = user.id, user.email, datetime.now(timezone.utc)
     write_audit(db, user, "approve_revision" if approve else "reject_revision", "date_revision", rev.id, after={"status": rev.status, "new_date": str(rev.new_date)})

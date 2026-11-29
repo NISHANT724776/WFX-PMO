@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.api import my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
+from app.api import approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
 from app.api.crud import build_crud
 from app.core.deps import project_gate
 from fastapi import Depends
@@ -18,6 +18,12 @@ api.include_router(auth.router, prefix="/auth", tags=["auth"])
 api.include_router(users.router, prefix="/users", tags=["users"])
 api.include_router(prefs.router, prefix="/prefs", tags=["preferences"])
 api.include_router(my_tasks.router, prefix="/my", tags=["my tasks"])
+api.include_router(calendar_feed.router, prefix="/calendar-feed", tags=["calendar feed"])
+api.include_router(calendar_feed.public, prefix="/public", tags=["public"])
+api.include_router(register.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["register"])
+api.include_router(approvals.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["approvals"])
+api.include_router(automation.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["automation"])
+api.include_router(approvals.mine, prefix="/my", tags=["approvals"])
 api.include_router(access.router, prefix="/access", tags=["access"])
 api.include_router(calendars.router, prefix="/calendars", tags=["calendars"])
 api.include_router(hierarchy.router, prefix="/hierarchy", tags=["hierarchy"])

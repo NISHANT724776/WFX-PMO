@@ -1,14 +1,18 @@
 "use client";
 
-import { CheckCircle2, Search } from "lucide-react";
+import { CalendarPlus, CheckCircle2, Copy, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/display";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/overlays";
+import { useToast } from "@/components/ui/toast";
 import { PageContainer } from "@/components/ui/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { api } from "@/lib/api";
+import { DecideBar, type Approval } from "@/components/project/ApprovalsPanel";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
@@ -32,6 +36,43 @@ function when(i: Item, asOf: string): string {
   return d <= 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days`;
 }
 
+/** A private link that puts my dated tasks into Outlook or Google Calendar. Anyone holding the link sees those tasks, so it can be replaced. */
+function CalendarLink() {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function show() { setOpen(true); if (!url) try { setUrl((await api<{ url: string }>("/calendar-feed")).url); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not get the link"); } }
+  async function renew() {
+    if (!window.confirm("Make a new link? The old one stops working, so calendars using it must be set up again.")) return;
+    setBusy(true);
+    try { setUrl((await api<{ url: string }>("/calendar-feed/reset", { method: "POST" })).url); toast.success("New link ready."); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not make a new link"); } finally { setBusy(false); }
+  }
+  return (
+    <>
+      <Button variant="secondary" onClick={() => void show()}><CalendarPlus className="size-4" aria-hidden="true" />Add to my calendar</Button>
+      {open && (
+        <Dialog open onOpenChange={(o) => { if (!o) setOpen(false); }}>
+          <DialogContent title="Add my tasks to my calendar" description="Your dated tasks appear as all-day events and update by themselves." className="max-w-xl">
+            <div className="space-y-3 text-small">
+              <label className="block font-medium">Your private link
+                <span className="mt-1 flex gap-2"><input readOnly value={url ?? "Getting your link…"} onFocus={(e) => e.currentTarget.select()} className="h-10 min-w-0 flex-1 rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 text-small text-fg" aria-label="Calendar link" />
+                  <Button disabled={!url} onClick={() => { if (url) void navigator.clipboard?.writeText(url).then(() => toast.success("Link copied."), () => toast.error("Could not copy. Select the link and copy it.")); }}><Copy className="size-4" aria-hidden="true" />Copy</Button></span></label>
+              <ol className="list-decimal space-y-1 pl-5 text-fg-muted">
+                <li><b className="text-fg">Outlook:</b> Add calendar, then Subscribe from web, and paste the link.</li>
+                <li><b className="text-fg">Google Calendar:</b> Other calendars, then From URL, and paste the link.</li>
+                <li>Calendar apps refresh it every few hours, so a change in the plan can take a while to show.</li>
+              </ol>
+              <p className="rounded-ctl bg-warning-soft px-3 py-2 text-warning">Keep this link to yourself: anyone who has it can see your task names and dates.</p>
+              <div className="flex justify-between gap-2"><Button variant="ghost" loading={busy} onClick={() => void renew()}>Make a new link</Button><Button variant="ghost" onClick={() => setOpen(false)}>Close</Button></div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 /** Everything that is mine, across every project, grouped by when it is due. Click a task to open it in its plan. */
 export default function MyTasks() {
   const router = useRouter();
@@ -43,6 +84,9 @@ export default function MyTasks() {
   const [role, setRole] = useState("");
   const [q, setQ] = useState("");
   const [tick, setTick] = useState(0);
+  const [appr, setAppr] = useState<{ waiting_for_me: Approval[]; asked_by_me: Approval[] } | null>(null);
+  const loadAppr = () => api<NonNullable<typeof appr>>("/my/approvals").then(setAppr).catch(() => setAppr(null));
+  useEffect(() => { void loadAppr(); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let live = true;
@@ -58,11 +102,29 @@ export default function MyTasks() {
   if (err) return <ErrorState description={err} onRetry={() => setTick((n) => n + 1)} />;
 
   return (
-    <PageContainer title="My tasks" description="Everything that is yours, across every project, in the order it needs you." breadcrumbs={[{ label: "My tasks" }]}>
+    <PageContainer title="My tasks" description="Everything that is yours, across every project, in the order it needs you." breadcrumbs={[{ label: "My tasks" }]} actions={<CalendarLink />}>
       {!res ? (
         <div className="space-y-3" role="status" aria-label="Loading your tasks"><div className="grid gap-3 sm:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div><Skeleton className="h-64" /></div>
       ) : (
         <div className="space-y-5">
+          {appr && appr.waiting_for_me.length > 0 && (
+            <section aria-label="Waiting for your approval" className="rounded-card border-[1.5px] border-card-edge bg-peach-soft p-5 shadow-card">
+              <h2 className="text-body font-semibold text-primary">Waiting for your approval ({appr.waiting_for_me.length})</h2>
+              <ul className="mt-2 divide-y divide-primary/10">
+                {appr.waiting_for_me.map((a) => (
+                  <li key={a.id} className="py-3">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <Link href={`/projects/${a.project?.id}?tab=Plan&task=${a.work_item_id}`} className="min-w-0 flex-1 truncate text-body font-medium text-primary hover:underline">{a.task_title}</Link>
+                      <Badge tone="brand">{a.project?.code}</Badge><span className="text-small text-fg-muted">asked by {a.requested_by ?? "someone"}</span>
+                    </div>
+                    {a.request_note && <p className="text-small text-fg-muted">&ldquo;{a.request_note}&rdquo;</p>}
+                    <DecideBar projectId={a.project!.id} approval={a} onDone={() => { void loadAppr(); setTick((n) => n + 1); }} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {appr && appr.asked_by_me.length > 0 && <p className="text-small text-fg-muted">You are waiting on {appr.asked_by_me.length} approval{appr.asked_by_me.length === 1 ? "" : "s"}: {appr.asked_by_me.slice(0, 3).map((a) => `${a.task_title} (${a.approver})`).join(", ")}{appr.asked_by_me.length > 3 ? " and more" : ""}.</p>}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="Filter by when it is due">
             {BUCKETS.map((b) => (
               <button key={b.key} type="button" aria-pressed={bucket === b.key} onClick={() => setBucket(bucket === b.key ? "all" : b.key)}

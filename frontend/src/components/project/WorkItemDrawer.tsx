@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Discussion, LifecycleBar } from "@/components/manage/Workspace";
+import ApprovalsPanel from "./ApprovalsPanel";
 import { useToast } from "@/components/Toast";
 import { useDirtyGuard, useUnsaved } from "@/components/Unsaved";
 import { Badge, Button, DateJourney, ErrorBox, Input, Label, Select } from "@/components/ui";
@@ -67,6 +68,7 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
             <Revisions d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
             <Dependencies d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
             <FlexFields entity="work_item" id={d.id} canWrite={canWrite} setError={setError} />
+            <ApprovalsPanel projectId={projectId} taskId={d.id} />
             <Discussion projectId={projectId} type="work_item" id={d.id} />
             <LifecycleBar projectId={projectId} type="work_item" id={d.id} state="active" onDone={after} onGone={async () => { await onChanged(); onClose(); }} setError={setError} />
           </>

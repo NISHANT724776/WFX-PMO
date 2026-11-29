@@ -337,7 +337,7 @@ def _activity_rows(db: Session, project_id: uuid.UUID, entity_type: str, entity_
         elif r.action == "detach":
             item["summary"] = f"removed {a.get('filename', 'a file')}"
         else:
-            item["summary"] = {"create": "created this", "delete": "deleted this", "restore": "restored this", "archive": "archived this", "duplicate": "duplicated this", "comment_delete": "removed a comment"}.get(r.action, r.action.replace("_", " "))
+            item["summary"] = {"create": "created this", "delete": "deleted this", "restore": "restored this", "archive": "archived this", "duplicate": "duplicated this", "comment_delete": "removed a comment", "approval_request": "asked " + str(b.get("approver", "someone")) + " to approve this", "approval_approved": "approved this", "approval_rejected": "rejected this", "approval_cancelled": "withdrew an approval request"}.get(r.action, r.action.replace("_", " "))
         out.append(item)
     return out
 

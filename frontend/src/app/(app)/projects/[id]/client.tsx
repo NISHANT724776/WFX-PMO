@@ -8,6 +8,8 @@ import { Icon, type IconName } from "@/components/icons";
 import DeliveryTab from "@/components/delivery/DeliveryTab";
 import ProjectHierarchyTab from "@/components/hierarchy/ProjectHierarchyTab";
 import PendingTab from "@/components/project/PendingTab";
+import RegisterTab from "@/components/project/RegisterTab";
+import RulesTab from "@/components/project/RulesTab";
 import PlanSection from "@/components/project/PlanSection";
 import ArchiveTab from "@/components/manage/ArchiveTab";
 import DeliverablesTab from "@/components/qa/DeliverablesTab";
@@ -25,11 +27,11 @@ type Project = {
   products: { id: string; go_live_date: string | null; product: { code: string; name: string } }[];
   sites: { id: string; entity_name: string | null; location: { code: string; name: string; country: string | null } }[];
 };
-const TABS = ["Dashboard", "Plan", "Delivery", "Pending", "UAT", "Reports & integrations", "Archive"] as const;
+const TABS = ["Dashboard", "Plan", "Delivery", "Pending", "Register", "Rules", "UAT", "Reports & integrations", "Archive"] as const;
 /** Older links and bookmarks: the tabs that were folded into others. */
 const TAB_ALIAS: Record<string, string> = { Dashboards: "Dashboard", Overview: "Dashboard", Trackers: "Dashboard", RACI: "Dashboard" };
 type Tab = (typeof TABS)[number];
-const TAB_ICON: Record<Tab, IconName> = { Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
+const TAB_ICON: Record<Tab, IconName> = { Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
 
 export default function ProjectWorkspace() {
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -97,6 +99,8 @@ export default function ProjectWorkspace() {
       )}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
       {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} />}
+      {!hier && tab === "Register" && <RegisterTab projectId={id} />}
+      {!hier && tab === "Rules" && <RulesTab projectId={id} />}
       {!hier && tab === "Delivery" && <DeliveryTab projectId={id} onChanged={loadKpi} />}
       {!hier && tab === "Pending" && <PendingTab projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
       {!hier && tab === "UAT" && <UatTab projectId={id} onChanged={loadKpi} />}
