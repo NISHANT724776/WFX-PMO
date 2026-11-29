@@ -57,6 +57,10 @@ def notify(db: Session, user: User, kind: str, title: str, body: str, link: str 
     db.flush()
     if user.email and user.status == "ACTIVE":
         queue_email(db, user.email, title, f"{body}\n\nOpen: {get_settings().frontend_url}{link}" if link else body, kind, n.id)
+    if getattr(user, "whatsapp_number", None) and user.status == "ACTIVE":
+        from app.core.whatsapp import queue_whatsapp
+
+        queue_whatsapp(db, user.whatsapp_number, f"{title}\n{body}"[:1000], kind, n.id)
     return n
 
 

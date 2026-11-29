@@ -84,6 +84,11 @@ export default function MyTasks() {
   const [role, setRole] = useState("");
   const [q, setQ] = useState("");
   const [tick, setTick] = useState(0);
+  const toast = useToast();
+  async function markDone(i: Item) {
+    try { await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "done", percent_complete: 100 } }); toast.success(`Marked done: ${i.title}`); setTick((n) => n + 1); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the task"); }
+  }
   const [rows, setRows] = useState<{ items: { row_id: string; item: string | null; planned: string | null; status: string | null; done: boolean; task_id: string; task: string; project: { id: string; code: string } }[]; open: number } | null>(null);
   useEffect(() => { api<NonNullable<typeof rows>>("/my/detail-items").then(setRows).catch(() => setRows(null)); }, [tick]);
   const [appr, setAppr] = useState<{ waiting_for_me: Approval[]; asked_by_me: Approval[] } | null>(null);
@@ -178,8 +183,8 @@ export default function MyTasks() {
                   </header>
                   <ul>
                     {rows.map((i, n) => (
-                      <li key={i.id} className="wfx-row border-b border-line/70 last:border-0" style={{ animationDelay: `${Math.min(n, 10) * 25}ms` }}>
-                        <Link href={`/projects/${i.project.id}?tab=Plan&task=${i.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-brand/[0.04] focus-visible:outline-none focus-visible:shadow-glow">
+                      <li key={i.id} className="wfx-row flex items-center border-b border-line/70 last:border-0" style={{ animationDelay: `${Math.min(n, 10) * 25}ms` }}>
+                        <Link href={`/projects/${i.project.id}?tab=Plan&task=${i.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-brand/[0.04] focus-visible:outline-none focus-visible:shadow-glow">
                           <CheckCircle2 className={cn("size-5 shrink-0", i.is_closed ? "text-success" : "text-line-strong")} aria-hidden="true" />
                           <span className="min-w-0 flex-1"><span className={cn("block truncate text-body font-medium", i.is_closed && "text-fg-muted line-through")}>{i.kind === "milestone" ? "◆ " : ""}{i.title}</span>
                             <span className="block truncate text-small text-fg-muted">{i.phase_name ?? "No milestone"}{i.status ? ` · ${i.status}` : ""}</span></span>
@@ -187,6 +192,9 @@ export default function MyTasks() {
                           {i.roles.map((r) => <Badge key={r} tone="neutral">{ROLE[r] ?? r}</Badge>)}
                           <span className={cn("w-28 shrink-0 text-right text-small", i.overdue ? "font-semibold text-danger" : "text-fg-muted")}><span className="block">{when(i, res.as_of)}</span>{i.finish && <span className="block text-caption">{fmt(i.finish)}</span>}</span>
                         </Link>
+                        {!i.is_closed && i.kind !== "milestone" && (i.roles.includes("responsible") || i.roles.includes("assigned")) && (
+                          <button type="button" onClick={() => void markDone(i)} className="mr-4 shrink-0 rounded-full bg-success-soft px-3.5 py-1.5 text-small font-medium text-success transition-colors hover:bg-success hover:text-brand-on" aria-label={`Mark ${i.title} done`}>Done</button>
+                        )}
                       </li>
                     ))}
                   </ul>

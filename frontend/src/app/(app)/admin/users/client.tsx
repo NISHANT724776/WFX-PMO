@@ -157,7 +157,7 @@ function FieldError({ msg }: { msg?: string }) {
   return msg ? <span role="alert" className="mt-1 block text-xs text-red-700">{msg}</span> : null;
 }
 
-const BLANK = (prefill?: string | null): UserForm => ({ email: "", full_name: "", password: "", account_type: prefill ? "customer" : "internal", role_code: "", designation: "", customer_id: prefill ?? "", is_customer_admin: false });
+const BLANK = (prefill?: string | null): UserForm => ({ email: "", full_name: "", password: "", account_type: prefill ? "customer" : "internal", role_code: "", designation: "", whatsapp_number: "", customer_id: prefill ?? "", is_customer_admin: false });
 
 function NewUser({ open, prefillCustomer, roles, customers, allowAdmin, onCancel, onCreated }: { open: boolean; prefillCustomer?: string | null; roles: Role[]; customers: Row[]; allowAdmin: boolean; onCancel: () => void; onCreated: (u: User) => void | Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
@@ -167,7 +167,7 @@ function NewUser({ open, prefillCustomer, roles, customers, allowAdmin, onCancel
 
   async function submit(v: UserForm) {
     setError(null);
-    const body = { ...v, role_code: v.role_code || undefined, designation: v.designation || undefined, customer_id: v.account_type === "customer" ? v.customer_id : undefined, is_customer_admin: v.account_type === "customer" ? !!v.is_customer_admin : false };
+    const body = { ...v, role_code: v.role_code || undefined, designation: v.designation || undefined, whatsapp_number: v.whatsapp_number || undefined, customer_id: v.account_type === "customer" ? v.customer_id : undefined, is_customer_admin: v.account_type === "customer" ? !!v.is_customer_admin : false };
     try { const u = await api<User>("/users", { method: "POST", body }); await onCreated(u); }
     catch (err) { setError(err instanceof Error ? err.message : "Create failed"); }
   }
@@ -182,6 +182,7 @@ function NewUser({ open, prefillCustomer, roles, customers, allowAdmin, onCancel
             <Label text="Email *"><Input type="email" required autoComplete="off" aria-invalid={!!errors.email} {...register("email")} /><FieldError msg={errors.email?.message} /></Label>
             <Label text="Full name *"><Input aria-invalid={!!errors.full_name} {...register("full_name")} /><FieldError msg={errors.full_name?.message} /></Label>
             <Label text="Temporary password * (min 10)"><Input type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...register("password")} /><FieldError msg={errors.password?.message} /></Label>
+            <Label text="WhatsApp number (optional)"><Input type="tel" placeholder="+91…" {...register("whatsapp_number")} /></Label>
             <Label text="Designation"><Select {...register("designation")}><option value="">—</option>{DESIGNATIONS.map((d) => <option key={d} value={d}>{d}</option>)}</Select></Label>
             {type !== "admin" && <Label text="Permission set"><Select {...register("role_code")}><option value="">Default for this account type</option>{roles.filter((r) => r.code !== "super_admin").map((r) => <option key={r.id} value={r.code}>{r.name}</option>)}</Select></Label>}
             {type === "customer" && <>

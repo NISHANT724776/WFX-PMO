@@ -48,3 +48,16 @@ class TaskEscalation(IdMixin, Base):
     level_name: Mapped[str | None] = mapped_column(String(120))
     days_late: Mapped[int | None] = mapped_column(Integer)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OutboundWhatsApp(IdMixin, Base):
+    """Every WhatsApp message the app wants to send. status: sent | failed | not_configured (no provider is connected yet, so it waits here)."""
+
+    __tablename__ = "outbound_whatsapp"
+    to_number: Mapped[str] = mapped_column(String(32), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), default="not_configured")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notification_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

@@ -16,6 +16,7 @@ const schema = z.object({
   contact_name: z.string().trim().max(150).optional(),
   contact_email: z.string().trim().min(1, "The contact e-mail is required").email("Enter a valid e-mail address, like name@company.com").refine((v) => !v.endsWith("@placeholder.invalid"), "Enter a real e-mail address"),
   phone: z.string().trim().max(40).optional(),
+  whatsapp_number: z.string().trim().max(40).optional(),
 });
 type Form = z.infer<typeof schema>;
 
@@ -32,7 +33,7 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
     if (!open) return;
     setErr(null);
     setType(customer?.customer_type ?? ""); setExtra(customer?.notification_emails ?? []); setDraft(""); setDraftErr(null);
-    reset({ name: customer?.name ?? "", country_id: customer?.country_id ?? "", contact_name: customer?.contact_name ?? "", contact_email: missing ? "" : (customer?.contact_email ?? ""), phone: customer?.phone ?? "" });
+    reset({ name: customer?.name ?? "", country_id: customer?.country_id ?? "", contact_name: customer?.contact_name ?? "", contact_email: missing ? "" : (customer?.contact_email ?? ""), phone: customer?.phone ?? "", whatsapp_number: customer?.whatsapp_number ?? "" });
   }, [open, customer, missing, reset]);
 
   function addExtra() {
@@ -46,7 +47,7 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
     setErr(null);
     const pending = draft.trim().toLowerCase();  // an address typed but not yet added still counts
     const emails = pending && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pending) && !extra.includes(pending) ? [...extra, pending] : extra;
-    const body = { name: v.name, country_id: v.country_id || null, contact_name: v.contact_name || null, contact_email: v.contact_email, phone: v.phone || null, customer_type: type || null, notification_emails: emails };
+    const body = { name: v.name, country_id: v.country_id || null, contact_name: v.contact_name || null, contact_email: v.contact_email, phone: v.phone || null, whatsapp_number: v.whatsapp_number || null, customer_type: type || null, notification_emails: emails };
     try {
       const r = customer ? await api<Customer>(`/customers/${customer.id}`, { method: "PATCH", body: { ...body, version: customer.version } }) : await api<Customer>("/customers", { method: "POST", body });
       onSaved(r); onOpenChange(false);
@@ -71,6 +72,7 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Primary contact name" error={errors.contact_name?.message}><Input autoComplete="off" {...register("contact_name")} /></FormField>
             <FormField label="Phone" error={errors.phone?.message}><Input type="tel" autoComplete="off" {...register("phone")} /></FormField>
+            <FormField label="WhatsApp number" helper="International format, for example +919876543210" error={errors.whatsapp_number?.message}><Input type="tel" autoComplete="off" placeholder="+91…" {...register("whatsapp_number")} /></FormField>
           </div>
           <FormField label="Primary contact e-mail" required error={errors.contact_email?.message} helper="Mandatory. Each customer needs its own address.">
             <EmailInput autoComplete="off" {...register("contact_email")} />

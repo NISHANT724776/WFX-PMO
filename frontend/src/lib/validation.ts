@@ -42,6 +42,7 @@ export const userSchema = z
     account_type: z.enum(["admin", "internal", "customer", "partner"]),
     role_code: z.string().optional(),
     designation: z.string().optional(),
+    whatsapp_number: z.string().trim().max(40).optional(),
     customer_id: z.string().optional(),
     is_customer_admin: z.boolean().optional(),
   })

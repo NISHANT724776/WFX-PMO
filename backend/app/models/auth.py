@@ -46,6 +46,7 @@ class User(IdMixin, TimestampMixin, Base):
     # account model: admin | internal | customer | partner (outside firm; sees only what it is granted). PM, APM and the like are designations, never roles.
     account_type: Mapped[str] = mapped_column(String(12), default="internal", server_default="internal")
     designation: Mapped[str | None] = mapped_column(String(60))
+    whatsapp_number: Mapped[str | None] = mapped_column(String(32))  # international format, digits with a leading +
     customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id"), index=True)  # required for customer users
     is_customer_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # authentication state. `is_active` is the older flag and is kept in step with `status` (ACTIVE is the only status that may sign in).

@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     digest_hour: int = 9
     scheduler_enabled: bool = True
     smtp_host: str = ""
+    whatsapp_provider: str = ""  # empty = not connected: WhatsApp messages wait in the outbox
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
@@ -55,6 +56,7 @@ class Settings(BaseSettings):
 
     # Dev convenience only. Production uses Alembic migrations.
     auto_create_tables: bool = False
+    auto_migrate: bool = True  # on start, bring the database up to the latest migration (skipped in tests and when tables are created from the models)
     seed_on_startup: bool = True
     # Bootstrap super admin. No default password: if empty, no admin is created.
     admin_email: str = "admin@example.com"

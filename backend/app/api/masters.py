@@ -95,6 +95,15 @@ def _clean_emails(emails: list | None, primary: str | None) -> list[str]:
     return out
 
 
+def _wa_clean(v):
+    from app.core.whatsapp import clean_number
+
+    try:
+        return clean_number(v)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
+
+
 class CustomerIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     customer_type: Optional[str] = Field(None, max_length=40)
@@ -103,6 +112,7 @@ class CustomerIn(BaseModel):
     country_id: Optional[uuid.UUID] = None
     contact_name: Optional[str] = Field(None, max_length=150)
     phone: Optional[str] = Field(None, max_length=40)
+    whatsapp_number: Optional[str] = Field(None, max_length=40)
     code: Optional[str] = Field(None, min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_.\-]+$")  # only for imports and scripts; normally automatic
 
 
@@ -115,6 +125,7 @@ class CustomerPatch(BaseModel):
     country_id: Optional[uuid.UUID] = None
     contact_name: Optional[str] = Field(None, max_length=150)
     phone: Optional[str] = Field(None, max_length=40)
+    whatsapp_number: Optional[str] = Field(None, max_length=40)
     status: Optional[Status] = None
 
 
@@ -137,7 +148,7 @@ def _cust_out(db: Session, c: Customer, user: User, counts: dict | None = None) 
         "id": str(c.id), "code": c.code, "name": c.name, "country_id": str(c.country_id) if c.country_id else None, "country": country.name if country else c.country,
         "country_code": country.code if country else None, "flag": flag(country.code) if country else "", "contact_name": c.contact_name, "contact_email": c.contact_email,
         "customer_type": c.customer_type, "notification_emails": list(c.notification_emails or []),
-        "email_missing": not (c.contact_email or "") or (c.contact_email or "").endswith(PLACEHOLDER), "phone": c.phone, "status": c.status, "is_active": c.is_active, "version": c.version,
+        "email_missing": not (c.contact_email or "") or (c.contact_email or "").endswith(PLACEHOLDER), "phone": c.phone, "whatsapp_number": c.whatsapp_number, "status": c.status, "is_active": c.is_active, "version": c.version,
         "product_count": n.get("p", db.scalar(select(func.count()).select_from(CustomerProduct).where(CustomerProduct.customer_id == c.id))),
         "location_count": n.get("l", db.scalar(select(func.count()).select_from(CustomerLocation).where(CustomerLocation.customer_id == c.id))),
         "user_count": n.get("u", db.scalar(select(func.count()).select_from(User).where(User.customer_id == c.id))),
@@ -221,7 +232,7 @@ def create_customer(body: CustomerIn, db: Session = Depends(get_db), user: User 
     code = body.code or next_code(db, Customer, "CUS")
     if db.scalar(select(Customer.id).where(Customer.code == code)):
         raise HTTPException(status.HTTP_409_CONFLICT, f"Customer code {code} already exists")
-    c = Customer(code=code, name=body.name.strip(), country_id=body.country_id, country=country.name if country else None, contact_name=body.contact_name, contact_email=email, phone=body.phone,
+    c = Customer(code=code, name=body.name.strip(), country_id=body.country_id, country=country.name if country else None, contact_name=body.contact_name, contact_email=email, phone=body.phone, whatsapp_number=_wa_clean(body.whatsapp_number),
                  customer_type=_clean_type(body.customer_type), notification_emails=_clean_emails(body.notification_emails, email))
     db.add(c)
     db.flush()
@@ -254,6 +265,8 @@ def update_customer(customer_id: uuid.UUID, body: CustomerPatch, db: Session = D
     if "country_id" in data:
         country = _country(db, data["country_id"])
         c.country_id, c.country = data["country_id"], country.name if country else None
+    if "whatsapp_number" in data:
+        c.whatsapp_number = _wa_clean(data["whatsapp_number"])
     for k in ("name", "contact_name", "phone"):
         if k in data:
             setattr(c, k, data[k].strip() if isinstance(data[k], str) else data[k])

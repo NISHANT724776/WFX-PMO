@@ -17,6 +17,7 @@ class Customer(IdMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     country_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("countries.id"), index=True)  # `country` (text) is kept in step for older code
     phone: Mapped[str | None] = mapped_column(String(40))
+    whatsapp_number: Mapped[str | None] = mapped_column(String(32))  # international format, digits with a leading +
     status: Mapped[str] = mapped_column(String(10), default="ACTIVE", server_default="ACTIVE")  # ACTIVE | INACTIVE (soft delete); is_active follows
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # optimistic concurrency
     customer_type: Mapped[str | None] = mapped_column(String(40), index=True)  # Textile / Fabric, Apparel, Vertical, Sourcing, ... (see CUSTOMER_TYPES)

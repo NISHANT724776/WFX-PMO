@@ -565,7 +565,7 @@ def assignable_ids(db: Session, project: Project, actor: User) -> set[uuid.UUID]
     if actor.id not in lm:
         return set()
     mine = lm[actor.id][0]
-    return {u.id for u, r in placed if r > mine}
+    return {u.id for u, r in placed if r > mine} | {actor.id}  # and themselves: taking a task on is always allowed
 
 
 def check_assignable(db: Session, project: Project, actor: User, user_ids: list[uuid.UUID]) -> None:

@@ -164,7 +164,49 @@ def _tell_row_people(db: Session, user: User, project, w: WorkItem, cols: list[d
                f"{user.full_name} gave you an item under '{w.title}' ({project.code}).", f"/projects/{project.id}?tab=Plan&task={w.id}", project.id, w.id)
 
 
+def _check_row_people(db: Session, user: User, project, cols: list[dict], before: dict, after: dict) -> None:
+    """Someone newly picked in a person column must be on the project team and at a level the picker may hand work to (an old plain name is left alone)."""
+    import uuid as _u
+
+    from app.api.hierarchy import check_assignable, check_on_team
+
+    ids = []
+    for sid in _people(cols, after) - _people(cols, before):
+        try:
+            ids.append(_u.UUID(sid))
+        except ValueError:
+            continue
+    if ids:
+        check_on_team(db, project, ids)
+        check_assignable(db, project, user, ids)
+
+
+def _tell_progress(db: Session, user: User, project, w: WorkItem, headline: str, body: str) -> None:
+    """When someone reports progress, the task's other responsible people, its notification users and the project manager hear about it."""
+    from app.models import WorkItemPerson
+
+    ids = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id)))
+    if project.manager_id:
+        ids.add(project.manager_id)
+    ids.discard(user.id)
+    for uid in ids:
+        u = db.get(User, uid)
+        if u is not None:
+            notify(db, u, "progress", headline, body, f"/projects/{project.id}?tab=Plan&task={w.id}", project.id, w.id)
+
+
 def _after_row_change(db: Session, user: User, project, w: WorkItem, s: TaskDetailSheet, before: dict, after: dict) -> dict | None:
+    _check_row_people(db, user, project, s.columns or [], before, after)
+    for sid in _people(s.columns or [], before) - _people(s.columns or [], after):  # taken off a line
+        try:
+            u = db.get(User, uuid.UUID(sid))
+        except ValueError:
+            continue
+        if u is not None and u.id != user.id:
+            notify(db, u, "assignment", f"You are no longer on a detail item: {_label(s.columns or [], before)}", f"{user.full_name} took you off an item under '{w.title}'.", f"/projects/{project.id}?tab=Plan&task={w.id}", project.id, w.id)
+    skey = next((c["key"] for c in (s.columns or []) if c.get("type") == "select" and "status" in f"{c['key']} {c.get('label', '')}".lower()), None)
+    if skey and before.get(skey) != after.get(skey) and str(after.get(skey) or "").lower() in ("done", "complete", "completed", "closed"):
+        _tell_progress(db, user, project, w, f"{user.full_name} finished: {_label(s.columns or [], after)}", f"Detail item under '{w.title}' ({project.code}) is now {after.get(skey)}.")
     _tell_row_people(db, user, project, w, s.columns or [], before, after)
     key = planned_key(s.columns or [])
     if key and (before.get(key) != after.get(key)):
@@ -426,3 +468,64 @@ async def tracker_import(project_id: uuid.UUID, attach_only: bool = False, file:
     except Exception as e:  # noqa: BLE001
         db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Could not read the workbook: {e}") from e
+
+
+# ------------------------------------------------------------------------------------------ people update their OWN work
+# A person who is given a task (or a line of a detail grid) may report progress on it even when their role cannot edit the plan.
+# They cannot move dates directly, re-assign, or touch anything that is not theirs.
+class MyWorkIn(BaseModel):
+    status: Optional[str] = Field(None, max_length=30)
+    percent_complete: Optional[int] = Field(None, ge=0, le=100)
+    remarks: Optional[str] = Field(None, max_length=4000)
+
+
+def _mine(db: Session, user: User, w: WorkItem) -> bool:
+    from app.models import WorkItemAssignee, WorkItemPerson
+
+    if w.responsible_user_id == user.id:
+        return True
+    return db.scalar(select(WorkItemPerson.id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.user_id == user.id, WorkItemPerson.kind == "responsible")) is not None or \
+        db.scalar(select(WorkItemAssignee.work_item_id).where(WorkItemAssignee.work_item_id == w.id, WorkItemAssignee.user_id == user.id)) is not None
+
+
+@router.patch("/{project_id}/my-work/{wid}")
+def update_my_task(project_id: uuid.UUID, wid: uuid.UUID, body: MyWorkIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """Status, progress and remarks on a task that is mine."""
+    from app.api.plan import WorkItemPatch, patch_work_item
+
+    project = project_or_404(db, user, project_id)
+    w = wi_or_404(db, project_id, wid)
+    if not _mine(db, user, w):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This task is not assigned to you")
+    data = body.model_dump(exclude_none=True)
+    if not data:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send a status, a percentage or remarks")
+    was = w.status_category
+    out = patch_work_item(project.id, wid, WorkItemPatch(**data), db, user)
+    db.refresh(w)
+    if w.status_category != was and w.status_category in ("done", "in_progress", "blocked"):
+        _tell_progress(db, user, project, w, f"{user.full_name} updated '{w.title}': {w.status_raw or w.status_category}", f"{project.code} · {w.title} is now {w.status_raw or w.status_category}." + (f" Note: {data['remarks']}" if data.get("remarks") else ""))
+        db.commit()
+    return out
+
+
+@router.patch("/{project_id}/my-work/{wid}/rows/{rid}")
+def update_my_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, body: RowPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """Fill in a detail line that names me in a person column. I can update its values, but not re-assign it."""
+    project = project_or_404(db, user, project_id)
+    w = wi_or_404(db, project_id, wid)
+    s = _get_sheet(db, wid)
+    r = db.get(TaskDetailRow, rid)
+    if s is None or r is None or r.sheet_id != s.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Row not found")
+    pcols = [c["key"] for c in (s.columns or []) if c.get("type") == "person"]
+    if not any(str((r.data or {}).get(k) or "") == str(user.id) for k in pcols):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This line is not assigned to you")
+    if any(k in pcols for k in body.data):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You cannot change who a line is assigned to")
+    before = dict(r.data or {})
+    r.data = {**before, **_clean(s.columns, body.data)}
+    db.flush()
+    impact = _after_row_change(db, user, project, w, s, before, r.data)
+    db.commit()
+    return {"id": str(r.id), "data": r.data, "impact": impact}

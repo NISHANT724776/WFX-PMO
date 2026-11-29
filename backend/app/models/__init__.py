@@ -52,5 +52,5 @@ from app.models.canonical import (  # noqa: F401
 from app.models.workspace import (  # noqa: F401,E402
     ActionItem, Attachment, Comment, CoverageActivity, DashboardLayout, DashboardPref, IntegrationItem, ReportItem, UatDefect, UatScenario, WeekPlanItem,
 )
-from app.models.notifications import Notification, OutboundEmail, TaskEscalation  # noqa: F401
+from app.models.notifications import Notification, OutboundEmail, OutboundWhatsApp, TaskEscalation  # noqa: F401
 import app.db.lifecycle_filter  # noqa: F401,E402  (registers the archive/trash filter)

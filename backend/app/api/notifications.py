@@ -126,3 +126,14 @@ def outbox(size: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), _
 def project_escalations(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     ensure_project_access(db, user, project_id)
     return {"items": escalated_tasks(db, project_id)}
+
+
+@router.get("/whatsapp-outbox")
+def whatsapp_outbox(size: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), _: User = Depends(require_account_type("admin"))):
+    """WhatsApp messages the app wants to send. Until a provider is connected they wait here as 'not_configured'."""
+    from app.models import OutboundWhatsApp
+
+    rows = db.scalars(select(OutboundWhatsApp).order_by(OutboundWhatsApp.created_at.desc()).limit(size)).all()
+    from app.config import get_settings
+
+    return {"provider": get_settings().whatsapp_provider or None, "items": [{"to": r.to_number, "kind": r.kind, "status": r.status, "body": r.body, "at": r.created_at.isoformat()} for r in rows]}

@@ -34,6 +34,7 @@ class UserOut(ORMModel):
     role: RoleOut
     account_type: str
     designation: Optional[str] = None
+    whatsapp_number: Optional[str] = None
     customer_id: Optional[uuid.UUID] = None
     is_customer_admin: bool = False
     status: str = "ACTIVE"
@@ -59,6 +60,7 @@ class UserCreate(BaseModel):
     role_code: Optional[str] = None  # permission set; defaults by account type
     account_type: AccountType = "internal"
     designation: Optional[str] = Field(None, max_length=60)
+    whatsapp_number: Optional[str] = Field(None, max_length=40)
     customer_id: Optional[uuid.UUID] = None
     is_customer_admin: bool = False
 
@@ -71,9 +73,19 @@ class UserUpdate(BaseModel):
     password: Optional[str] = Field(None, min_length=MIN_PASSWORD_LENGTH, max_length=200)
     account_type: Optional[AccountType] = None
     designation: Optional[str] = Field(None, max_length=60)
+    whatsapp_number: Optional[str] = Field(None, max_length=40)
     customer_id: Optional[uuid.UUID] = None
     is_customer_admin: Optional[bool] = None
     status: Optional[Status] = None
+
+
+def _wa(v):
+    from app.core.whatsapp import clean_number
+
+    try:
+        return clean_number(v)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
 
 
 DEFAULT_SET = {"admin": "super_admin", "internal": "developer", "customer": "customer_user", "partner": "developer"}
@@ -155,7 +167,7 @@ def create_user(body: UserCreate, db: Session = Depends(get_db), actor: User = D
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
     user = User(
         email=body.email.lower(), full_name=body.full_name, password_hash=hash_password(body.password), role_id=role.id,
-        account_type=body.account_type, designation=body.designation, customer_id=body.customer_id, is_customer_admin=body.is_customer_admin,
+        account_type=body.account_type, designation=body.designation, whatsapp_number=_wa(body.whatsapp_number), customer_id=body.customer_id, is_customer_admin=body.is_customer_admin,
         must_change_password=True, password_changed_at=utcnow(),  # an admin-created account changes the password at first sign-in
     )
     _check_account(db, user)
@@ -202,6 +214,8 @@ def update_user(
         user.password_hash = hash_password(pw)
         user.password_changed_at, user.must_change_password = utcnow(), True  # set by an Admin: the person picks their own at next sign-in
         ended += sessions.revoke_all(db, user.id, "password")
+    if "whatsapp_number" in data:
+        data["whatsapp_number"] = _wa(data["whatsapp_number"])
     for k, v in data.items():
         setattr(user, k, v)
     if user.status != "ACTIVE":  # suspended, deactivated or pending: signed out everywhere at once

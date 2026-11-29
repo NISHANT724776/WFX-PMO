@@ -229,7 +229,40 @@ def phase7(db: Session) -> list[str]:
     return done
 
 
-PHASES = {"phase1": phase1, "auth": phase_auth, "phase6": phase6, "phase7": phase7}
+def phase_trio(db: Session) -> list[str]:
+    """Gaurav (admin), Nishant (project manager) and Vaibhav (developer), each with their own sign-in, and a team Nishant > Vaibhav.
+    Development only; the password is DEMO_PASSWORD. Then: sign in as Gaurav, create a project on this team, assign a task to Nishant, and so on."""
+    from app.config import get_settings
+    from app.db.base import utcnow
+    from app.models import HierarchyTeam, HierarchyTeamLevel, HierarchyTeamMember
+
+    if get_settings().environment == "production":
+        raise RuntimeError("Demo accounts are for development only and are never created in production.")
+    pw = os.environ.get("DEMO_PASSWORD", "")
+    if len(pw) < MIN_PASSWORD_LENGTH:
+        return [f"no accounts (set DEMO_PASSWORD, {MIN_PASSWORD_LENGTH}+ characters)"]
+    done: list[str] = []
+    roles = {r.code: r for r in db.scalars(select(Role))}
+    people = {}
+    for email, name, acct, desig, role in (("gaurav@wfx.test", "Gaurav", "admin", None, "super_admin"), ("nishant@wfx.test", "Nishant", "internal", "PM", "project_manager"),
+                                           ("vaibhav@wfx.test", "Vaibhav", "internal", "Developer", "developer")):
+        u = db.scalar(select(User).where(func.lower(User.email) == email))
+        if u is None:
+            u = User(email=email, full_name=name, password_hash=hash_password(pw), role_id=roles[role].id, account_type=acct, designation=desig, must_change_password=False, password_changed_at=utcnow())
+            db.add(u); db.flush(); done.append(f"{acct} {email}")
+        people[name] = u
+    if db.scalar(select(HierarchyTeam.id).where(HierarchyTeam.name == "Trio team")) is None:
+        t = HierarchyTeam(name="Trio team", description="Nishant manages, Vaibhav builds")
+        db.add(t); db.flush()
+        for pos, (lvl, who) in enumerate((("Manager", "Nishant"), ("Developer", "Vaibhav")), 1):
+            lv = HierarchyTeamLevel(team_id=t.id, name=lvl, position=pos)
+            db.add(lv); db.flush()
+            db.add(HierarchyTeamMember(team_id=t.id, level_id=lv.id, user_id=people[who].id, position=1))
+        done.append("team Trio team")
+    return done
+
+
+PHASES = {"phase1": phase1, "auth": phase_auth, "phase6": phase6, "phase7": phase7, "trio": phase_trio}
 
 
 def main(argv: list[str]) -> None:

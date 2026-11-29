@@ -83,7 +83,8 @@ def test_every_endpoint_refuses_a_request_with_no_sign_in(client):
         if r.status_code != 401:
             open_ops.append((method, path, r.status_code))
     public = [("GET", "/health", 200), ("POST", "/api/v1/auth/login", 422), ("POST", "/api/v1/auth/forgot", 422), ("POST", "/api/v1/auth/reset", 422),
-              ("POST", "/api/v1/auth/mfa/verify", 422), ("POST", "/api/v1/auth/logout", 200)]  # sign-in, recovery, MFA step, sign-out: public by design
+              ("POST", "/api/v1/auth/mfa/verify", 422), ("POST", "/api/v1/auth/logout", 200),
+              ("GET", "/api/v1/public/calendar/{token}.ics", 404)]  # sign-in, recovery, MFA step, sign-out: public by design; the calendar feed is opened by its private token (an unknown token is 404)
     assert sorted(open_ops) == sorted(public)
 
 

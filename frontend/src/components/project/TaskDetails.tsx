@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
@@ -103,6 +104,9 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   const [over, setOver] = useState<string | null>(null);
   const dragRef = useRef<string | null>(null);
   const base = `/projects/${projectId}/work-items/${task.id}/details`;
+  const { me } = useAuth();
+  const mineRow = (r: DRow) => !!me && !!sheet && sheet.columns.some((c) => c.type === "person" && r.data[c.key] === me.id); // a line that names me: I can fill it in even without edit rights
+  const rowBase = canWrite ? `${base}/rows` : `/projects/${projectId}/my-work/${task.id}/rows`;
   useEffect(() => { try { setFull(localStorage.getItem("wfx.details.full") === "1"); } catch { /* the size is only a convenience */ } }, []);
   const toggleFull = () => setFull((f) => { try { localStorage.setItem("wfx.details.full", f ? "0" : "1"); } catch { /* ignore */ } return !f; });
   const load = useCallback(async () => { try { setSheet(await api<Sheet>(base)); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not load the details"); } }, [base, toast]);
@@ -142,7 +146,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   async function save(r: DRow, key: string, v: Val) {
     setSheet((s) => (s ? { ...s, rows: s.rows.map((x) => (x.id === r.id ? { ...x, data: { ...x.data, [key]: v } } : x)) } : s));
     try {
-      const res = await api<{ impact: Impact | null }>(`${base}/rows/${r.id}`, { method: "PATCH", body: { data: { [key]: v } } });
+      const res = await api<{ impact: Impact | null }>(`${rowBase}/${r.id}`, { method: "PATCH", body: { data: { [key]: v } } });
       tellImpact(res?.impact);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); void load(); }
   }
@@ -239,7 +243,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                           {canWrite && !filtering ? <span draggable aria-label="Drag to reorder" title="Drag to reorder" onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; dragRef.current = r.id; setDrag(r.id); }} onDragEnd={() => { dragRef.current = null; setDrag(null); setOver(null); }} className="grid size-5 cursor-grab place-items-center rounded opacity-0 transition-opacity active:cursor-grabbing group-hover:opacity-100"><GripVertical className="size-4" aria-hidden="true" /></span> : <span className="size-5" />}
                           {i + 1}</span>
                       </td>
-                      {sheet.columns.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}
+                      {sheet.columns.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis && !(mineRow(r) && c.type !== "person")} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}
                       <td className="border-b border-line/60 pr-2 text-right">{canWrite && <button type="button" onClick={() => void remove(r)} aria-label="Delete this row" className="grid size-7 place-items-center rounded-md text-fg-muted opacity-0 transition-opacity hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"><Trash2 className="size-4" /></button>}</td>
                     </tr>
                   ))}

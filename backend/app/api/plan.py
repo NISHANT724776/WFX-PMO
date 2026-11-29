@@ -112,6 +112,18 @@ def set_people(db: Session, w: WorkItem, kind: str, ids: list[uuid.UUID], notify
         w.notification_user_id = first
     if notify_by is not None and project is not None:
         _tell_assigned(db, w, kind, [u for u in dict.fromkeys(ids) if u not in before and u != notify_by.id], notify_by, project)
+        _tell_removed(db, w, kind, [u for u in before if u not in set(ids) and u != notify_by.id], notify_by, project)
+
+
+def _tell_removed(db: Session, w: WorkItem, kind: str, gone: list[uuid.UUID], by: User, project: Project) -> None:
+    """Someone taken off a task is told, so they stop expecting it."""
+    from app.core.escalation import notify
+
+    for uid in gone:
+        u = db.get(User, uid)
+        if u is not None:
+            what = "responsible for" if kind == "responsible" else "a notification user of"
+            notify(db, u, "assignment", f"You are no longer {what}: {w.title}", f"{by.full_name or by.email} took you off this task ({project.name}).", f"/projects/{project.id}?tab=Plan&task={w.id}", project.id, w.id)
 
 
 def _tell_assigned(db: Session, w: WorkItem, kind: str, new_ids: list[uuid.UUID], by: User, project: Project) -> None:
