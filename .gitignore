@@ -26,3 +26,7 @@ docs/guide-images/
 
 # Local database backups taken before each migration
 backend/*.db.bak-*
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/

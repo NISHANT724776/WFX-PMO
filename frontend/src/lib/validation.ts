@@ -32,7 +32,7 @@ export const ACCOUNT_TYPES = [
   { value: "customer", label: "Customer user" },
   { value: "partner", label: "Partner" },
 ] as const;
-export const DESIGNATIONS = ["PM", "APM", "PMO Lead", "Consultant", "Developer", "QA", "Management", "Customer contact"];
+export const DESIGNATIONS = ["PM", "APM", "PMO Lead", "Consultant", "Developer", "Team member", "QA", "Management", "Customer contact"];
 
 export const userSchema = z
   .object({

@@ -182,10 +182,16 @@ def _check_row_people(db: Session, user: User, project, cols: list[dict], before
 
 
 def _tell_progress(db: Session, user: User, project, w: WorkItem, headline: str, body: str) -> None:
-    """When someone reports progress, the task's other responsible people, its notification users and the project manager hear about it."""
+    """When someone reports progress, the task's other people, whoever holds its parent tasks, and the project manager hear about it."""
     from app.models import WorkItemPerson
 
-    ids = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id)))
+    chain, cur = [w.id], w
+    while cur.parent_id and len(chain) < 10:  # whoever holds the parent task handed this work down, so they hear too
+        cur = db.get(WorkItem, cur.parent_id)
+        if cur is None:
+            break
+        chain.append(cur.id)
+    ids = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id.in_(chain))))
     if project.manager_id:
         ids.add(project.manager_id)
     ids.discard(user.id)

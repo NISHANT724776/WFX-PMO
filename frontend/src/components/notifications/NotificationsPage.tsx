@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import NotificationSettings from "./NotificationSettings";
 
 type N = { id: string; kind: string; title: string; body: string | null; link: string | null; created_at: string; read: boolean };
 type Report = { dry_run: boolean; moved: { project: string; task: string; from: string | null; to: string[]; level: string; days_late: number; step: number }[]; at_top: { project: string; task: string }[]; reset: number; skipped_projects: { project: string; reason: string }[] };
@@ -70,6 +71,7 @@ export default function NotificationsPage() {
     <PageContainer title="Notifications" description="Delayed tasks escalated to you, and the Monday digest. Each one is also e-mailed."
       actions={unread > 0 ? <Button variant="secondary" onClick={() => void readAll()}><CheckCheck className="size-4" aria-hidden="true" />Mark all read ({unread})</Button> : undefined}>
       <div className="space-y-8">
+        <NotificationSettings />
         <section aria-label="Your notifications">
           <div className="mb-3 inline-flex rounded-lg bg-slate-100 p-0.5 text-sm" role="tablist">
             {([[false, "All"], [true, `Unread (${unread})`]] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={only === v} onClick={() => setOnly(v)} className={cn("rounded-md px-3 py-1 transition-colors", only === v ? "bg-white font-medium text-blue-950 shadow-sm" : "text-slate-600 hover:text-slate-900")}>{l}</button>)}

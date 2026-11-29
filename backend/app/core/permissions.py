@@ -37,6 +37,8 @@ ROLE_MATRIX: dict[str, tuple[str, bool, list[str]]] = {
     "assistant_pm": ("Assistant Project Manager", False, [*_READ, "projects:write", "imports:read", "imports:upload", "imports:commit", "plan:approve", "dashboards:export", "comments:read", "comments:write"]),
     "functional_consultant": ("Functional Consultant", False, [*_READ, "imports:read", "imports:upload", "comments:read", "comments:write"]),
     "developer": ("Developer", False, [*_READ, "comments:read", "comments:write"]),
+    # Team member: sees the project, comments, attaches files, and reports progress on the work given to them (that last part needs no edit right)
+    "team_member": ("Team member", False, [*_READ, "comments:read", "comments:write"]),
     "qa": ("QA", False, [*_READ, "comments:read", "comments:write"]),
     "management": ("Management / Executive", True, [*_READ, "dashboards:export", "comments:read"]),
     "customer_user": ("Customer (view)", False, ["projects:read"]),
@@ -51,7 +53,7 @@ ACCOUNT_TYPES = ("admin", "internal", "customer", "partner")
 DESIGNATIONS = ("PM", "APM", "PMO Lead", "Consultant", "Developer", "QA", "Management", "Customer contact")
 # how each old role became an account type + designation (migration 0013)
 ROLE_TO_ACCOUNT = {"super_admin": ("admin", None), "pmo": ("admin", "PMO Lead"), "project_manager": ("internal", "PM"), "assistant_pm": ("internal", "APM"),
-                   "functional_consultant": ("internal", "Consultant"), "developer": ("internal", "Developer"), "qa": ("internal", "QA"),
+                   "functional_consultant": ("internal", "Consultant"), "developer": ("internal", "Developer"), "team_member": ("internal", "Team member"), "qa": ("internal", "QA"),
                    "management": ("internal", "Management"), "customer_user": ("customer", "Customer contact")}
 
 

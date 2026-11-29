@@ -96,7 +96,11 @@ def _tell_about_comment(db: Session, author: User, project_id: uuid.UUID, body: 
     if body.entity_type == "work_item":
         followers = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == body.entity_id)))
         for uid in followers - told:
-            db.add(Notification(user_id=uid, kind="comment", title=f"{who} commented on {what}", body=text[:300], link=link, project_id=project_id, work_item_id=body.entity_id))
+            from app.core import notify_prefs
+            from app.db.base import utcnow
+
+            quiet = not notify_prefs.wants(notify_prefs.load(db, uid), "comment", "app")  # muted in the app: kept, no badge
+            db.add(Notification(user_id=uid, kind="comment", title=f"{who} commented on {what}", body=text[:300], link=link, project_id=project_id, work_item_id=body.entity_id, read_at=utcnow() if quiet else None))
 
 
 @router.delete("/{project_id}/comments/{cid}", status_code=status.HTTP_204_NO_CONTENT)

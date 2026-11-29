@@ -126,6 +126,7 @@ class Project(IdMixin, TimestampMixin, Base):
     manager_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     # an item is "delayed" only after its date + this many days (rule still to be decided by the business)
     delay_grace_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    date_rule: Mapped[str] = mapped_column(String(20), default="pm_applies", server_default="pm_applies")  # pm_applies | always_request: what a changed date on a detail line does
     current_stage: Mapped[str | None] = mapped_column(String(200))
     # phase 7: owner is manager_id, go-live is target_go_live and grace is delay_grace_days (now counted in WORKING days); the names are kept for older code
     calendar_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("calendars.id"), index=True)

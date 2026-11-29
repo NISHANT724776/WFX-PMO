@@ -270,3 +270,72 @@ def test_each_person_sees_only_what_their_permissions_and_assignments_allow(clie
     assert client.post(base, json={"title": "Customer tries to add"}, headers=cust).status_code == 403
     assert client.get(f"{API}/projects/{op['id']}/summary", headers=cust).status_code == 404
     assert titles(cust) == []
+
+
+def test_project_date_rule_and_team_member_role(client, admin):
+    w = world(client, admin, v_role="team_member")  # the new role: a person who is given work, reads the plan and comments
+    pid, base = w["pid"], f"{API}/projects/{w['pid']}/work-items"
+    assert client.get(f"{API}/projects/{pid}/date-rule", headers=w["n"]).json()["mode"] == "pm_applies"
+    t = task(client, w, w["g"], "Dated", planned_start="2031-03-03", planned_finish="2031-03-07", responsible_user_ids=[w["vid"]])
+    cols = [{"key": "item", "label": "Item", "type": "text"}, {"key": "who", "label": "Responsibility", "type": "person"}, {"key": "planned", "label": "Planned date", "type": "date"}]
+    client.put(f"{base}/{t['id']}/details", json={"title": "D", "columns": cols}, headers=w["g"])
+    row = client.post(f"{base}/{t['id']}/details/rows", json={"data": {"item": "Scope", "who": w["vid"], "planned": "2031-03-05"}}, headers=w["g"]).json()["id"]
+    # a team member cannot edit the plan, but can report on own work and comment
+    assert client.patch(f"{base}/{t['id']}", json={"remarks": "x"}, headers=w["v"]).status_code == 403
+    assert client.patch(f"{API}/projects/{w['pid']}/my-work/{t['id']}", json={"percent_complete": 20}, headers=w["v"]).status_code == 200
+    assert client.post(f"{API}/projects/{pid}/comments", json={"entity_type": "work_item", "entity_id": t["id"], "body": "on it"}, headers=w["v"]).status_code in (200, 201)
+    # only the project manager (or admin) may change the rule
+    assert client.put(f"{API}/projects/{pid}/date-rule", json={"mode": "always_request"}, headers=w["v"]).status_code in (403, 404)
+    assert client.put(f"{API}/projects/{pid}/date-rule", json={"mode": "nonsense"}, headers=w["g"]).status_code == 422
+    # always_request: even the admin's change to a line date becomes a request and the task does not move
+    assert client.put(f"{API}/projects/{pid}/date-rule", json={"mode": "always_request"}, headers=w["g"]).status_code == 200
+    r = client.patch(f"{base}/{t['id']}/details/rows/{row}", json={"data": {"planned": "2031-03-24"}}, headers=w["g"])
+    assert r.json()["impact"]["proposed"] and not r.json()["impact"]["applied"]
+    got = client.get(f"{base}/{t['id']}", headers=w["g"]).json()
+    assert (got.get("revised_finish") or got["planned_finish"])[:10] == "2031-03-05"  # unchanged: the first row date (5 March) had already set it
+    # back to pm_applies: the same change now applies at once
+    assert client.put(f"{API}/projects/{pid}/date-rule", json={"mode": "pm_applies"}, headers=w["g"]).status_code == 200
+    client.patch(f"{base}/{t['id']}/details/rows/{row}", json={"data": {"planned": "2031-03-25"}}, headers=w["g"])
+    got = client.get(f"{base}/{t['id']}", headers=w["g"]).json()
+    assert (got.get("revised_finish") or got["planned_finish"])[:10] == "2031-03-25"
+
+
+def test_each_person_chooses_what_they_hear_and_where(client, admin):
+    w = world(client, admin)
+    base = f"{API}/projects/{w['pid']}/work-items"
+    client.patch(f"{API}/users/{w['vid']}", json={"whatsapp_number": "+919876543210"}, headers=w["g"])
+    s = client.get(f"{API}/notifications/settings", headers=w["v"]).json()
+    assert [g["key"] for g in s["groups"]][:3] == ["assignment", "approvals", "delays"] and s["has_whatsapp"]
+    prog = next(g for g in s["groups"] if g["key"] == "progress")
+    assert prog["app"] and prog["email"] and not prog["whatsapp"]  # quiet defaults for follow-ups
+    # Vaibhav mutes e-mail and WhatsApp for "work given to me" and the in-app for progress; the in-app assignment can not be turned off
+    r = client.put(f"{API}/notifications/settings", json={"groups": {"assignment": {"app": False, "email": False, "whatsapp": False}, "progress": {"app": False, "email": True, "whatsapp": False}}}, headers=w["v"])
+    assert r.status_code == 200, r.text
+    got = {g["key"]: g for g in r.json()["groups"]}
+    assert got["assignment"]["app"] is True and got["assignment"]["email"] is False and got["progress"]["app"] is False
+    before_mail, before_wa = len(mails_to(V)), len(client.get(f"{API}/notifications/whatsapp-outbox?size=200", headers=w["g"]).json()["items"])
+    t = task(client, w, w["g"], "Quiet task", responsible_user_ids=[w["vid"]], notification_user_ids=[w["nid"]])
+    assert any(n["title"] == "Task assigned to you: Quiet task" and not n["read"] for n in notes(client, w["v"]))  # still in the app
+    assert len(mails_to(V)) == before_mail  # no e-mail
+    assert len(client.get(f"{API}/notifications/whatsapp-outbox?size=200", headers=w["g"]).json()["items"]) == before_wa  # no WhatsApp
+    # Nishant mutes progress in the app: he still gets it in the history, but it does not count as unread
+    client.put(f"{API}/notifications/settings", json={"groups": {"progress": {"app": False, "email": False, "whatsapp": False}}}, headers=w["n"])
+    client.patch(f"{API}/projects/{w['pid']}/my-work/{t['id']}", json={"status": "done"}, headers=w["v"])
+    prog_n = [n for n in notes(client, w["n"]) if n["kind"] == "progress"]
+    assert prog_n and all(n["read"] for n in prog_n)
+    assert not any("Vaibhav updated" in m for m in mails_to(N))
+    # pause: no e-mail until a date; a bad date is refused; other people are not affected
+    assert client.put(f"{API}/notifications/settings", json={"pause_until": "not a date"}, headers=w["n"]).status_code == 422
+    assert client.put(f"{API}/notifications/settings", json={"pause_until": "2099-01-01"}, headers=w["n"]).json()["pause_until"] == "2099-01-01"
+    mails_n = len(mails_to(N))
+    task(client, w, w["g"], "While paused", responsible_user_ids=[w["vid"]], notification_user_ids=[w["nid"]])
+    assert any("While paused" in n["title"] for n in notes(client, w["n"])) and len(mails_to(N)) == mails_n
+    assert client.get(f"{API}/notifications/settings", headers=w["v"]).json()["pause_until"] is None
+
+
+def test_the_holder_of_the_parent_task_hears_when_a_sub_task_is_finished(client, admin):
+    w = world(client, admin)
+    parent = task(client, w, w["g"], "Parent", responsible_user_ids=[w["nid"]])
+    sub = task(client, w, w["n"], "Child", parent_id=parent["id"], responsible_user_ids=[w["vid"]])  # Nishant is not on the child at all
+    client.patch(f"{API}/projects/{w['pid']}/my-work/{sub['id']}", json={"status": "done"}, headers=w["v"])
+    assert any(n["kind"] == "progress" and "Vaibhav updated 'Child'" in n["title"] for n in notes(client, w["n"]))

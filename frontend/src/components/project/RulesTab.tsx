@@ -40,6 +40,14 @@ export default function RulesTab({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => { try { setErr(null); setRules((await api<{ items: Rule[] }>(`/projects/${projectId}/rules`)).items); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the rules"); } }, [projectId]);
   useEffect(() => { void load(); }, [load]);
+  const [dateRule, setDateRule] = useState("pm_applies");
+  useEffect(() => { api<{ mode: string }>(`/projects/${projectId}/date-rule`).then((r) => setDateRule(r.mode)).catch(() => {}); }, [projectId]);
+  async function saveRule(mode: string) {
+    const was = dateRule;
+    setDateRule(mode);
+    try { await api(`/projects/${projectId}/date-rule`, { method: "PUT", body: { mode } }); toast.success("Date rule saved."); }
+    catch (e) { setDateRule(was); toast.error(e instanceof Error ? e.message : "Only the project manager can change this rule"); }
+  }
   useEffect(() => {
     api<{ items: Member[] }>(`/projects/${projectId}/team`).then((r) => setTeam(r.items)).catch(() => {});
     api<{ id: string; name: string }[]>(`/projects/${projectId}/phases`).then((r) => setPhases(r.map((p) => ({ id: String(p.id), name: String(p.name) })))).catch(() => {});
@@ -93,6 +101,13 @@ export default function RulesTab({ projectId }: { projectId: string }) {
           <li><b>A detail date moves:</b> the task and the tasks that follow it move with it.</li>
         </ul>
         <p className="mt-2 text-caption text-fg-muted">Your own rules below add to these.</p>
+        <label className="mt-3 flex flex-wrap items-center gap-2 text-small text-fg">
+          <b>When a date on a detail line changes:</b>
+          <select aria-label="Date rule" value={dateRule} disabled={!canWrite} onChange={(e) => void saveRule(e.target.value)} className="h-10 rounded-ctl border-[1.5px] border-line-strong bg-surface px-3 text-body">
+            <option value="pm_applies">The project manager&rsquo;s change moves the task at once; anyone else&rsquo;s is a request</option>
+            <option value="always_request">Every change is a request for the project manager to approve</option>
+          </select>
+        </label>
       </section>
       {rules.length === 0 ? (
         <EmptyState title="No rules yet" description="Pick an example above. For instance: when a task is blocked, tell the project manager straight away." />

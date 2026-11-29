@@ -230,7 +230,7 @@ def phase7(db: Session) -> list[str]:
 
 
 def phase_trio(db: Session) -> list[str]:
-    """Gaurav (admin), Nishant (project manager) and Vaibhav (developer), each with their own sign-in, and a team Nishant > Vaibhav.
+    """Gaurav (admin), Nishant (project manager) and Vaibhav (team member), each with their own sign-in, and a team Nishant > Vaibhav.
     Development only; the password is DEMO_PASSWORD. Then: sign in as Gaurav, create a project on this team, assign a task to Nishant, and so on."""
     from app.config import get_settings
     from app.db.base import utcnow
@@ -245,7 +245,7 @@ def phase_trio(db: Session) -> list[str]:
     roles = {r.code: r for r in db.scalars(select(Role))}
     people = {}
     for email, name, acct, desig, role in (("gaurav@wfx.test", "Gaurav", "admin", None, "super_admin"), ("nishant@wfx.test", "Nishant", "internal", "PM", "project_manager"),
-                                           ("vaibhav@wfx.test", "Vaibhav", "internal", "Developer", "developer")):
+                                           ("vaibhav@wfx.test", "Vaibhav", "internal", "Team member", "team_member")):
         u = db.scalar(select(User).where(func.lower(User.email) == email))
         if u is None:
             u = User(email=email, full_name=name, password_hash=hash_password(pw), role_id=roles[role].id, account_type=acct, designation=desig, must_change_password=False, password_changed_at=utcnow())

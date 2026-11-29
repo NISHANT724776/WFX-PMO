@@ -32,6 +32,37 @@ def my_notifications(unread: bool = False, size: int = Query(50, ge=1, le=200), 
     return {"items": [_out(n) for n in rows], "unread": n_unread}
 
 
+class SettingsIn(BaseModel):
+    groups: dict[str, dict[str, bool]] = {}
+    pause_until: Optional[str] = None
+
+
+def _settings_out(db: Session, user: User) -> dict:
+    from app.core import notify_prefs as np_
+
+    cur = np_.load(db, user.id)
+    return {"groups": [{"key": k, "label": v[0], "hint": v[1], "locked_app": v[4], **cur["groups"][k]} for k, v in np_.GROUPS.items()],
+            "pause_until": cur["pause_until"], "has_whatsapp": bool(user.whatsapp_number), "whatsapp_number": user.whatsapp_number}
+
+
+@router.get("/settings")
+def my_settings(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """What I want to hear about, and where."""
+    return _settings_out(db, user)
+
+
+@router.put("/settings")
+def save_settings(body: SettingsIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    from app.core import notify_prefs as np_
+
+    try:
+        np_.save(db, user.id, body.groups, body.pause_until)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "pause_until must be a date (YYYY-MM-DD)")
+    db.commit()
+    return _settings_out(db, user)
+
+
 @router.get("/unread-count")
 def unread_count(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return {"unread": db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))) or 0}

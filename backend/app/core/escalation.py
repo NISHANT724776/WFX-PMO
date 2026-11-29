@@ -52,12 +52,17 @@ def queue_email(db: Session, to: str, subject: str, body: str, kind: str, notifi
 
 
 def notify(db: Session, user: User, kind: str, title: str, body: str, link: str | None, project_id: uuid.UUID | None, work_item_id: uuid.UUID | None = None) -> Notification:
+    from app.core import notify_prefs
+
+    prefs = notify_prefs.load(db, user.id)
     n = Notification(user_id=user.id, kind=kind, title=title[:300], body=body, link=link, project_id=project_id, work_item_id=work_item_id)
+    if not notify_prefs.wants(prefs, kind, "app"):
+        n.read_at = utcnow()  # muted in the app: kept in the history, no badge
     db.add(n)
     db.flush()
-    if user.email and user.status == "ACTIVE":
+    if user.email and user.status == "ACTIVE" and notify_prefs.wants(prefs, kind, "email"):
         queue_email(db, user.email, title, f"{body}\n\nOpen: {get_settings().frontend_url}{link}" if link else body, kind, n.id)
-    if getattr(user, "whatsapp_number", None) and user.status == "ACTIVE":
+    if getattr(user, "whatsapp_number", None) and user.status == "ACTIVE" and notify_prefs.wants(prefs, kind, "whatsapp"):
         from app.core.whatsapp import queue_whatsapp
 
         queue_whatsapp(db, user.whatsapp_number, f"{title}\n{body}"[:1000], kind, n.id)

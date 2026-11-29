@@ -111,7 +111,7 @@ def sync_task_from_rows(db: Session, user: User, project: Project, w: WorkItem, 
         changes = [("planned_start", new_s), ("planned_finish", new_f)]
     if not changes:
         return None
-    approve = "plan:approve" in user.permission_codes
+    approve = "plan:approve" in user.permission_codes and (project.date_rule or "pm_applies") != "always_request"  # the project can ask that every change goes for approval
     applied = _move(db, user, project, w, changes, f"Detail rows changed: {why}", approve)
     moved: list[dict] = []
     if applied:

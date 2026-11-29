@@ -128,3 +128,35 @@ def attachment_summary(project_id: uuid.UUID, q: str | None = None, kind: str | 
         out.append({"id": str(a.id), "filename": a.filename, "ext": e, "size": a.size_bytes, "note": a.note, "by": a.uploaded_by_email, "at": a.created_at.isoformat() if getattr(a, "created_at", None) else None,
                     "entity_type": a.entity_type, "entity_id": str(a.entity_id), "where": _ENTITY_LABEL.get(a.entity_type, a.entity_type), "title": titles.get(a.entity_id)})
     return {"items": out, "total": len(rows), "bytes": sum(a.size_bytes for a in rows), "by_type": dict(kinds)}
+
+
+# ------------------------------------------------------------------ what a changed date on a detail line does
+from pydantic import BaseModel  # noqa: E402
+
+
+class DateRuleIn(BaseModel):
+    mode: str
+
+
+@router.get("/{project_id}/date-rule")
+def get_date_rule(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    p = project_or_404(db, user, project_id)
+    return {"mode": p.date_rule or "pm_applies"}
+
+
+@router.put("/{project_id}/date-rule")
+def set_date_rule(project_id: uuid.UUID, body: DateRuleIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+    """pm_applies: the project manager's change moves the task at once, anyone else's is a request. always_request: every change is a request for approval."""
+    from app.api.plan import may_revise
+    from app.core.audit import write_audit
+
+    p = project_or_404(db, user, project_id)
+    if not may_revise(user, p):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the project manager can change this rule")
+    if body.mode not in ("pm_applies", "always_request"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "mode must be pm_applies or always_request")
+    before = p.date_rule
+    p.date_rule = body.mode
+    write_audit(db, user, "update", "project", p.id, before={"date_rule": before}, after={"date_rule": body.mode})
+    db.commit()
+    return {"mode": p.date_rule}
