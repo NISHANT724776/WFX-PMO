@@ -25,6 +25,12 @@ def _fmt(d: date | None) -> str | None:
 def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     p: Project = project_or_404(db, user, project_id)
     today = as_of or date.today()
+    from app.core import cache
+
+    ckey = ("summary", str(project_id), today.isoformat(), user.account_type == "customer")
+    hit = cache.get(ckey)
+    if hit is not None:
+        return hit
     grace = p.delay_grace_days or 0
     items = list(db.scalars(select(WorkItem).where(WorkItem.project_id == project_id, WorkItem.deleted_at.is_(None), WorkItem.archived_at.is_(None))))
     phases = {ph.id: ph for ph in db.scalars(select(ProjectPhase).where(ProjectPhase.project_id == project_id).order_by(ProjectPhase.sort_order))}
@@ -98,12 +104,12 @@ def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
     defects = db.scalar(select(func.count()).select_from(UatDefect).where(UatDefect.project_id == project_id)) or 0
     if user.account_type == "customer":  # the customer sees progress, not the internal people, registers or files
         people, reg, appr, atts = [], [], 0, (0, 0)
-    return {
+    return cache.put(ckey, {
         "as_of": today.isoformat(), "health": health, "health_reasons": reasons, "progress": pct,
         "counts": {"total": total, "done": done, "in_progress": by_status["in_progress"], "not_started": by_status["not_started"] + by_status["pending"], "blocked": by_status["blocked"], "late": len(late), "due_soon": len(soon)},
         "go_live": _fmt(p.target_go_live), "late": late[:10], "due_soon": soon[:10], "milestones": ms, "blocked_by_late": blocked[:10], "people": people,
         "register": {k: n for k, n in reg}, "approvals_waiting": appr, "attachments": {"count": atts[0], "bytes": int(atts[1])}, "uat": {"scenarios": uat_total, "defects": defects},
-    }
+    })
 
 
 # ------------------------------------------------------------------ attachments, all in one place
@@ -111,7 +117,7 @@ _ENTITY_LABEL = {"work_item": "Task", "delivery_item": "Delivery", "dependency_i
 
 
 @router.get("/{project_id}/attachment-summary")
-def attachment_summary(project_id: uuid.UUID, q: str | None = None, kind: str | None = None, db: Session = Depends(get_db), user: User = Depends(require("comments:read"))):
+def attachment_summary(project_id: uuid.UUID, q: str | None = None, kind: str | None = None, page: int = 1, size: int = 60, db: Session = Depends(get_db), user: User = Depends(require("comments:read"))):
     project_or_404(db, user, project_id)
     stmt = select(Attachment).where(Attachment.project_id == project_id).order_by(Attachment.created_at.desc())
     rows = list(db.scalars(stmt))
@@ -129,7 +135,9 @@ def attachment_summary(project_id: uuid.UUID, q: str | None = None, kind: str | 
             continue
         out.append({"id": str(a.id), "filename": a.filename, "ext": e, "size": a.size_bytes, "note": a.note, "by": a.uploaded_by_email, "at": a.created_at.isoformat() if getattr(a, "created_at", None) else None,
                     "entity_type": a.entity_type, "entity_id": str(a.entity_id), "where": _ENTITY_LABEL.get(a.entity_type, a.entity_type), "title": titles.get(a.entity_id)})
-    return {"items": out, "total": len(rows), "bytes": sum(a.size_bytes for a in rows), "by_type": dict(kinds)}
+    size = max(1, min(size, 200))
+    page = max(1, page)
+    return {"items": out[(page - 1) * size: page * size], "matched": len(out), "page": page, "size": size, "total": len(rows), "bytes": sum(a.size_bytes for a in rows), "by_type": dict(kinds)}
 
 
 # ------------------------------------------------------------------ what a changed date on a detail line does

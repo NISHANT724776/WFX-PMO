@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
 type Att = { id: string; filename: string; ext: string; size: number; note: string | null; by: string | null; at: string | null; entity_type: string; entity_id: string; where: string; title: string | null };
-type Res = { items: Att[]; total: number; bytes: number; by_type: Record<string, number> };
+type Res = { items: Att[]; matched: number; page: number; total: number; bytes: number; by_type: Record<string, number> };
 const ICON: Record<string, { i: typeof FileText; c: string }> = {
   xlsx: { i: FileSpreadsheet, c: "bg-success-soft text-success" }, xls: { i: FileSpreadsheet, c: "bg-success-soft text-success" }, csv: { i: FileSpreadsheet, c: "bg-success-soft text-success" },
   docx: { i: FileType2, c: "bg-info-soft text-info" }, doc: { i: FileType2, c: "bg-info-soft text-info" }, pdf: { i: FileText, c: "bg-danger-soft text-danger" },
@@ -25,9 +25,12 @@ export default function FilesTab({ projectId }: { projectId: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
-  const load = useCallback(async () => { try { setErr(null); setRes(await api<Res>(`/projects/${projectId}/attachment-summary`)); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the files"); } }, [projectId]);
+  const [more, setMore] = useState<Att[]>([]); // pages after the first, loaded on request
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => { try { setErr(null); setMore([]); setRes(await api<Res>(`/projects/${projectId}/attachment-summary`)); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the files"); } }, [projectId]);
   useEffect(() => { void load(); }, [load]);
-  const shown = useMemo(() => (res?.items ?? []).filter((a) => (!kind || (a.ext || "other") === kind) && (!q || `${a.filename} ${a.title ?? ""} ${a.note ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [res, q, kind]);
+  const shown = useMemo(() => [...(res?.items ?? []), ...more].filter((a) => (!kind || (a.ext || "other") === kind) && (!q || `${a.filename} ${a.title ?? ""} ${a.note ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [res, more, q, kind]);
+  async function loadMore() { if (!res) return; setBusy(true); try { const r = await api<Res>(`/projects/${projectId}/attachment-summary?page=${Math.floor((res.items.length + more.length) / 60) + 1}`); setMore((m) => [...m, ...r.items]); } finally { setBusy(false); } }
 
   if (err) return <ErrorState description={err} onRetry={load} />;
   if (!res) return <Skeleton className="h-64" />;
@@ -40,6 +43,7 @@ export default function FilesTab({ projectId }: { projectId: string }) {
         {Object.entries(res.by_type).map(([k, n]) => <button key={k} type="button" onClick={() => setKind(kind === k ? "" : k)} className={cn("h-9 rounded-full px-3.5 text-small font-medium uppercase", kind === k ? "bg-primary text-brand-on" : "bg-surface-2 text-fg-muted hover:bg-surface-3")}>{k} ({n})</button>)}
         <span className="ml-auto text-small text-fg-muted">{res.total} files · {size(res.bytes)}</span>
       </div>
+      {res.items.length + more.length < res.total && <div className="flex justify-center"><button type="button" disabled={busy} onClick={() => void loadMore()} className="rounded-full bg-surface-2 px-5 py-2 text-small font-medium hover:bg-surface-3">{busy ? "Loading…" : `Show more (${res.total - res.items.length - more.length} left)`}</button></div>}
       {shown.length === 0 ? <p className="py-8 text-center text-body text-fg-muted">No file matches.</p> : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {shown.map((a) => {

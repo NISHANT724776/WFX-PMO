@@ -37,9 +37,15 @@ def _rows(db: Session, user: User, today: date, status: Optional[str], health: O
 @router.get("/portfolio")
 def portfolio(as_of: Optional[date] = None, status: Optional[str] = None, health: Optional[str] = None, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     today = as_of or date.today()
+    from app.core import cache
+
+    ckey = ("portfolio", str(user.id), today.isoformat(), status, health)
+    hit = cache.get(ckey)
+    if hit is not None:
+        return hit
     rows = _rows(db, user, today, status, health)
-    return {"as_of": today.isoformat(), "items": rows, "totals": {"projects": len(rows), "red": sum(r["health"] == "red" for r in rows), "amber": sum(r["health"] == "amber" for r in rows),
-                                                                 "green": sum(r["health"] == "green" for r in rows), "late_tasks": sum(r["late"] for r in rows)}}
+    return cache.put(ckey, {"as_of": today.isoformat(), "items": rows, "totals": {"projects": len(rows), "red": sum(r["health"] == "red" for r in rows), "amber": sum(r["health"] == "amber" for r in rows),
+                                                                 "green": sum(r["health"] == "green" for r in rows), "late_tasks": sum(r["late"] for r in rows)}})
 
 
 @router.get("/portfolio.xlsx")

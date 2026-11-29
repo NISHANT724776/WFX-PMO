@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.api.router import api
 from app.config import get_settings
@@ -56,6 +57,7 @@ def create_app() -> FastAPI:
         import email_validator
         email_validator.TEST_ENVIRONMENT = True  # development and tests may use reserved example domains such as *.test; production never does
     app = FastAPI(title="WFX PMO Platform API", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)  # the plan's JSON shrinks to a fraction on the wire
     app.add_middleware(
         CORSMiddleware,
         allow_origins=s.cors_origin_list,

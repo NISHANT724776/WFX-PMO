@@ -88,7 +88,12 @@ def test_full_setup_builds_everything_and_calculates(client, admin):
     assert proj["target_go_live"] is not None
     assert client.get(f"{API}/projects/{pid}/summary", headers=admin).json()["counts"]["total"] == 4
     assert "setup_health" in out
-    assert _post(client, admin, "commit", _wb(GOOD)).status_code in (409, 422)
+    # importing the same file again UPDATES the project: nothing is duplicated and no new sign-ins are made
+    again = _post(client, admin, "commit", _wb(GOOD))
+    assert again.status_code == 200, again.text
+    a = again.json()
+    assert a["mode"] == "updated" and a["credentials"] == [] and a["calculated"]["tasks_created"] == 0 and a["calculated"]["tasks_updated"] == 4
+    assert len(client.get(f"{API}/projects/{pid}/work-items?size=50", headers=admin).json()["items"]) == 4
 
 
 def test_template_downloads_and_previews_clean(client, admin):
@@ -143,3 +148,46 @@ def test_teggra_layout_combines_with_the_fresh_sheets(client, admin):
     sheets["Detailed Project Plan-A"][3][11] = "Something outside this file"
     pv2 = _post(client, admin, "preview", _wb({**sheets, "Project": [sheets["Project"][0], ["MIX-2", *sheets["Project"][1][1:]]]})).json()
     assert pv2["can_commit"], (pv2["blocking"], pv2["issues"][:3])
+
+
+def test_rules_approvals_and_updating_an_existing_project(client, admin):
+    from tests.conftest import settle
+
+    base = _post(client, admin, "commit", _wb(GOOD)).json()
+    pid = base["project"]["id"]
+    settle("vaibhav@setup.example", "nishant@setup.example")
+    cred = {x["email"]: x["password"] for x in base["credentials"]}
+    nh = {"Authorization": "Bearer " + client.post(f"{API}/auth/login", json={"email": "nishant@setup.example", "password": cred["nishant@setup.example"]}).json()["access_token"]}
+    vh = {"Authorization": "Bearer " + client.post(f"{API}/auth/login", json={"email": "vaibhav@setup.example", "password": cred["vaibhav@setup.example"]}).json()["access_token"]}
+    before = {w["title"]: w for w in client.get(f"{API}/projects/{pid}/work-items?size=50", headers=admin).json()["items"]}
+    upd = {k: [list(r) for r in v] for k, v in GOOD.items() if k in ("Users", "Project", "Milestones", "Tasks")}
+    upd["Project"] = [["Code", "Name", "Description"], ["SETUP-1", "", "Now with a description"]]
+    upd["Milestones"].append(["Launch"])
+    upd["Tasks"] = [["Milestone", "Task", "Responsible", "Duration (days)", "Status", "Percent done", "Finish", "Notification users"],
+                    ["Blueprint", "Sign off", "vaibhav@setup.example", "", "done", 100, date(2031, 3, 20), ""],       # an existing task: new owner, done, a later finish
+                    ["Launch", "Go live", "nishant@setup.example", 2, "not_started", "", "", "vaibhav@setup.example"]]  # a new task in a new milestone
+    upd["Rules"] = [["Name", "When", "Status becomes", "Action", "Tell", "Message"], ["Blocked work", "status changed", "blocked", "notify", "nishant@setup.example", "Work is blocked"]]
+    upd["Approvals"] = [["Task", "Approver", "Note"], ["Go live", "nishant@setup.example", "Please approve the launch"]]
+    upd["Register"] = [["Kind", "Title", "Owner", "Impact"], ["risk", "Launch date is tight", "nishant@setup.example", "high"]]
+    del upd["Users"]
+    pv = _post(client, admin, "preview", _wb(upd)).json()
+    assert pv["can_commit"], (pv["blocking"], pv["issues"][:4])
+    assert pv["counts"]["updating"] and any("UPDATED" in i["message"] for i in pv["issues"]) and pv["counts"]["rules"] == 1 and pv["counts"]["approvals"] == 1
+    out = _post(client, admin, "commit", _wb(upd))
+    assert out.status_code == 200, out.text
+    o = out.json()
+    assert o["mode"] == "updated" and o["calculated"]["tasks_updated"] == 1 and o["calculated"]["tasks_created"] == 1 and o["calculated"]["rules"] == 1 and o["calculated"]["approvals"] == 1 and o["calculated"]["register_items"] == 1
+    after = {w["title"]: w for w in client.get(f"{API}/projects/{pid}/work-items?size=50", headers=admin).json()["items"]}
+    assert len(after) == 5 and after["Go live"]["phase_name"] == "Launch"
+    so = after["Sign off"]
+    assert [u["full_name"] for u in so["responsible_users"]] == ["Vaibhav Rao"] and so["status_category"] == "done" and so["percent_complete"] == 100
+    assert (so.get("revised_finish") or so["planned_finish"])[:10] == "2031-03-20" and so["planned_finish"][:10] == before["Sign off"]["planned_finish"][:10]  # the baseline stays; the new date is a revision
+    assert client.get(f"{API}/projects/{pid}", headers=admin).json()["description"] == "Now with a description"
+    rules = client.get(f"{API}/projects/{pid}/rules", headers=admin).json()["items"]
+    assert [r["name"] for r in rules] == ["Blocked work"] and rules[0]["condition"] == {"to_category": "blocked"}
+    ap = client.get(f"{API}/my/approvals", headers=nh).json()["waiting_for_me"]
+    assert [a["task_title"] for a in ap] == ["Go live"]
+    assert any("assigned to you in SETUP-1" in n["title"] for n in client.get(f"{API}/notifications?size=50", headers=vh).json()["items"])  # newly given "Sign off"
+    # a third run changes nothing more (rules, risks and approvals are not duplicated)
+    o3 = _post(client, admin, "commit", _wb(upd)).json()
+    assert o3["calculated"]["rules"] == 0 and o3["calculated"]["register_items"] == 0 and o3["calculated"]["approvals"] == 0 and o3["calculated"]["tasks_created"] == 0

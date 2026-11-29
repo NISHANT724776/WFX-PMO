@@ -13,6 +13,9 @@ Sheets (all optional except where a later sheet needs an earlier one):
   Dependencies Task, Depends on, Lag days
   Details      Task, Item, Responsibility, Planned date, Actual date, Status, Remarks   (the detail grid under a task)
   Register     Kind, Title, Owner, Impact, Likelihood, Due, Mitigation, Task               (risks, issues, decisions, assumptions)
+  Rules        Name, When, Status becomes, Moved later by (days), Milestone, Action, Tell, Message, On   (automation rules)
+  Approvals    Task, Approver, Note                                                                       (asks people to approve tasks)
+  A project whose Code already exists is UPDATED: new milestones, tasks, lines, risks and rules are added, matching tasks are changed, dates go through approved revisions.
   Detailed Project Plan-A   the Teggra plan layout, read as it is (Phase headings become milestones) and combined with the fresh Tasks sheet
 """
 import io
@@ -45,7 +48,11 @@ SHEETS = {
     "Dependencies": ["Task", "Depends on", "Lag days"],
     "Details": ["Task", "Item", "Responsibility", "Planned date", "Actual date", "Status", "Remarks"],
     "Register": ["Kind", "Title", "Owner", "Impact", "Likelihood", "Due", "Mitigation", "Task"],
+    "Rules": ["Name", "When", "Status becomes", "Moved later by (days)", "Milestone", "Action", "Tell", "Message", "On"],
+    "Approvals": ["Task", "Approver", "Note"],
 }
+TRIGGER_WORDS = {"status changed": "status_changed", "finish moved later": "finish_moved_later", "task created": "task_created"}
+CATEGORIES = ("not_started", "in_progress", "done", "blocked", "cancelled")
 OWN_SHEETS = [*SHEETS, teggra_template.SHEET]  # sheets the Master Import must leave alone
 DETAIL_COLUMNS = [{"key": "item", "label": "Item", "type": "text"}, {"key": "who", "label": "Responsibility", "type": "person"}, {"key": "planned", "label": "Planned date", "type": "date"},
                   {"key": "actual", "label": "Actual date", "type": "date"}, {"key": "status", "label": "Status", "type": "select", "options": ["Open", "In progress", "Done", "Blocked"]},
@@ -117,7 +124,7 @@ def _get(d: dict, col: str) -> Any:
 # ------------------------------------------------------------------------------------------------ parse and check
 def parse(db: Session, grids: list, mrep: dict | None) -> dict:
     """Reads every sheet, checks it against the database and against this same file, and returns what would be created plus the issues."""
-    P: dict[str, Any] = {"issues": [], "users": [], "team": None, "calendar": None, "project": None, "milestones": [], "tasks": [], "deps": [], "found": {}}
+    P: dict[str, Any] = {"issues": [], "users": [], "team": None, "calendar": None, "project": None, "milestones": [], "tasks": [], "deps": [], "found": {}, "rules": [], "approvals": []}
     add = lambda sev, sheet, row, col, msg: P["issues"].append({"severity": sev, "sheet": sheet, "row": row, "column": col, "message": msg})  # noqa: E731
 
     def planned(entity: str) -> set[str]:
@@ -240,13 +247,21 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
               "products": _list(_get(r, "Products")), "sites": _list(_get(r, "Sites")), "departments": _list(_get(r, "Departments")), "start": _date(_get(r, "Start")), "go_live": _date(_get(r, "Go-live")),
               "grace": 0, "date_rule": _s(_get(r, "Date rule")) or "pm_applies", "status": (_s(_get(r, "Status")) or "DRAFT").upper().replace(" ", "_"), "description": _s(_get(r, "Description")) or None,
               "stage": _s(_get(r, "Stage")) or None, "primary_site": _s(_get(r, "Primary site")), "_row": r["_row"]}
-        if not pr["name"]:
+        existing = db.scalar(select(Project).where(func.lower(Project.code) == pr["code"].lower())) if pr["code"] else None
+        update = existing is not None
+        pr["update"], pr["existing_id"] = update, existing.id if existing else None
+        pr["has"] = {"grace": _get(r, "Grace days") not in (None, ""), "date_rule": bool(_s(_get(r, "Date rule"))), "status": bool(_s(_get(r, "Status")))}
+        if not pr["name"] and not update:
             add("error", "Project", r["_row"], "Name", "The project needs a name.")
         if pr["code"] and not re.fullmatch(r"[A-Za-z0-9._-]{1,50}", pr["code"]):
             add("error", "Project", r["_row"], "Code", "Project code may use letters, numbers, - _ . only.")
-        if pr["code"] and db.scalar(select(Project.id).where(func.lower(Project.code) == pr["code"].lower())):
-            add("error", "Project", r["_row"], "Code", f"A project with code '{pr['code']}' already exists.")
-        if not pr["customer"] or (db.scalar(select(Customer.id).where((func.lower(Customer.code) == pr["customer"].lower()) | (func.lower(Customer.name) == pr["customer"].lower()))) is None and _n(pr["customer"]) not in planned("customers")):
+        if update:
+            P["issues"].append({"severity": "warning", "sheet": "Project", "row": r["_row"], "column": "Code", "message": f"Project {existing.code} already exists, so it will be UPDATED: new things are added and matching tasks are changed."})
+            if pr["customer"]:
+                cu = _find(db, Customer, pr["customer"])
+                if cu is None or cu.id != existing.customer_id:
+                    add("error", "Project", r["_row"], "Customer", "A project's customer cannot be changed by the workbook.")
+        elif not pr["customer"] or (db.scalar(select(Customer.id).where((func.lower(Customer.code) == pr["customer"].lower()) | (func.lower(Customer.name) == pr["customer"].lower()))) is None and _n(pr["customer"]) not in planned("customers")):
             add("error", "Project", r["_row"], "Customer", f"Customer '{pr['customer']}' does not exist and is not on the Customers sheet." if pr["customer"] else "The project needs a customer.")
         for col, key in (("Start", "start"), ("Go-live", "go_live")):
             if _get(r, col) not in (None, "") and pr[key] is None:
@@ -478,6 +493,63 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
         if tk and len(link) != 1:
             add("error", "Register", r["_row"], "Task", f"'{tk}' " + ("is not on the Tasks sheet." if not link else "matches more than one task."))
         P["register"].append({"kind": kind, "title": _s(_get(r, "Title")), "owner": em, "impact": lv["Impact"], "likelihood": lv["Likelihood"], "due": due, "response": _s(_get(r, "Mitigation")) or None, "task": link[0] if len(link) == 1 else None})
+    # ---- automation rules
+    rows, P["found"]["Rules"] = table(grids, "Rules")
+    known_ms = {_n(m) for m in P["milestones"]}
+    if P["project"] and P["project"]["update"]:
+        known_ms |= {_n(ph.name) for ph in db.scalars(select(ProjectPhase).where(ProjectPhase.project_id == P["project"]["existing_id"]))}
+    for r in rows:
+        nm = _s(_get(r, "Name"))
+        trig = TRIGGER_WORDS.get(_n(_get(r, "When")).replace("_", " "))
+        act = _n(_get(r, "Action")).replace(" ", "_")
+        if len(nm) < 2:
+            add("error", "Rules", r["_row"], "Name", "Each rule needs a name.")
+            continue
+        if trig is None:
+            add("error", "Rules", r["_row"], "When", "When must be: status changed, finish moved later or task created.")
+            continue
+        if act not in ("notify", "flag_risk"):
+            add("error", "Rules", r["_row"], "Action", "Action must be notify or flag risk.")
+            continue
+        cond: dict = {}
+        to = _s(_get(r, "Status becomes")).lower().replace(" ", "_")
+        if trig == "status_changed" and to:
+            if to not in CATEGORIES:
+                add("error", "Rules", r["_row"], "Status becomes", f"Status must be one of: {', '.join(CATEGORIES)}.")
+            cond["to_category"] = to
+        if trig == "finish_moved_later":
+            try:
+                cond["min_days"] = int(float(_get(r, "Moved later by (days)") or 1))
+                if not 1 <= cond["min_days"] <= 365:
+                    raise ValueError
+            except (TypeError, ValueError):
+                add("error", "Rules", r["_row"], "Moved later by (days)", "Use a whole number from 1 to 365.")
+        ms = _s(_get(r, "Milestone"))
+        if ms and _n(ms) not in known_ms:
+            add("error", "Rules", r["_row"], "Milestone", f"Milestone '{ms}' is not in this file or the project.")
+        tell = []
+        for x in _list(_get(r, "Tell")):
+            em = person(x)
+            if em is None:
+                add("error", "Rules", r["_row"], "Tell", f"'{x}' is not a known user.")
+            else:
+                tell.append(em)
+        if act == "notify" and not tell:
+            add("error", "Rules", r["_row"], "Tell", "A notify rule needs at least one person to tell.")
+        P["rules"].append({"name": nm, "trigger": trig, "condition": cond, "milestone": ms or None, "action": act, "tell": tell, "message": _s(_get(r, "Message")) or None,
+                           "enabled": _n(_get(r, "On")) not in ("no", "false", "0", "off")})
+    # ---- approvals
+    rows, P["found"]["Approvals"] = table(grids, "Approvals")
+    for r in rows:
+        tk, who = _s(_get(r, "Task")), _s(_get(r, "Approver"))
+        hit = by_name.get(_n(tk), [])
+        em = person(who) if who else None
+        if len(hit) != 1:
+            add("error", "Approvals", r["_row"], "Task", f"'{tk}' " + ("is not on the Tasks sheet." if not hit else "matches more than one task; give each a unique name."))
+        elif em is None:
+            add("error", "Approvals", r["_row"], "Approver", f"'{who}' is not a known user." if who else "Each request needs an approver.")
+        else:
+            P["approvals"].append({"task": hit[0], "approver": em, "note": _s(_get(r, "Note")) or None})
     return P
 
 
@@ -583,7 +655,7 @@ def analyze(db: Session, user: User, filename: str, data: bytes, cfg: dict | Non
               "calendar": bool(P["calendar"]), "holidays": len(P["calendar"]["holidays"]) if P["calendar"] else 0, "project": bool(P["project"]), "milestones": len(P["milestones"]),
               "tasks": len(P["tasks"]), "subtasks": sum(1 for t in P["tasks"] if t["parent"]), "dependencies": len(P["deps"]),
               "assigned": sum(1 for t in P["tasks"] if t["responsible"]), "unassigned": sum(1 for t in P["tasks"] if not t["responsible"]),
-              "teggra_rows": sum(1 for t in P["tasks"] if t.get("source") == "teggra"), "details": sum(len(t["details"]) for t in P["tasks"]), "register": len(P["register"])}
+              "teggra_rows": sum(1 for t in P["tasks"] if t.get("source") == "teggra"), "rules": len(P["rules"]), "approvals": len(P["approvals"]), "updating": bool(P["project"] and P["project"]["update"]), "details": sum(len(t["details"]) for t in P["tasks"]), "register": len(P["register"])}
     needs = any(sh["summary"].get("create", 0) or sh["summary"].get("update", 0) for sh in entity_sheets)
     return {"masters": {"sheets": entity_sheets, "can_commit": mrep["can_commit"], "rejected": mrep["rejected"], "needs_commit": needs}, "counts": counts, "issues": P["issues"][:300], "blocking": blocking, "can_commit": not blocking}
 
@@ -687,46 +759,106 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
             db.flush()
             db.refresh(cal)  # so the working-day maths below sees the weekly offs and holidays just added
         out: dict[str, Any] = {"users": len(P["users"]), "team": team.name if team else None, "calendar": cal.name if cal else None}
-        # ---- project
+        # ---- project: created, or (when the code already exists) updated
         if P["project"]:
+            from app.api.hierarchy import _grant_if_missing
+            from app.api.rollup import _move
+            from app.models import AutomationRule, ProjectLocation, ProjectProduct, TaskApproval, WorkItemPerson
+
             pr = P["project"]
-            cust = _find(db, Customer, pr["customer"])
-            owner = user_of(person_email(P, db, pr["owner"])) if pr["owner"] else None
-            code = pr["code"] or next_code(db, Project, "PRJ")
+            update = pr["update"]
             tteam = team if (team and pr["team"] and _n(team.name) == _n(pr["team"])) else (db.scalar(select(HierarchyTeam).where(func.lower(HierarchyTeam.name) == pr["team"].lower())) if pr["team"] else team)
             tcal = cal if (cal and pr["calendar"] and _n(cal.name) == _n(pr["calendar"])) else (db.scalar(select(Calendar).where(func.lower(Calendar.name) == pr["calendar"].lower())) if pr["calendar"] else cal)
-            project = Project(code=code, name=pr["name"], customer_id=cust.id, manager_id=owner.id if owner else None, start_date=pr["start"], target_go_live=pr["go_live"],
-                              delay_grace_days=pr["grace"], calendar_id=tcal.id if tcal else None, status=pr["status"], created_by=user.id, date_rule=pr["date_rule"], description=pr["description"],
-                              primary_location_id=_find(db, Location, pr["primary_site"]).id if pr["primary_site"] else None)
-            db.add(project)
-            db.flush()
-            _set_children(db, project, [_find(db, Product, x).id for x in pr["products"]], [_find(db, Location, x).id for x in pr["sites"]])
-            _set_departments(db, project, [_find(db, Department, x).id for x in pr["departments"]])
-            _ensure_membership(db, owner, project.id)
-            db.flush()  # so the access checks below see the owner's grant and do not add it twice
-            db.add(ProjectWorkspace(project_id=project.id))
-            if tteam is not None:
-                link_team(db, project, tteam.id)
-                db.flush()
+            owner = user_of(person_email(P, db, pr["owner"])) if pr["owner"] else None
             everyone = {u.id for u in by_email.values() if u is not None}
             for t in P["tasks"]:
                 for em in t["responsible"] + t["notification"]:
                     everyone.add(user_of(em).id)
-            seed_for_new_project(db, project, list(everyone), None)
-            db.flush()
+            for ap in P["approvals"]:
+                everyone.add(user_of(ap["approver"]).id)
+            for ru in P["rules"]:
+                for em in ru["tell"]:
+                    everyone.add(user_of(em).id)
+            prod_ids = [_find(db, Product, x).id for x in pr["products"]]
+            site_ids = [_find(db, Location, x).id for x in pr["sites"]]
+            dept_ids = [_find(db, Department, x).id for x in pr["departments"]]
+            if update:
+                project = db.get(Project, pr["existing_id"])
+                if pr["name"]:
+                    project.name = pr["name"]
+                if owner is not None:
+                    project.manager_id = owner.id
+                    _ensure_membership(db, owner, project.id)
+                if pr["start"]:
+                    project.start_date = pr["start"]
+                if pr["go_live"]:
+                    project.target_go_live = pr["go_live"]
+                if pr["has"]["grace"]:
+                    project.delay_grace_days = pr["grace"]
+                if pr["has"]["date_rule"]:
+                    project.date_rule = pr["date_rule"]
+                if pr["has"]["status"]:
+                    project.status = pr["status"]
+                if pr["description"]:
+                    project.description = pr["description"]
+                if pr["primary_site"]:
+                    project.primary_location_id = _find(db, Location, pr["primary_site"]).id
+                if tcal is not None:
+                    project.calendar_id = tcal.id
+                if prod_ids or site_ids:  # what the sheet lists is ADDED to what the project already has
+                    _set_children(db, project, list({*(x.product_id for x in project.products), *prod_ids}), list({*db.scalars(select(ProjectLocation.location_id).where(ProjectLocation.project_id == project.id)), *site_ids}))
+                if dept_ids:
+                    from app.api.projects import _dept_ids
+
+                    _set_departments(db, project, list({*_dept_ids(db, project), *dept_ids}))
+                db.flush()
+                if tteam is not None and project.team_id != tteam.id:
+                    link_team(db, project, tteam.id)
+                for uid in everyone:
+                    _grant_if_missing(db, project, db.get(User, uid))
+                db.flush()
+            else:
+                cust = _find(db, Customer, pr["customer"])
+                code = pr["code"] or next_code(db, Project, "PRJ")
+                project = Project(code=code, name=pr["name"], customer_id=cust.id, manager_id=owner.id if owner else None, start_date=pr["start"], target_go_live=pr["go_live"],
+                                  delay_grace_days=pr["grace"], calendar_id=tcal.id if tcal else None, status=pr["status"], created_by=user.id, date_rule=pr["date_rule"], description=pr["description"],
+                                  primary_location_id=_find(db, Location, pr["primary_site"]).id if pr["primary_site"] else None)
+                db.add(project)
+                db.flush()
+                _set_children(db, project, prod_ids, site_ids)
+                _set_departments(db, project, dept_ids)
+                _ensure_membership(db, owner, project.id)
+                db.flush()  # so the access checks below see the owner's grant and do not add it twice
+                db.add(ProjectWorkspace(project_id=project.id))
+                if tteam is not None:
+                    link_team(db, project, tteam.id)
+                    db.flush()
+                seed_for_new_project(db, project, list(everyone), None)
+                db.flush()
             # ---- milestones and tasks
-            phase_of: dict[str, ProjectPhase] = {}
-            for i, m in enumerate(P["milestones"], 1):
-                ph = ProjectPhase(project_id=project.id, name=m, sort_order=i)
-                db.add(ph)
-                phase_of[_n(m)] = ph
+            phase_of: dict[str, ProjectPhase] = {_n(ph.name): ph for ph in db.scalars(select(ProjectPhase).where(ProjectPhase.project_id == project.id))} if update else {}
+            top = max((ph.sort_order or 0 for ph in phase_of.values()), default=0)
+            for m in P["milestones"]:
+                if _n(m) not in phase_of:
+                    top += 1
+                    phase_of[_n(m)] = ProjectPhase(project_id=project.id, name=m, sort_order=top)
+                    db.add(phase_of[_n(m)])
             db.flush()
             cal_w = project_workcal(db, project)
+            existing_tasks = {(w.phase_id, _n(w.title)): w for w in db.scalars(select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.deleted_at.is_(None)))} if update else {}
             made: dict[int, WorkItem] = {}
-            order = 0
+            old_resp: dict[int, set] = {}
+            order = db.scalar(select(func.max(WorkItem.sort_order)).where(WorkItem.project_id == project.id)) or 0
             for t in P["tasks"]:
+                ph = phase_of[_n(t["milestone"])]
+                w = existing_tasks.get((ph.id, _n(t["title"])))
+                if w is not None:
+                    t["_existing"] = True
+                    made[id(t)] = w
+                    old_resp[id(t)] = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "responsible")))
+                    continue
                 order += 1
-                w = WorkItem(project_id=project.id, match_key="", sort_order=order, phase_id=phase_of[_n(t["milestone"])].id, title=t["title"], kind="task", remarks=t["remarks"],
+                w = WorkItem(project_id=project.id, match_key="", sort_order=order, phase_id=ph.id, title=t["title"], kind="task", remarks=t["remarks"],
                              responsible_party=t["owner_type"], duration_days=t["duration"], location_label=t["location"], delivery_mode=t["mode"],
                              actual_start=t["a_start"], actual_finish=t["a_finish"], percent_complete=t["percent"], dependencies_text=t["dep_text"], product_id=_find(db, Product, t["product"]).id if t["product"] else None)
                 _apply_status(db, w, t["status"])
@@ -741,7 +873,12 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
             for d in P["deps"]:
                 preds.setdefault(id(d["task"]), []).append(d)
             done: set[int] = set()
-            calc = {"from_duration": 0, "after_predecessor": 0, "pushed": 0, "snapped": 0}
+            calc = {"from_duration": 0, "after_predecessor": 0, "pushed": 0, "snapped": 0, "tasks_created": 0, "tasks_updated": 0, "dates_revised": 0}
+            for t in P["tasks"]:
+                if t.get("_existing"):  # an existing task keeps its dates for the maths below; the sheet's own dates are applied as approved date revisions
+                    w = made[id(t)]
+                    t["_s"], t["_f"] = (w.revised_start or w.planned_start), (w.revised_finish or w.planned_finish)
+                    done.add(id(t))
 
             def schedule(t: dict, stack: tuple = ()) -> None:
                 if id(t) in done:
@@ -779,34 +916,101 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
                 done.add(id(t))
             for t in P["tasks"]:
                 schedule(t)
+            new_resp: dict[int, set] = {}
             for t in P["tasks"]:
                 w = made[id(t)]
-                w.planned_start, w.planned_finish = t["_s"], t["_f"]
+                if t.get("_existing"):
+                    calc["tasks_updated"] += 1
+                    if t["status"] and (t["status"] != (w.status_category or "not_started")):
+                        _apply_status(db, w, t["status"])
+                    for attr, key in (("remarks", "remarks"), ("responsible_party", "owner_type"), ("location_label", "location"), ("delivery_mode", "mode"), ("actual_start", "a_start"),
+                                      ("actual_finish", "a_finish"), ("percent_complete", "percent"), ("duration_days", "duration")):
+                        if t[key] is not None:
+                            setattr(w, attr, t[key])
+                    if t["product"]:
+                        w.product_id = _find(db, Product, t["product"]).id
+                    want = [("planned_start", _snap_dates(db, project, d=t["start"])[0]["d"]) if t["start"] else None, ("planned_finish", _snap_dates(db, project, d=t["finish"])[0]["d"]) if t["finish"] else None]
+                    cur = {"planned_start": w.revised_start or w.planned_start, "planned_finish": w.revised_finish or w.planned_finish}
+                    changes = [c for c in want if c and cur[c[0]] != c[1]]
+                    if changes:
+                        _move(db, user, project, w, changes, "Setup workbook update", True)
+                        calc["dates_revised"] += len(changes)
+                else:
+                    calc["tasks_created"] += 1
+                    w.planned_start, w.planned_finish = t["_s"], t["_f"]
                 if t["responsible"]:
                     set_people(db, w, "responsible", [user_of(e).id for e in t["responsible"]])
                 if t["notification"]:
                     set_people(db, w, "notification", [user_of(e).id for e in t["notification"]])
+                new_resp[id(t)] = {user_of(e).id for e in t["responsible"]} - old_resp.get(id(t), set())
+            db.flush()
+            have_pairs = {(a, b) for a, b in db.execute(select(WorkItemDependency.predecessor_id, WorkItemDependency.successor_id).where(WorkItemDependency.project_id == project.id))}
             for d in P["deps"]:
-                db.add(WorkItemDependency(project_id=project.id, predecessor_id=made[id(d["pred"])].id, successor_id=made[id(d["task"])].id, lag_days=d["lag"]))
-            # ---- detail grids under the tasks
+                key = (made[id(d["pred"])].id, made[id(d["task"])].id)
+                if key not in have_pairs:
+                    have_pairs.add(key)
+                    db.add(WorkItemDependency(project_id=project.id, predecessor_id=key[0], successor_id=key[1], lag_days=d["lag"]))
+            # ---- detail grids under the tasks (lines already there are left alone)
             n_details = 0
             for t in P["tasks"]:
                 if not t["details"]:
                     continue
-                sh = TaskDetailSheet(work_item_id=made[id(t)].id, project_id=project.id, title="Details", columns=DETAIL_COLUMNS)
-                db.add(sh)
-                db.flush()
-                for i, d in enumerate(t["details"], 1):
+                w = made[id(t)]
+                sh = db.scalar(select(TaskDetailSheet).where(TaskDetailSheet.work_item_id == w.id))
+                if sh is None:
+                    sh = TaskDetailSheet(work_item_id=w.id, project_id=project.id, title="Details", columns=DETAIL_COLUMNS)
+                    db.add(sh)
+                    db.flush()
+                have = {_n((r.data or {}).get("item")) for r in db.scalars(select(TaskDetailRow).where(TaskDetailRow.sheet_id == sh.id))}
+                nxt = (db.scalar(select(func.max(TaskDetailRow.sort_order)).where(TaskDetailRow.sheet_id == sh.id)) or 0) + 1
+                for d in t["details"]:
+                    if _n(d["item"]) in have:
+                        continue
                     data_row = {"item": d["item"], "who": str(user_of(d["who"]).id) if d["who"] else None, "planned": d["planned"].isoformat() if d["planned"] else None,
                                 "actual": d["actual"].isoformat() if d["actual"] else None, "status": d["status"], "remarks": d["remarks"]}
-                    db.add(TaskDetailRow(sheet_id=sh.id, sort_order=i, data={k: v for k, v in data_row.items() if v is not None}))
+                    db.add(TaskDetailRow(sheet_id=sh.id, sort_order=nxt, data={k: v for k, v in data_row.items() if v is not None}))
+                    nxt += 1
                     n_details += 1
-            # ---- risks, issues, decisions and assumptions
+            # ---- risks, issues, decisions and assumptions (an item with the same kind and title is not added twice)
+            have_reg = {(r.kind, _n(r.title)) for r in db.scalars(select(RegisterItem).where(RegisterItem.project_id == project.id))}
+            n_reg = 0
             for it in P["register"]:
+                if (it["kind"], _n(it["title"])) in have_reg:
+                    continue
                 db.add(RegisterItem(project_id=project.id, kind=it["kind"], title=it["title"], status=REGISTER_STATUS[it["kind"]], impact=it["impact"], likelihood=it["likelihood"],
                                     owner_user_id=user_of(it["owner"]).id if it["owner"] else None, due_date=it["due"], response=it["response"], work_item_id=made[id(it["task"])].id if it["task"] else None, created_by=user.id))
-            calc_extra = {"detail_lines": n_details, "register_items": len(P["register"])}
-            # ---- the project's own dates follow the plan when the sheet left them blank
+                n_reg += 1
+            # ---- automation rules (matched by name; an existing rule is left as it is)
+            from app.api.automation import _clean as clean_rule
+
+            n_rules = 0
+            have_rules = {_n(r.name) for r in db.scalars(select(AutomationRule).where(AutomationRule.project_id == project.id))}
+            for ru in P["rules"]:
+                if _n(ru["name"]) in have_rules:
+                    continue
+                cond = dict(ru["condition"])
+                if ru["milestone"]:
+                    cond["phase_id"] = str(phase_of[_n(ru["milestone"])].id)
+                params = {"user_ids": [str(user_of(e).id) for e in ru["tell"]], "message": ru["message"] or ""} if ru["action"] == "notify" else {"title": ru["message"] or ru["name"]}
+                cond, params = clean_rule(db, project.id, ru["trigger"], ru["action"], cond, params)
+                db.add(AutomationRule(project_id=project.id, name=ru["name"], trigger=ru["trigger"], condition=cond, action=ru["action"], params=params, enabled=1 if ru["enabled"] else 0, created_by=user.id))
+                n_rules += 1
+            # ---- approvals: ask people to approve tasks (one open request per task and person)
+            n_appr = 0
+            for ap in P["approvals"]:
+                w, approver = made[id(ap["task"])], user_of(ap["approver"])
+                if approver.id == user.id:
+                    result["warnings"].append(f"'{ap['task']['title']}': you cannot ask yourself for approval, so that request was skipped.")
+                    continue
+                if db.scalar(select(TaskApproval.id).where(TaskApproval.work_item_id == w.id, TaskApproval.approver_user_id == approver.id, TaskApproval.status == "pending")):
+                    continue
+                a = TaskApproval(project_id=project.id, work_item_id=w.id, requested_by=user.id, approver_user_id=approver.id, status="pending", request_note=ap["note"])
+                db.add(a)
+                db.flush()
+                notify(db, approver, "approval", f"{user.full_name or user.email} asks you to approve: {w.title}", ap["note"] or "Please open the task and approve or reject it.", f"/projects/{project.id}?tab=Plan&task={w.id}", project.id, w.id)
+                n_appr += 1
+            calc_extra = {"detail_lines": n_details, "register_items": n_reg, "rules": n_rules, "approvals": n_appr}
+            # ---- the project's own dates follow the plan when they are still blank
             starts = [t["_s"] for t in P["tasks"] if t.get("_s")]
             ends = [t["_f"] for t in P["tasks"] if t.get("_f")]
             if starts and project.start_date is None:
@@ -815,13 +1019,14 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
             if ends and project.target_go_live is None:
                 project.target_go_live = max(ends)
                 calc["project_go_live"] = max(ends).isoformat()
-            # ---- one notice per person, not one per task
+            # ---- one notice per person, not one per task (only for people newly given work)
             tell: dict[uuid.UUID, dict[str, list[str]]] = {}
             for t in P["tasks"]:
-                for em in t["responsible"]:
-                    tell.setdefault(user_of(em).id, {"r": [], "n": []})["r"].append(t["title"])
-                for em in t["notification"]:
-                    tell.setdefault(user_of(em).id, {"r": [], "n": []})["n"].append(t["title"])
+                for uid in new_resp.get(id(t), set()):
+                    tell.setdefault(uid, {"r": [], "n": []})["r"].append(t["title"])
+                if not t.get("_existing"):
+                    for em in t["notification"]:
+                        tell.setdefault(user_of(em).id, {"r": [], "n": []})["n"].append(t["title"])
             for uid, v in tell.items():
                 if uid == user.id:
                     continue
@@ -830,11 +1035,12 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
                     notify(db, u, "assignment", f"{len(v['r'])} task{'s' if len(v['r']) != 1 else ''} assigned to you in {project.code}", f"{user.full_name} made you responsible for: " + ", ".join(v["r"][:6]) + (f" and {len(v['r']) - 6} more" if len(v["r"]) > 6 else "") + ".", "/my-tasks", project.id)
                 if v["n"]:
                     notify(db, u, "assignment", f"You will follow {len(v['n'])} task{'s' if len(v['n']) != 1 else ''} in {project.code}", f"{user.full_name} added you as a notification user on: " + ", ".join(v["n"][:6]) + (f" and {len(v['n']) - 6} more" if len(v["n"]) > 6 else "") + ".", "/my-tasks", project.id)
-            if pr["stage"]:
+            if pr["stage"] and (not update or pr["stage"] != project.current_stage):
                 from app.api.governance import set_stage
 
                 set_stage(db, user, project, pr["stage"], "Set by the setup workbook")
-            write_audit(db, user, "create", "project", project.id, after={"code": project.code, "source": "setup_workbook", "tasks": len(P["tasks"]), "users_created": len(result["credentials"])})
+            write_audit(db, user, "update" if update else "create", "project", project.id, after={"code": project.code, "source": "setup_workbook", "tasks": len(P["tasks"]), "users_created": len(result["credentials"])})
+            out["mode"] = "updated" if update else "created"
             out["project"] = {"id": str(project.id), "code": project.code, "name": project.name}
             out["calculated"] = {**calc, **calc_extra}
             out["tasks"] = len(P["tasks"])
@@ -883,6 +1089,8 @@ def template_xlsx() -> bytes:
                   ["Build", "Load opening balances", "Configure masters", "vaibhav@example.com", "", "WFX", "", "", "", 5, "not_started", "", "", "", "", "", "", ""],
                   ["UAT and go-live", "User acceptance testing", "", "nishant@example.com", "", "Customer", "", "", "", 10, "not_started", "", "", "", "", "", "", "Configure masters +2"]],
         "Details": [["Collect requirements", "Finance requirements", "vaibhav@example.com", date(2026, 2, 6), "", "In progress", ""], ["Collect requirements", "Warehouse requirements", "vaibhav@example.com", date(2026, 2, 10), "", "Open", ""]],
+        "Rules": [["Tell me when work is blocked", "status changed", "blocked", "", "", "notify", "nishant@example.com", "A task was blocked", "yes"], ["Date slips", "finish moved later", "", 3, "", "flag risk", "", "Schedule slipped", "yes"]],
+        "Approvals": [["Sign off blueprint", "nishant@example.com", "Please confirm the blueprint is complete"]],
         "Register": [["risk", "Customer sign-off may slip past UAT start", "nishant@example.com", "high", "medium", date(2026, 3, 1), "Agree a sign-off date at kickoff", "Sign off blueprint"], ["decision", "Use the standard chart of accounts", "nishant@example.com", "", "", "", "", ""]],
         "Dependencies": [["Sign off blueprint", "Collect requirements", 0], ["Configure masters", "Sign off blueprint", 0], ["User acceptance testing", "Configure masters", 2]],
     }
@@ -906,6 +1114,8 @@ def template_xlsx() -> bytes:
     dv("Users", 3, list(ACCOUNT_TYPES))
     dv("Tasks", 6, list(OWNER_TYPES))
     dv("Tasks", 11, list(STATUSES))
+    dv("Rules", 2, list(TRIGGER_WORDS))
+    dv("Rules", 6, ["notify", "flag risk"])
     dv("Project", 13, ["pm_applies", "always_request"])
     dv("Project", 14, list(PROJECT_STATUS))
     tg = wb.create_sheet(teggra_template.SHEET)  # the Teggra layout, optional: use it instead of, or together with, the Tasks sheet
@@ -929,6 +1139,7 @@ def template_xlsx() -> bytes:
         "   Dates always move off weekends and holidays of the project's calendar. A task that would start before its predecessor ends is pushed later.",
         "4. Responsible people get a notice (one per person, not per task). Notification users are told when the task changes.",
         "5. New users get a random password shown once after the import; they must change it at first sign-in.",
+        "5b. Rules (automation) and Approvals (asks people to approve tasks) are optional sheets. If the Project Code already exists, the file UPDATES that project instead of creating a new one.",
         "6. Upload under Smart Import > Full setup. The preview checks everything and writes nothing. Create does it all in one go, or nothing.",
         "7. Dashboards, the project summary, reports and My Tasks fill in by themselves from the data.",
     ]:
