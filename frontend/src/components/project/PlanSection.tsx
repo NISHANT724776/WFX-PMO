@@ -12,8 +12,8 @@ export default function PlanSection({ projectId, products, onChanged, initialSub
   const [sub, setSub] = useState<"plan" | "weekly">(initialSub);
   return (
     <>
-      <div className="mb-4 inline-flex rounded-lg bg-slate-100 p-0.5" role="tablist" aria-label="Plan views">
-        {SUBS.map((s) => <button key={s.key} role="tab" aria-selected={sub === s.key} onClick={() => setSub(s.key)} className={`whitespace-nowrap rounded-md px-4 py-1 text-sm transition-colors duration-150 ${sub === s.key ? "bg-white font-medium text-blue-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{s.label}</button>)}
+      <div className="mb-4 inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Plan views">
+        {SUBS.map((s) => <button key={s.key} role="tab" aria-selected={sub === s.key} onClick={() => setSub(s.key)} className={`whitespace-nowrap rounded-ctl px-4 py-1 text-sm transition-colors duration-150 ${sub === s.key ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{s.label}</button>)}
       </div>
       {sub === "plan" ? <PlanTab projectId={projectId} products={products} onChanged={onChanged} /> : <Dashboards projectId={projectId} products={products} onChanged={onChanged} kinds={["next-week"]} initialKind="next-week" />}
     </>

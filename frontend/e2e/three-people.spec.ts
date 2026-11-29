@@ -69,3 +69,51 @@ test("a person saves their notification settings and they stay", async ({ page }
   await page.reload();
   await expect(page.getByRole("switch", { name: "Progress on work I follow: E-mail" })).not.toBeChecked();
 });
+
+test("a team member who opens an admin page gets a clear no-access page", async ({ page }) => {
+  await signIn(page, "vaibhav@wfx.test");
+  await page.goto("/admin/users");
+  await expect(page.getByText(/You do not have access to users and access/i)).toBeVisible();
+  await expect(page.getByText(/Missing permission/)).toHaveCount(0);
+});
+
+test("Vaibhav says he is blocked, with a reason, and Nishant is told why", async ({ browser }) => {
+  const v = await browser.newContext();
+  const vp = await v.newPage();
+  await signIn(vp, "vaibhav@wfx.test");
+  await vp.goto("/my-tasks");
+  await vp.getByRole("button", { name: /I am blocked on Review the totals/i }).click();
+  await vp.getByLabel("Reason").fill("Waiting for the customer to confirm the scope");
+  await vp.getByRole("button", { name: "Mark as blocked" }).click();
+  await expect(vp.getByText(/Marked as blocked/)).toBeVisible();
+  const n = await browser.newContext();
+  const np = await n.newPage();
+  await signIn(np, "nishant@wfx.test");
+  await np.goto("/notifications");
+  await expect(np.getByText(/Vaibhav is blocked on 'Review the totals'/)).toBeVisible();
+  await v.close();
+  await n.close();
+});
+
+test("the portfolio report lists the project and opens a status report", async ({ page }) => {
+  await signIn(page, "nishant@wfx.test");
+  await page.goto("/reports");
+  await expect(page.getByText("E2E-1 · E2E Project")).toBeVisible();
+  await page.getByRole("link", { name: /Status report/ }).first().click();
+  await expect(page.getByText(/Project status report/)).toBeVisible();
+});
+
+test("search finds a task from anywhere", async ({ page }) => {
+  await signIn(page, "nishant@wfx.test");
+  await page.goto("/my-tasks");
+  await page.getByRole("button", { name: /Search or open the command palette/ }).click();
+  await page.getByPlaceholder(/Search tasks/).fill("sign-off");
+  await expect(page.getByRole("option", { name: /Prepare the sign-off pack/ })).toBeVisible();
+});
+
+test("a customer sees progress but not the internal tabs", async ({ page }) => {
+  await signIn(page, "customer@wfx.test");
+  await page.goto(`/projects/${project()}`);
+  await expect(page.getByRole("tab", { name: /Summary/ })).toBeVisible();
+  for (const hidden of [/Rules/, /Register/, /Files/]) await expect(page.getByRole("tab", { name: hidden })).toHaveCount(0);
+});

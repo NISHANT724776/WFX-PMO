@@ -102,6 +102,7 @@ class ProjectPatch(BaseModel):
     go_live_date: Optional[date] = Field(None, validation_alias=AliasChoices("go_live_date", "target_go_live"))
     grace_days: Optional[int] = Field(None, validation_alias=AliasChoices("grace_days", "delay_grace_days"))
     calendar_id: Optional[uuid.UUID] = None
+    team_id: Optional[uuid.UUID] = None  # the hierarchy team; its people get access to the project
     status: Optional[Status] = None
     current_stage: Optional[str] = Field(None, max_length=200)
     code: Optional[str] = None  # accepted only so that a change can be refused with a clear message
@@ -424,6 +425,10 @@ def update_project(project_id: uuid.UUID, body: ProjectPatch, db: Session = Depe
     _set_children(db, p, d["product_ids"], d["location_ids"])
     _set_departments(db, p, d["department_ids"])
     _ensure_membership(db, ctx["owner"], p.id)
+    if "team_id" in data and data["team_id"] != p.team_id:  # changing the team later gives its people access, as at creation
+        from app.api.hierarchy import link_team
+
+        link_team(db, p, data["team_id"])
     p.version += 1
     db.flush()
     db.refresh(p)

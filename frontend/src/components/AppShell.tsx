@@ -13,7 +13,9 @@ import { Topbar } from "@/components/shell/Topbar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToastProvider } from "@/components/ui/toast";
 import { UnsavedProvider } from "@/components/Unsaved";
+import { PermissionDenied } from "@/components/ui/states";
 import { useAuth } from "@/lib/auth";
+import { denied } from "@/lib/route-access";
 
 // the palette (and cmdk) load the first time it is opened, not with the page
 const CommandPalette = dynamic(() => import("@/components/shell/CommandPalette"), { ssr: false });
@@ -28,7 +30,7 @@ function store(key: string, value?: string): string | null {
 
 /** Sidebar, top bar, command palette and shortcuts around every signed-in page. It stays mounted while pages change. */
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const { me, loading, gate, endReason } = useAuth();
+  const { me, loading, gate, endReason, can } = useAuth();
   const router = useRouter();
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -81,7 +83,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <main id="main" tabIndex={-1} className="flex-1 px-3 pb-6 pt-4 outline-none lg:px-6 print:p-0">
             {/* the white card the existing screens were built for; new screens can use PageContainer inside it */}
             <div className="rise min-h-full overflow-x-auto rounded-[28px] border-[1.5px] border-card-edge bg-[var(--bg-shell)] px-5 py-5 shadow-card backdrop-blur-[18px] lg:rounded-[var(--r-shell)] lg:px-6 lg:py-8 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none">
-              <PageTransition path={path}>{children}</PageTransition>
+              <PageTransition path={path}>{me && denied(path, can, me.account_type) ? <PermissionDenied {...denied(path, can, me.account_type)!} /> : children}</PageTransition>
             </div>
           </main>
         </div>

@@ -51,6 +51,13 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
             roles[wid].add(kind)
         for wid in db.scalars(select(WorkItemAssignee.work_item_id).where(WorkItemAssignee.work_item_id.in_(ids), WorkItemAssignee.user_id == user.id)):
             roles[wid].add("assigned")
+    waiting: dict[uuid.UUID, list[str]] = {i: [] for i in ids}  # who is waiting on my task: open tasks that depend on it
+    if ids:
+        from app.models import WorkItemDependency
+
+        for pred, title, cat in db.execute(select(WorkItemDependency.predecessor_id, WorkItem.title, WorkItem.status_category).join(WorkItem, WorkItem.id == WorkItemDependency.successor_id).where(WorkItemDependency.predecessor_id.in_(ids))):
+            if cat not in ("done", "cancelled"):
+                waiting[pred].append(title)
     phases = {p.id: p.name for p in db.scalars(select(ProjectPhase).where(ProjectPhase.id.in_({w.phase_id for w, _ in rows if w.phase_id})))} if rows else {}
     hidden: dict[uuid.UUID, set[str]] = {}
     items = []
@@ -67,7 +74,7 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
             "status": w.status_raw, "status_category": w.status_category, "is_closed": a.closed,
             "start": a.effective_start.isoformat() if a.effective_start else None, "finish": a.effective_finish.isoformat() if a.effective_finish else None,
             "overdue": a.overdue, "days_late": a.days_late, "bucket": _bucket(a.effective_finish, a.overdue, today),
-            "roles": sorted(r),
+            "roles": sorted(r), "waiting": waiting.get(w.id, [])[:5], "waiting_count": len(waiting.get(w.id, [])),
         })
     order = {"overdue": 0, "today": 1, "upcoming": 2, "later": 3, "nodate": 4}
     items.sort(key=lambda i: (order[i["bucket"]], i["finish"] or "9999-12-31", i["project"]["code"], i["title"].lower()))

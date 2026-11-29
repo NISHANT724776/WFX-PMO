@@ -204,7 +204,7 @@ export default function ProjectForm({ projectId }: { projectId?: string }) {
     if (Object.keys(e).length) { requestAnimationFrame(() => first.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); return; }
     setBusy(true);
     const body = { name: f.name, description: f.description || null, customer_id: f.customer_id, owner_user_id: f.owner_user_id, product_ids: f.product_ids, location_ids: f.location_ids, department_ids: f.department_ids,
-      primary_location_id: f.primary_location_id || null, start_date: f.start_date, go_live_date: f.go_live_date, grace_days: Number(f.grace_days), calendar_id: f.calendar_id, ...(editing ? { status: f.status, version: proj?.version } : { team_user_ids: team, ...(teamId ? { team_id: teamId } : {}), ...(tplId ? { milestone_template_id: tplId } : {}), ...(esc ? { escalation: Object.entries(esc).map(([level_id, user_ids]) => ({ level_id, user_ids })) } : {}) }) };
+      primary_location_id: f.primary_location_id || null, start_date: f.start_date, go_live_date: f.go_live_date, grace_days: Number(f.grace_days), calendar_id: f.calendar_id, ...(editing ? { status: f.status, version: proj?.version, ...(teamId ? { team_id: teamId } : {}) } : { team_user_ids: team, ...(teamId ? { team_id: teamId } : {}), ...(tplId ? { milestone_template_id: tplId } : {}), ...(esc ? { escalation: Object.entries(esc).map(([level_id, user_ids]) => ({ level_id, user_ids })) } : {}) }) };
     try {
       const r = editing ? await api<ProjectRow>(`/projects/${projectId}`, { method: "PATCH", body }) : await api<ProjectRow>("/projects", { method: "POST", body });
       setOrig(f);

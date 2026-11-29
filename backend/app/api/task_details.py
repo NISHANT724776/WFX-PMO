@@ -483,6 +483,7 @@ class MyWorkIn(BaseModel):
     status: Optional[str] = Field(None, max_length=30)
     percent_complete: Optional[int] = Field(None, ge=0, le=100)
     remarks: Optional[str] = Field(None, max_length=4000)
+    reason: Optional[str] = Field(None, max_length=1000)  # why: required when the status is blocked
 
 
 def _mine(db: Session, user: User, w: WorkItem) -> bool:
@@ -504,13 +505,19 @@ def update_my_task(project_id: uuid.UUID, wid: uuid.UUID, body: MyWorkIn, db: Se
     if not _mine(db, user, w):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This task is not assigned to you")
     data = body.model_dump(exclude_none=True)
+    reason = (data.pop("reason", None) or "").strip()
+    if data.get("status") == "blocked":
+        if len(reason) < 3:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what is blocking you (a few words)")
+        data["remarks"] = (w.remarks + "\n" if w.remarks else "") + f"Blocked: {reason}"
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send a status, a percentage or remarks")
     was = w.status_category
     out = patch_work_item(project.id, wid, WorkItemPatch(**data), db, user)
     db.refresh(w)
     if w.status_category != was and w.status_category in ("done", "in_progress", "blocked"):
-        _tell_progress(db, user, project, w, f"{user.full_name} updated '{w.title}': {w.status_raw or w.status_category}", f"{project.code} · {w.title} is now {w.status_raw or w.status_category}." + (f" Note: {data['remarks']}" if data.get("remarks") else ""))
+        head = f"{user.full_name} is blocked on '{w.title}'" if w.status_category == "blocked" else f"{user.full_name} updated '{w.title}': {w.status_raw or w.status_category}"
+        _tell_progress(db, user, project, w, head, f"{project.code} · {w.title} is now {w.status_raw or w.status_category}." + (f" Reason: {reason}." if reason else "") + (f" Note: {data['remarks']}" if data.get("remarks") and not reason else ""))
         db.commit()
     return out
 

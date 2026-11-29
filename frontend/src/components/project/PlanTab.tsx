@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Empty, ErrorBox, Input, Label, Select, Loading } from "@/components/ui";
-import { api, qs, type Page, type Row } from "@/lib/api";
+import { api, downloadFile, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt, today, type PlanLink, type Status, type WorkItem } from "@/lib/plan";
 import { ConfirmDialog } from "@/components/manage/Workspace";
@@ -18,7 +18,7 @@ import Workload from "./Workload";
 import { BulkBar } from "./BulkBar";
 import { AssignDialog, AttachmentsDialog, MilestoneDialog, ReviseDialog, SubTasksDialog } from "./TaskDialogs";
 import { Button } from "@/components/ui/button";
-import { Columns3, Plus } from "lucide-react";
+import { Columns3, Download, Plus } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/navigation";
 
 type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number; can_revise?: boolean };
@@ -49,6 +49,9 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [selected, setSelected] = useState<Set<string>>(new Set()); // tasks ticked for a change to all of them
   const [bulkDel, setBulkDel] = useState(false);
   const undoRef = useRef<{ label: string; run: () => Promise<unknown> }[]>([]); // what Ctrl+Z takes back, newest last
+  type SavedView = { name: string; productId: string; status: string; late: boolean; q: string };
+  const [views, setViews] = useState<SavedView[]>([]);
+  const [viewName, setViewName] = useState<string | null>(null); // a name being typed to save the current filters
   const [hiddenCols, setHiddenCols] = useState<string[]>([]); // columns this person has switched off (kept per login)
   const shownCols = useMemo(() => cols.filter((c) => !hiddenCols.includes(c)), [cols, hiddenCols]);
   const [mAdd, setMAdd] = useState<null | { before: string | null; after: string | null }>(null);
@@ -75,6 +78,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     }).catch(() => {});
   }, []);
   useEffect(() => {
+    api<{ value: SavedView[] | null }>("/prefs/plan.views").then((r) => { if (Array.isArray(r.value)) setViews(r.value); }).catch(() => {});
     api<{ value: string[] | null }>("/prefs/plan.hidden").then((r) => { if (Array.isArray(r.value)) setHiddenCols(r.value.filter((k) => (COLS as readonly string[]).includes(k))); }).catch(() => {});
   }, []);
   useQuickProduct(productId || undefined);
@@ -344,12 +348,18 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   return (
     <>
       <ErrorBox message={error} />
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-0.5">{VIEWS.map((v) => <button key={v} onClick={() => setView(v)} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${view === v ? "rounded-md bg-white font-medium text-blue-950 shadow-sm" : "rounded-md text-slate-600 hover:text-slate-900"}`}>{v}</button>)}</div>
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">{VIEWS.map((v) => <button key={v} onClick={() => setView(v)} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${view === v ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>{v}</button>)}</div>
         <Label text="Product"><Select value={productId} onChange={(e) => setProductId(e.target.value)}><option value="">All products</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
-        {productId && <label className="pb-1.5 text-xs text-slate-600"><input type="checkbox" checked={onlyTagged} onChange={(e) => setOnlyTagged(e.target.checked)} /> only tasks tagged to this product</label>}
+        {productId && <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={onlyTagged} onChange={(e) => setOnlyTagged(e.target.checked)} /> only tasks tagged to this product</label>}
         <Label text="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></Select></Label>
-        <label className="pb-1.5 text-xs text-slate-600"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> delayed only</label>
+        <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> delayed only</label>
+        <Label text="Saved views"><Select aria-label="Saved views" value="" onChange={(e) => { const v = views.find((x) => x.name === e.target.value); if (v) { setProductId(v.productId); setStatus(v.status); setLate(v.late); setQ(v.q); } }}><option value="">{views.length ? "Apply a view…" : "No saved views"}</option>{views.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}</Select></Label>
+        {viewName === null
+          ? <Button variant="ghost" size="sm" onClick={() => setViewName("")} disabled={!productId && !status && !late && !q}>Save these filters</Button>
+          : <span className="flex items-center gap-1"><Input autoFocus value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="Name this view" aria-label="View name" onKeyDown={(e) => { if (e.key === "Escape") setViewName(null); }} />
+            <Button size="sm" disabled={!viewName.trim()} onClick={() => { const n = [...views.filter((x) => x.name !== viewName.trim()), { name: viewName.trim(), productId, status, late, q }]; setViews(n); setViewName(null); api("/prefs/plan.views", { method: "PUT", body: { value: n } }).catch(() => toast.err("Could not save the view")); }}>Save</Button></span>}
+        {views.length > 0 && viewName === null && <Button variant="ghost" size="sm" onClick={() => { const n = views.slice(0, -1); setViews(n); api("/prefs/plan.views", { method: "PUT", body: { value: n } }).catch(() => {}); }} title={`Remove "${views[views.length - 1].name}"`}>Remove last view</Button>}
         <Label text="Search"><Input data-plan-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task…" title="Press / to search" /></Label>
         <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
         {canWrite && view === "Table" && <Button variant="secondary" onClick={() => setMAdd({ before: null, after: null })}><Plus className="size-4" aria-hidden="true" />Add milestone</Button>}
@@ -359,6 +369,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
             <Button variant="ghost" size="sm" onClick={() => { setOpenGroups(new Set()); setOpenTasks(new Set()); }}>Collapse all</Button>
           </span>
         )}
+        <Button variant="secondary" onClick={() => void downloadFile(`/projects/${projectId}/plan-export`, "plan.xlsx").catch((e) => toast.err(e instanceof Error ? e.message : "Export failed"))}><Download className="size-4" aria-hidden="true" />Export to Excel</Button>
         {view === "Table" && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="secondary"><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length})` : ""}</Button></DropdownMenuTrigger>
@@ -366,15 +377,15 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
               <DropdownMenuLabel>Show these columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {cols.map((c) => <DropdownMenuCheckboxItem key={c} checked={!hiddenCols.includes(c)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => toggleCol(c)}>{c}</DropdownMenuCheckboxItem>)}
-              {hiddenCols.length > 0 && <><DropdownMenuSeparator /><button type="button" onClick={resetCols} className="w-full rounded-md px-2.5 py-1.5 text-left text-small text-brand-fg hover:bg-brand-soft">Show all and reset the order</button></>}
+              {hiddenCols.length > 0 && <><DropdownMenuSeparator /><button type="button" onClick={resetCols} className="w-full rounded-ctl px-2.5 py-1.5 text-left text-small text-brand-fg hover:bg-brand-soft">Show all and reset the order</button></>}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
       </div>
       {res && (
-        <p className="mb-3 text-sm text-slate-600">
+        <p className="mb-3 text-sm text-fg-muted">
           {res.total} items · <Badge tone="green">{done} done</Badge> <Badge tone={overdue ? "red" : "slate"}>{overdue} overdue</Badge> <Badge tone={startLate ? "amber" : "slate"}>{startLate} start delayed</Badge>
-          <span className="ml-2 text-xs text-slate-500">as of {fmt(res.as_of)}, grace {res.grace_days} day(s)</span>
+          <span className="ml-2 text-xs text-fg-muted">as of {fmt(res.as_of)}, grace {res.grace_days} day(s)</span>
         </p>
       )}
       {!res ? <Loading /> : res.items.length === 0 && (view !== "Table" || phases.length === 0) ? <>{can("projects:write") && <QuickAddBar phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} onQuickCreate={quickCreate} />}<Empty>No plan items match. Import a project plan under Smart Import, or add a milestone (phase) from the Gantt view.</Empty></> : view === "Gantt" ? (
@@ -410,7 +421,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
                         : <tr key={`add:${f.w.id}`} className="border-b border-line/40"><td colSpan={COLS.length + 2} className="relative h-9 p-0">
                             <SubGuides place={f.place} />
                             <button type="button" onClick={() => { const kids = g.items.filter((x) => x.parent_id === f.w.id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); setAdding({ phase: f.w.phase_id, parent: f.w.id, after: kids[kids.length - 1]?.id ?? f.w.id }); }}
-                              style={{ marginLeft: 8 + f.place.depth * 22 + 26 }} className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add sub task…</button>
+                              style={{ marginLeft: 8 + f.place.depth * 22 + 26 }} className="mt-1 inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add sub task…</button>
                           </td></tr>
                     ) : (
                       <TaskRow key={f.w.id} w={f.w} place={f.place} subCount={f.subCount} ctx={ctx} opt={opt} collapsed={shutTasks.has(f.w.id)} onToggle={toggleTask} sel={selected.has(f.w.id)} anySel={selected.size > 0} onSelect={toggleSelect}
@@ -419,7 +430,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
                     {drafting && <DraftRow ctx={ctx} opt={opt} phaseId={g.id} afterId={adding.after} place={{ depth: 0, guides: [], last: true }} keepAdding onSaved={(w) => setAdding({ phase: g.id, parent: null, after: w.id })} onCancel={() => setAdding(null)} />}
                     {canWrite && !shut && g.id && (
                       <tr><td colSpan={COLS.length + 2} className="border-b border-line py-1 pl-3">
-                        <button type="button" onClick={() => (drafting ? (document.querySelector('input[aria-label="Write a task name"]') as HTMLInputElement | null)?.focus() : setAdding({ phase: g.id, parent: null, after: lastRoot }))} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add task…</button>
+                        <button type="button" onClick={() => (drafting ? (document.querySelector('input[aria-label="Write a task name"]') as HTMLInputElement | null)?.focus() : setAdding({ phase: g.id, parent: null, after: lastRoot }))} className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add task…</button>
                       </td></tr>
                     )}
                     {mAdd?.after === g.id && g.id && <MilestoneDraft onSave={addMilestone} onCancel={() => setMAdd(null)} />}

@@ -17,6 +17,7 @@ import ArchiveTab from "@/components/manage/ArchiveTab";
 import DeliverablesTab from "@/components/qa/DeliverablesTab";
 import UatTab from "@/components/qa/UatTab";
 import { ErrorBox, PageHeader, Loading } from "@/components/ui";
+import { PermissionDenied } from "@/components/ui/states";
 import { useQuickAdd, useQuickContext } from "@/components/QuickAdd";
 import { useToast } from "@/components/Toast";
 import { useUnsaved } from "@/components/Unsaved";
@@ -35,11 +36,27 @@ const TAB_ALIAS: Record<string, string> = { Dashboards: "Dashboard", Overview: "
 type Tab = (typeof TABS)[number];
 const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
 
+/** A person only sees the tabs that are theirs: customers get the project's progress, not the internal registers, rules and files. */
+function tabAllowed(t: Tab, can: (p: string) => boolean, customer: boolean): boolean {
+  switch (t) {
+    case "Dashboard": return can("dashboards.view") || can("projects:read");
+    case "Plan": return can("plan.view") || can("projects:read");
+    case "Delivery": return !customer && (can("delivery.view") || can("projects:read"));
+    case "Pending": return can("pending.view") || can("projects:read");
+    case "UAT": return can("uat.view") || can("projects:read");
+    case "Reports & integrations": return can("reports.view") || can("projects:read");
+    case "Register": case "Rules": case "Files": return !customer;
+    case "Archive": return !customer && can("projects:write");
+    default: return true;
+  }
+}
+
 export default function ProjectWorkspace() {
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [ind, setInd] = useState({ left: 0, width: 0 });
   const { id } = useParams<{ id: string }>();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  const customer = me?.account_type === "customer";
   const [p, setP] = useState<Project | null>(null);
   const [tab, setTab] = useState<Tab>("Summary");
   const [hier, setHier] = useState(false); // the Hierarchy screen, opened from the button beside Edit project
@@ -86,11 +103,11 @@ export default function ProjectWorkspace() {
 
   return (
     <>
-      <PageHeader title={`${p.code} · ${p.name}`} subtitle={`${p.status}${p.current_stage ? ` · Stage: ${p.current_stage}` : ""} · ${fmt(p.start_date)} → ${fmt(p.target_go_live)}`} actions={<><Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href="/projects">← Projects</Link>{can("projects:write") && <Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href={`/projects/${p.id}/edit`}>Edit project</Link>}{can("projects:read") && <button type="button" onClick={() => setHier(true)} className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2"><Icon name="users" size={15} />Hierarchy</button>}</>} />
+      <PageHeader title={`${p.code} · ${p.name}`} subtitle={`${p.status}${p.current_stage ? ` · Stage: ${p.current_stage}` : ""} · ${fmt(p.start_date)} → ${fmt(p.target_go_live)}`} actions={<><Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href="/projects">← Projects</Link>{can("projects:write") && <Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href={`/projects/${p.id}/edit`}>Edit project</Link>}{can("projects:read") && !customer && <button type="button" onClick={() => setHier(true)} className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2"><Icon name="users" size={15} />Hierarchy</button>}</>} />
       <ErrorBox message={error} />
       <div hidden={hier} className="relative mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line" role="tablist">
         <span aria-hidden="true" className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-primary transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ left: ind.left, width: ind.width, opacity: ind.width ? 1 : 0 }} />
-        {TABS.map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) setTab(t); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold text-primary" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`}><Icon name={TAB_ICON[t]} size={15} />{t}</button>)}
+        {TABS.filter((t) => tabAllowed(t, can, customer)).map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) setTab(t); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold text-primary" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`}><Icon name={TAB_ICON[t]} size={15} />{t}</button>)}
       </div>
       <div key={shown} className="wfx-enter">
       {hier && (
@@ -99,7 +116,8 @@ export default function ProjectWorkspace() {
           <ProjectHierarchyTab projectId={id} />
         </div>
       )}
-      {!hier && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) setTab(t as Tab); }} />}
+      {!hier && !tabAllowed(tab, can, customer) && <PermissionDenied title="This tab is not part of your access" description="Your account does not include this part of the project." />}
+      {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) setTab(t as Tab); }} />}
       {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
       {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} />}

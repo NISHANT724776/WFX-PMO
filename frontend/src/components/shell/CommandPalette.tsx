@@ -6,6 +6,7 @@ import { Clock, CornerDownLeft, Monitor, Moon, Plus, Search, Sun } from "lucide-
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useQuickAdd } from "@/components/QuickAdd";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { flatNav } from "./nav-config";
@@ -17,6 +18,8 @@ const pushRecent = (href: string) => { try { window.localStorage.setItem(RECENT,
 const item = "flex cursor-pointer items-center gap-3 rounded-ctl px-3 py-2 text-body text-fg-muted data-[selected=true]:bg-brand-soft data-[selected=true]:text-brand-fg data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50";
 const heading = "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-fg-subtle";
 
+type Hits = { projects: { id: string; code: string; name: string }[]; tasks: { id: string; title: string; project_id: string; project: string; done: boolean }[]; people: { id: string; name: string; email: string }[]; customers: { id: string; code: string; name: string }[] };
+
 /** Ctrl/Cmd+K: jump to a page, switch theme, start a Quick Add, with recent pages and keyboard hints. Loaded on first open. */
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { can } = useAuth();
@@ -25,6 +28,14 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   const quick = useQuickAdd();
   const pages = useMemo(() => flatNav(can), [can]);
   const [recent, setRecent] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [hits, setHits] = useState<Hits | null>(null);
+  useEffect(() => {
+    const q = text.trim();
+    if (!open || q.length < 2) { setHits(null); return; }
+    const t = setTimeout(() => { api<Hits>(`/search?q=${encodeURIComponent(q)}`).then(setHits).catch(() => setHits(null)); }, 250);
+    return () => clearTimeout(t);
+  }, [text, open]);
   useEffect(() => { if (open) setRecent(readRecent()); }, [open]);
   const go = (href: string) => { pushRecent(href); onOpenChange(false); router.push(href); };
   const run = (fn: () => void) => () => { onOpenChange(false); setTimeout(fn, 0); };
@@ -40,11 +51,31 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
           <Command label="Command palette" loop className={heading}>
             <div className="flex items-center gap-3 border-b border-line px-4">
               <Search className="size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
-              <Command.Input autoFocus placeholder="Type a page, a command or a theme…" className="h-12 w-full bg-transparent text-body text-fg outline-none focus-visible:shadow-none placeholder:text-fg-subtle" />
+              <Command.Input autoFocus value={text} onValueChange={setText} placeholder="Search tasks, projects, people, or type a page or command…" className="h-12 w-full bg-transparent text-body text-fg outline-none focus-visible:shadow-none placeholder:text-fg-subtle" />
               <kbd className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-fg-subtle">Esc</kbd>
             </div>
             <Command.List className="max-h-[52vh] overflow-y-auto p-2">
               <Command.Empty className="px-3 py-10 text-center text-small text-fg-subtle">Nothing matches. Try another word.</Command.Empty>
+              {hits && hits.tasks.length > 0 && (
+                <Command.Group forceMount heading="Tasks">
+                  {hits.tasks.map((t) => <Command.Item key={`t-${t.id}`} forceMount value={`${text} task ${t.id}`} onSelect={() => go(`/projects/${t.project_id}?tab=Plan&task=${t.id}`)} className={item}><span className={`flex-1 truncate ${t.done ? "line-through" : ""}`}>{t.title}</span><span className="text-caption text-fg-subtle">{t.project}</span></Command.Item>)}
+                </Command.Group>
+              )}
+              {hits && hits.projects.length > 0 && (
+                <Command.Group forceMount heading="Projects">
+                  {hits.projects.map((p) => <Command.Item key={`p-${p.id}`} forceMount value={`${text} project ${p.id}`} onSelect={() => go(`/projects/${p.id}`)} className={item}><span className="flex-1 truncate">{p.name}</span><span className="text-caption text-fg-subtle">{p.code}</span></Command.Item>)}
+                </Command.Group>
+              )}
+              {hits && hits.people.length > 0 && (
+                <Command.Group forceMount heading="People">
+                  {hits.people.map((u) => <Command.Item key={`u-${u.id}`} forceMount value={`${text} person ${u.id}`} onSelect={() => go("/admin/users")} className={item}><span className="flex-1 truncate">{u.name}</span><span className="text-caption text-fg-subtle">{u.email}</span></Command.Item>)}
+                </Command.Group>
+              )}
+              {hits && hits.customers.length > 0 && (
+                <Command.Group forceMount heading="Customers">
+                  {hits.customers.map((c) => <Command.Item key={`c-${c.id}`} forceMount value={`${text} customer ${c.id}`} onSelect={() => go("/masters")} className={item}><span className="flex-1 truncate">{c.name}</span><span className="text-caption text-fg-subtle">{c.code}</span></Command.Item>)}
+                </Command.Group>
+              )}
               {recents.length > 0 && (
                 <Command.Group heading="Recent">
                   {recents.map((p) => <Command.Item key={`r-${p.href}`} value={`${p.label} (recent)`} keywords={["recent", p.parent ?? ""]} onSelect={() => go(p.href)} className={item}><Clock className="size-4" aria-hidden="true" />{p.label}{p.parent && <span className="text-caption text-fg-subtle">{p.parent}</span>}</Command.Item>)}

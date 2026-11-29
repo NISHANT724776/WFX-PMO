@@ -18,7 +18,8 @@ import { fmt } from "@/lib/plan";
 
 type Bucket = "overdue" | "today" | "upcoming" | "later" | "nodate";
 type Item = { id: string; title: string; kind: string; parent_id: string | null; project: { id: string; code: string; name: string }; phase_name: string | null; status: string | null; status_category: string | null; is_closed: boolean; start: string | null; finish: string | null; overdue: boolean; days_late: number; bucket: Bucket; roles: string[] };
-type Res = { as_of: string; counts: Record<Bucket, number>; total: number; items: Item[] };
+type Extra = { waiting_count?: number; waiting?: string[]; status_category?: string | null };
+type Res = { as_of: string; counts: Record<Bucket, number>; total: number; items: (Item & Extra)[] };
 
 const BUCKETS: { key: Bucket; label: string; hint: string; tone: string }[] = [
   { key: "overdue", label: "Overdue", hint: "Past their date. Start here.", tone: "bg-danger-soft text-danger" },
@@ -85,6 +86,17 @@ export default function MyTasks() {
   const [q, setQ] = useState("");
   const [tick, setTick] = useState(0);
   const toast = useToast();
+  const [mode, setMode] = useState<"list" | "week">("list");
+  const [weekAt, setWeekAt] = useState(0); // weeks from this one
+  const [blockFor, setBlockFor] = useState<(Item & Extra) | null>(null);
+  const [reason, setReason] = useState("");
+  async function setBlocked(i: Item & Extra, why?: string) {
+    try {
+      await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: why ? { status: "blocked", reason: why } : { status: "in_progress" } });
+      toast.success(why ? "Marked as blocked. The people who follow this task have been told." : "Unblocked.");
+      setBlockFor(null); setReason(""); setTick((n) => n + 1);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the task"); }
+  }
   async function markDone(i: Item) {
     try { await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "done", percent_complete: 100 } }); toast.success(`Marked done: ${i.title}`); setTick((n) => n + 1); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the task"); }
@@ -164,6 +176,7 @@ export default function MyTasks() {
             <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-10 rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 text-small text-fg"><option value="">All projects</option>{projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
             <select aria-label="My role" value={role} onChange={(e) => setRole(e.target.value)} className="h-10 rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 text-small text-fg"><option value="">Any role</option><option value="responsible">I am responsible</option><option value="notification">I am following</option><option value="assigned">Assigned to me</option></select>
             <label className="flex items-center gap-2 text-small text-fg-muted"><input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />Show completed</label>
+            <span role="group" aria-label="View" className="inline-flex rounded-full bg-surface-2 p-0.5">{(["list", "week"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={cn("rounded-full px-3.5 py-1.5 text-small font-medium", mode === m ? "bg-primary text-brand-on" : "text-fg-muted")}>{m === "list" ? "List" : "My week"}</button>)}</span>
             <span className="ml-auto text-small text-fg-muted" aria-live="polite">{shown.length} of {res.total} task{res.total === 1 ? "" : "s"}</span>
           </div>
 
@@ -171,6 +184,8 @@ export default function MyTasks() {
             <EmptyState title="Nothing is assigned to you" description="When someone makes you responsible for a task, or adds you to follow one, it shows up here with its due date." actionLabel="Open the projects" onAction={() => router.push("/projects")} />
           ) : shown.length === 0 ? (
             <EmptyState title="No task matches" description="Try a different filter, or clear the search." actionLabel="Clear filters" onAction={() => { setBucket("all"); setProject(""); setRole(""); setQ(""); }} />
+          ) : mode === "week" ? (
+            <WeekView items={shown} at={weekAt} onAt={setWeekAt} asOf={res.as_of} />
           ) : (
             BUCKETS.map((b) => {
               const rows = shown.filter((i) => i.bucket === b.key);
@@ -187,11 +202,14 @@ export default function MyTasks() {
                         <Link href={`/projects/${i.project.id}?tab=Plan&task=${i.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-brand/[0.04] focus-visible:outline-none focus-visible:shadow-glow">
                           <CheckCircle2 className={cn("size-5 shrink-0", i.is_closed ? "text-success" : "text-line-strong")} aria-hidden="true" />
                           <span className="min-w-0 flex-1"><span className={cn("block truncate text-body font-medium", i.is_closed && "text-fg-muted line-through")}>{i.kind === "milestone" ? "◆ " : ""}{i.title}</span>
-                            <span className="block truncate text-small text-fg-muted">{i.phase_name ?? "No milestone"}{i.status ? ` · ${i.status}` : ""}</span></span>
+                            <span className="block truncate text-small text-fg-muted">{i.phase_name ?? "No milestone"}{i.status ? ` · ${i.status}` : ""}{(i.waiting_count ?? 0) > 0 && <b className="ml-2 font-medium text-warning" title={(i.waiting ?? []).join(", ")}>{i.waiting_count} waiting on this</b>}</span></span>
                           <Badge tone="brand">{i.project.code}</Badge>
                           {i.roles.map((r) => <Badge key={r} tone="neutral">{ROLE[r] ?? r}</Badge>)}
                           <span className={cn("w-28 shrink-0 text-right text-small", i.overdue ? "font-semibold text-danger" : "text-fg-muted")}><span className="block">{when(i, res.as_of)}</span>{i.finish && <span className="block text-caption">{fmt(i.finish)}</span>}</span>
                         </Link>
+                        {!i.is_closed && i.kind !== "milestone" && (i.roles.includes("responsible") || i.roles.includes("assigned")) && (i.status_category === "blocked"
+                          ? <button type="button" onClick={() => void setBlocked(i)} className="mr-2 shrink-0 rounded-full bg-warning-soft px-3.5 py-1.5 text-small font-medium text-warning hover:opacity-80" aria-label={`Unblock ${i.title}`}>Unblock</button>
+                          : <button type="button" onClick={() => { setBlockFor(i); setReason(""); }} className="mr-2 shrink-0 rounded-full bg-surface-2 px-3.5 py-1.5 text-small font-medium text-fg-muted hover:bg-warning-soft hover:text-warning" aria-label={`I am blocked on ${i.title}`}>I&rsquo;m blocked</button>)}
                         {!i.is_closed && i.kind !== "milestone" && (i.roles.includes("responsible") || i.roles.includes("assigned")) && (
                           <button type="button" onClick={() => void markDone(i)} className="mr-4 shrink-0 rounded-full bg-success-soft px-3.5 py-1.5 text-small font-medium text-success transition-colors hover:bg-success hover:text-brand-on" aria-label={`Mark ${i.title} done`}>Done</button>
                         )}
@@ -204,6 +222,45 @@ export default function MyTasks() {
           )}
         </div>
       )}
+      <Dialog open={!!blockFor} onOpenChange={(o) => { if (!o) setBlockFor(null); }}>
+        <DialogContent title="What is blocking you?" description={blockFor ? `${blockFor.title}. The people who follow this task, and the project manager, are told with your reason.` : undefined}>
+          <textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} aria-label="Reason" placeholder="For example: waiting for the customer to approve the scope" className="w-full rounded-ctl border-[1.5px] border-line-strong bg-surface-2 p-3 text-body outline-none focus:border-brand" />
+          <div className="mt-4 flex justify-end gap-2"><Button variant="secondary" onClick={() => setBlockFor(null)}>Cancel</Button><Button disabled={reason.trim().length < 3} onClick={() => blockFor && void setBlocked(blockFor, reason.trim())}>Mark as blocked</Button></div>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
+  );
+}
+
+/** My week: Monday to Sunday, each task on the day it is due. Earlier open work sits in its own lane so nothing is forgotten. */
+function WeekView({ items, at, onAt, asOf }: { items: (Item & Extra)[]; at: number; onAt: (n: number) => void; asOf: string }) {
+  const base = new Date(asOf + "T00:00:00Z");
+  const dow = (base.getUTCDay() + 6) % 7;
+  const mon = new Date(base); mon.setUTCDate(base.getUTCDate() - dow + at * 7);
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setUTCDate(mon.getUTCDate() + i); return d; });
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const lo = iso(days[0]), hi = iso(days[6]);
+  const before = items.filter((i) => !i.is_closed && i.finish && i.finish < lo && at === 0);
+  const lane = (list: (Item & Extra)[]) => (list.length === 0 ? <p className="text-caption text-fg-subtle">—</p> : <ul className="space-y-1.5">{list.map((i) => (
+    <li key={i.id}><Link href={`/projects/${i.project.id}?tab=Plan&task=${i.id}`} className={cn("block rounded-ctl px-2.5 py-1.5 text-small transition-colors hover:brightness-95", i.overdue ? "bg-danger-soft text-danger" : i.status_category === "blocked" ? "bg-warning-soft text-warning" : "bg-lavender-soft text-primary", i.is_closed && "line-through opacity-60")}>
+      <span className="block truncate font-medium">{i.title}</span><span className="block truncate text-caption opacity-80">{i.project.code}</span></Link></li>))}</ul>);
+  return (
+    <section aria-label="My week" className="rounded-card border-[1.5px] border-card-edge bg-surface p-4 shadow-card">
+      <div className="mb-3 flex items-center gap-2">
+        <button type="button" onClick={() => onAt(at - 1)} className="rounded-full bg-surface-2 px-3 py-1.5 text-small font-medium hover:bg-surface-3" aria-label="Previous week">←</button>
+        <button type="button" onClick={() => onAt(0)} className="rounded-full bg-surface-2 px-3 py-1.5 text-small font-medium hover:bg-surface-3">This week</button>
+        <button type="button" onClick={() => onAt(at + 1)} className="rounded-full bg-surface-2 px-3 py-1.5 text-small font-medium hover:bg-surface-3" aria-label="Next week">→</button>
+        <span className="ml-2 text-small text-fg-muted">{fmt(lo)} – {fmt(hi)}</span>
+      </div>
+      {before.length > 0 && <div className="mb-3 rounded-ctl border border-danger/30 p-3"><div className="mb-1.5 text-small font-semibold text-danger">Earlier and still open ({before.length})</div>{lane(before)}</div>}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
+        {days.map((d) => (
+          <div key={iso(d)} className={cn("min-h-28 rounded-ctl bg-surface-2 p-2.5", iso(d) === asOf && "ring-2 ring-primary")}>
+            <div className="mb-1.5 text-small font-semibold">{d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</div>
+            {lane(items.filter((i) => i.finish === iso(d)))}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -43,6 +43,17 @@ with TestClient(app) as c:
     assert t1.status_code == 201, t1.text
     t2 = c.post(base, json={"title": "Collect the figures", "parent_id": t1.json()["id"], "responsible_user_ids": [ids["vaibhav@wfx.test"]]}, headers=n)
     assert t2.status_code == 201, t2.text
+    t3 = c.post(base, json={"title": "Review the totals", "parent_id": t1.json()["id"], "responsible_user_ids": [ids["vaibhav@wfx.test"]]}, headers=n)
+    assert t3.status_code == 201, t3.text
+    cu = c.post(f"{API}/users", json={"email": "customer@wfx.test", "full_name": "Carla Customer", "password": PW, "account_type": "customer", "customer_id": cust["id"], "is_customer_admin": True}, headers=g)
+    assert cu.status_code == 201, cu.text
+    from sqlalchemy import select
+
+    from app.models import User
+
+    with SessionLocal() as db:  # accounts made through the API must change their password at first sign-in; this one signs in straight away
+        db.scalar(select(User).where(User.email == "customer@wfx.test")).must_change_password = False
+        db.commit()
     with open(os.environ["E2E_INFO"], "w") as f:
         f.write(pid)
 print("prepared", pid)

@@ -27,24 +27,24 @@ export default function Calendar({ items, asOf, onOpen }: { items: WorkItem[]; a
     <div>
       <div className="mb-2 flex items-center gap-2">
         <Button variant="ghost" onClick={() => shift(-1)}>‹</Button>
-        <span className="w-44 text-center text-sm font-semibold text-blue-950">{label}</span>
+        <span className="w-44 text-center text-sm font-semibold text-primary">{label}</span>
         <Button variant="ghost" onClick={() => shift(1)}>›</Button>
         <Button variant="ghost" onClick={() => setCursor({ y: a.getUTCFullYear(), m: a.getUTCMonth() })}>Report date</Button>
-        <span className="text-xs text-slate-500">Shows when each item is due (latest approved finish date).</span>
+        <span className="text-xs text-fg-muted">Shows when each item is due (latest approved finish date).</span>
       </div>
-      <div className="grid grid-cols-7 border-l border-t border-slate-200 text-xs">
-        {DOW.map((d) => <div key={d} className="border-b border-r border-slate-200 bg-slate-50 px-1 py-0.5 font-semibold text-slate-600">{d}</div>)}
+      <div className="grid grid-cols-7 border-l border-t border-line text-xs">
+        {DOW.map((d) => <div key={d} className="border-b border-r border-line bg-surface-2 px-1 py-0.5 font-semibold text-fg-muted">{d}</div>)}
         {cells.map((d) => {
           const key = iso(d), inMonth = d.getUTCMonth() === cursor.m, list = byDay.get(key) ?? [];
           return (
-            <div key={key} className={`min-h-24 border-b border-r border-slate-200 p-1 ${inMonth ? "bg-white" : "bg-slate-50 text-slate-400"} ${key === asOf ? "ring-2 ring-inset ring-red-500" : ""}`}>
+            <div key={key} className={`min-h-24 border-b border-r border-line p-1 ${inMonth ? "bg-surface" : "bg-surface-2 text-fg-subtle"} ${key === asOf ? "ring-2 ring-inset ring-danger/30" : ""}`}>
               <div className="mb-0.5 text-right text-[11px]">{d.getUTCDate()}</div>
               {list.slice(0, 4).map((w) => (
-                <button key={w.id} onClick={() => onOpen(w.id)} title={w.title} className="mb-0.5 block w-full truncate rounded-md px-1 text-left text-[11px] text-white" style={{ background: barColor(w) }}>
+                <button key={w.id} onClick={() => onOpen(w.id)} title={w.title} className="mb-0.5 block w-full truncate rounded-ctl px-1 text-left text-[11px] text-white" style={{ background: barColor(w) }}>
                   {w.kind === "milestone" ? "◆ " : ""}{w.title}
                 </button>
               ))}
-              {list.length > 4 && <div className="text-[10px] text-slate-500">+{list.length - 4} more</div>}
+              {list.length > 4 && <div className="text-[10px] text-fg-muted">+{list.length - 4} more</div>}
             </div>
           );
         })}

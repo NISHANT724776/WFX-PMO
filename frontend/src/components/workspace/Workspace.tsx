@@ -37,12 +37,17 @@ function AvatarStack({ people, size = 36, max = 3 }: { people: Person[]; size?: 
 type Card = { w: WorkItem; label: string; done: number; total: number; assignees: Person[] };
 
 /* ------------------------------------------------------------------------------------------------ panels */
-function TodayTasks({ cards, selected, onPick, seeAllHref }: { cards: Card[]; selected: string | null; onPick: (id: string) => void; seeAllHref: string }) {
+function TodayTasks({ cards, selected, onPick, seeAllHref, scope, onScope, otherCount }: { cards: Card[]; selected: string | null; onPick: (id: string) => void; seeAllHref: string; scope: "mine" | "project"; onScope: (s: "mine" | "project") => void; otherCount: number }) {
   const palette = ["blue", "lavender", "peach"];
   return (
     <div className="tk-card tk-card--white">
-      <div className="tk-card-head"><h3>Today Task</h3><Link className="tk-see-all" href={seeAllHref}>See All</Link></div>
-      {cards.length === 0 ? <p className="tk-empty">Nothing is due today. Open the plan to see what is coming up.</p> : (
+      <div className="tk-card-head"><h3>{scope === "mine" ? "Your tasks today" : "Project tasks today"}</h3>
+        <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+          <span role="group" aria-label="Whose tasks" style={{ display: "inline-flex", borderRadius: 999, background: "rgba(35,28,79,.08)", padding: 2 }}>
+            {(["mine", "project"] as const).map((s) => <button key={s} type="button" aria-pressed={scope === s} onClick={() => onScope(s)} style={{ border: 0, cursor: "pointer", borderRadius: 999, padding: "4px 12px", fontSize: 12, fontWeight: 600, background: scope === s ? "#231c4f" : "transparent", color: scope === s ? "#fff" : "inherit" }}>{s === "mine" ? "Mine" : "Project"}</button>)}
+          </span>
+          <Link className="tk-see-all" href={seeAllHref}>See All</Link></span></div>
+      {cards.length === 0 ? <p className="tk-empty">{scope === "mine" ? `Nothing assigned to you is due today.${otherCount ? ` ${otherCount} other task${otherCount === 1 ? " is" : "s are"} due on the project: switch to Project to see them.` : ""}` : "Nothing is due today. Open the plan to see what is coming up."}</p> : (
         <div className="tk-tasks">
           {cards.map((c, i) => {
             const pct = c.total ? Math.min(100, Math.round((c.done / c.total) * 100)) : 0;
@@ -216,6 +221,7 @@ export default function Workspace() {
   const { me, can } = useAuth();
   const [projects, setProjects] = useState<Row[] | null>(null);
   const [pid, setPid] = useState("");
+  const [scope, setScope] = useState<"mine" | "project">("mine"); // my own tasks by default; the whole project's on request
   const [items, setItems] = useState<WorkItem[] | null>(null);
   const [team, setTeam] = useState<Member[]>([]);
   const [pick, setPick] = useState<string | null>(null);
@@ -254,7 +260,9 @@ export default function Workspace() {
     const due = (w: WorkItem) => !w.is_closed && (w.is_overdue || (w.effective_finish ?? w.planned_finish ?? "9999") <= todayIso || w.status_category === "in_progress");
     const rank = (w: WorkItem) => (w.is_overdue ? 0 : w.status_category === "in_progress" ? 1 : 2);
     const pool = all.filter((w) => !w.parent_id && due(w));
-    const ordered = [...pool.filter(mine), ...pool.filter((w) => !mine(w))].sort((a, b) => Number(!mine(a)) - Number(!mine(b)) || rank(a) - rank(b));
+    const shown = scope === "mine" ? pool.filter(mine) : pool;
+    const otherCount = scope === "mine" ? pool.length - shown.length : 0;
+    const ordered = [...shown].sort((a, b) => Number(!mine(a)) - Number(!mine(b)) || rank(a) - rank(b));
     const cards: Card[] = ordered.slice(0, 3).map((w) => {
       const k = subs.get(w.id) ?? [];
       const total = k.length || 1, done = k.length ? k.filter((x) => x.is_closed).length : w.is_closed ? 1 : 0;
@@ -283,8 +291,8 @@ export default function Workspace() {
       { key: "dates", title: "Set the dates", text: "Planned dates are what the late and at-risk alerts are measured against.", done: all.some((w) => !!w.planned_finish), href: planHref, cta: "Set dates" },
       { key: "progress", title: "Track progress", text: "Mark tasks done as work finishes and the rings, ranking and charts come alive.", done: done > 0, href: planHref, cta: "Update progress" },
     ];
-    return { cards, stats, total: n, entries, weeks, steps };
-  }, [items, team, me, pid]);
+    return { cards, stats, total: n, entries, weeks, steps, otherCount };
+  }, [items, team, me, pid, scope]);
 
   const chosen = pick ?? model.cards[0]?.w.id ?? null;
   const loadMsgs = useCallback(async (id: string) => {
@@ -327,7 +335,7 @@ export default function Workspace() {
         <>
           {!hidden.includes(pid) && model.steps.some((x) => !x.done) && <Guide steps={model.steps} onHide={() => { const n = [...hidden, pid]; setHidden(n); try { window.localStorage.setItem("wfx_ws_guide_hidden", JSON.stringify(n)); } catch { /* optional */ } }} />}
           <div className="tk-row1">
-            <TodayTasks cards={model.cards} selected={chosen} onPick={setPick} seeAllHref={planHref} />
+            <TodayTasks cards={model.cards} selected={chosen} onPick={setPick} seeAllHref={planHref} scope={scope} onScope={setScope} otherCount={model.otherCount} />
             <Completed stats={model.stats} total={model.total} />
           </div>
           <div className="tk-row2">

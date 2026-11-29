@@ -42,7 +42,7 @@ export const NAV: NavGroup[] = [
     ],
   },
   { group: "Insight", items: [
-    { href: "/reports", label: "Reports", icon: BarChart3, soon: true, keywords: ["export", "print"] },
+    { href: "/reports", label: "Reports", icon: BarChart3, perm: "projects:read", keys: "G R", keywords: ["export", "print", "status report", "portfolio", "health"] },
     { href: "/notifications", label: "Notifications", icon: Bell, keywords: ["escalation", "delay", "digest", "email"] },
   ] },
   {

@@ -7,7 +7,11 @@ import { Badge, Card } from "@/components/ui/display";
 import { ProgressBar, ProgressRing } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/overlays";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
@@ -34,6 +38,54 @@ function Tile({ icon: I, label, value, hint, tone, onClick }: { icon: typeof Fla
   return onClick ? <button type="button" onClick={onClick} className={cn(cls, "transition-transform hover:-translate-y-0.5")}>{inner}</button> : <div className={cls}>{inner}</div>;
 }
 
+type Check = { key: string; ok: boolean; label: string; detail: string; fix: "edit" | "assign" | "plan" | "customer"; count?: number };
+
+/** Is the project set up so that people are actually reached? Shows only what is missing, with the fix one click away. */
+function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: string) => void }) {
+  const { can } = useAuth();
+  const toast = useToast();
+  const [h, setH] = useState<{ checks: Check[]; done: number; total: number } | null>(null);
+  const [assign, setAssign] = useState(false);
+  const [team, setTeam] = useState<{ id: string; full_name: string }[]>([]);
+  const [who, setWho] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => { api<NonNullable<typeof h>>(`/projects/${projectId}/setup-health`).then(setH).catch(() => setH(null)); }, [projectId]);
+  useEffect(() => { load(); }, [load]);
+  if (!h || h.done === h.total || !can("projects:write")) return null;
+  async function openAssign() {
+    setAssign(true);
+    try { setTeam((await api<{ items: { id: string; full_name: string }[] }>(`/projects/${projectId}/team`)).items); } catch { setTeam([]); }
+  }
+  async function doAssign() {
+    setBusy(true);
+    try { const r = await api<{ assigned: number }>(`/projects/${projectId}/bulk-assign`, { method: "POST", body: { user_id: who } }); toast.success(`${r.assigned} task${r.assigned === 1 ? "" : "s"} assigned. They were told once.`); setAssign(false); load(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not assign"); } finally { setBusy(false); }
+  }
+  const fix = (c: Check) => c.fix === "assign" ? <Button size="sm" onClick={() => void openAssign()}>Assign all to one person</Button>
+    : c.fix === "edit" ? <Link className="text-small font-medium text-primary hover:underline" href={`/projects/${projectId}/edit`}>Edit project</Link>
+    : c.fix === "plan" ? <button type="button" className="text-small font-medium text-primary hover:underline" onClick={() => onTab("Plan")}>Open the plan</button>
+    : <Link className="text-small font-medium text-primary hover:underline" href="/masters">Open customers</Link>;
+  return (
+    <section aria-label="Project setup" className="rounded-card border-[1.5px] border-card-edge bg-peach-soft p-5 shadow-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-h3 font-semibold text-primary">Finish setting this project up</h3><span className="text-small text-fg-muted">{h.done} of {h.total} done</span></div>
+      <p className="text-small text-fg-muted">Until these are done, some people will not hear about their work.</p>
+      <ul className="mt-2 divide-y divide-primary/10">
+        {h.checks.filter((c) => !c.ok).map((c) => (
+          <li key={c.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5"><div className="min-w-0 flex-1"><div className="text-body font-medium">{c.label}</div><div className="text-small text-fg-muted">{c.detail}</div></div>{fix(c)}</li>
+        ))}
+      </ul>
+      <Dialog open={assign} onOpenChange={setAssign}>
+        <DialogContent title="Assign all unassigned tasks" description="They become this person's responsibility. They get one notice, not one per task.">
+          <select aria-label="Who gets the tasks" value={who} onChange={(e) => setWho(e.target.value)} className="h-10 w-full rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 text-body">
+            <option value="">Choose a person…</option>{team.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}
+          </select>
+          <div className="mt-4 flex justify-end gap-2"><Button variant="secondary" onClick={() => setAssign(false)}>Cancel</Button><Button disabled={!who || busy} onClick={() => void doAssign()}>{busy ? "Assigning…" : "Assign"}</Button></div>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
 /** The first thing a project member sees: is it healthy, what is late, what is next, who is stuck, what needs a decision. */
 export default function ProjectSummary({ projectId, onTab }: { projectId: string; onTab: (t: string) => void }) {
   const [s, setS] = useState<Sum | null>(null);
@@ -51,6 +103,7 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
 
   return (
     <div className="space-y-5">
+      <SetupHealth projectId={projectId} onTab={onTab} />
       <section aria-label="Project health" className={cn("flex flex-wrap items-center gap-5 rounded-card border-[1.5px] border-card-edge p-5 shadow-card sm:p-6", h.box)}>
         <ProgressRing value={s.progress} size={88} tone={h.tone}><span className="text-h3 font-semibold tabular">{s.progress}%</span></ProgressRing>
         <div className="min-w-0 flex-1">

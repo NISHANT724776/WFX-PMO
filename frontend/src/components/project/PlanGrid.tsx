@@ -29,7 +29,7 @@ export const COLS = ["Product", "Owner", "Responsible", "Notification user", "Lo
 const W: Record<string, string> = { Product: "", Owner: "", Responsible: "", "Notification user": "", Location: "", Mode: "", Planned: "", Revised: "", Actual: "", Status: "", Assigned: "" };
 /** Exact column widths (px). The table is fixed-layout, so a header, a milestone summary and a task cell always line up, and every column fits without guessing. */
 export const PX: Record<string, number> = { Product: 60, Owner: 76, Responsible: 120, "Notification user": 116, Location: 112, Mode: 60, Planned: 160, Revised: 124, Actual: 144, Status: 118, Assigned: 60 };
-export const TASK_PX = 360;
+export const TASK_PX = 400;
 export const tableMin = (cols: readonly string[]) => TASK_PX + 44 + cols.reduce((n, c) => n + (PX[c] ?? 100), 0);
 /** 10 Apr 26: short enough for a date range to sit in one column. */
 const short = (s: string | null): string => (s ? new Date(`${s}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" }) : "–");
@@ -39,7 +39,7 @@ const STEP = 22; // indent per level of the tree
 function TextCell({ value, disabled, label, onSave, className }: { value: string; disabled?: boolean; label: string; onSave: (v: string) => void | Promise<unknown>; className?: string }) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState(value);
-  if (disabled || !edit) return <button type="button" disabled={disabled} title={disabled ? value : "Click to rename"} onClick={() => { setV(value); setEdit(true); }} className={cn("max-w-full truncate rounded-md px-1.5 py-0.5 text-left transition-colors", !disabled && "hover:bg-surface-2", className)}>{value}</button>;
+  if (disabled || !edit) return <button type="button" disabled={disabled} title={disabled ? value : `${value} (click to rename)`} onClick={() => { setV(value); setEdit(true); }} className={cn("max-w-full truncate rounded-md px-1.5 py-0.5 text-left transition-colors", !disabled && "hover:bg-surface-2", className)}>{value}</button>;
   const done = (save: boolean) => { setEdit(false); if (save && v.trim() && v.trim() !== value) void onSave(v.trim()); };
   return <input autoFocus aria-label={label} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => done(true)} onKeyDown={(e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); }} className="w-full min-w-0 rounded-md border border-brand bg-surface px-1.5 py-0.5 text-sm outline-none shadow-glow" />;
 }

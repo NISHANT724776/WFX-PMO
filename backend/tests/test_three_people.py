@@ -339,3 +339,113 @@ def test_the_holder_of_the_parent_task_hears_when_a_sub_task_is_finished(client,
     sub = task(client, w, w["n"], "Child", parent_id=parent["id"], responsible_user_ids=[w["vid"]])  # Nishant is not on the child at all
     client.patch(f"{API}/projects/{w['pid']}/my-work/{sub['id']}", json={"status": "done"}, headers=w["v"])
     assert any(n["kind"] == "progress" and "Vaibhav updated 'Child'" in n["title"] for n in notes(client, w["n"]))
+
+
+def test_customers_never_reach_the_internal_workspace(client, admin):
+    w = world(client, admin)
+    pid = w["pid"]
+    cid = client.get(f"{API}/projects/{pid}", headers=w["g"]).json()["customer_id"]
+    client.post(f"{API}/users", json={"email": "cust2@x.example", "full_name": "Cust", "password": PW, "account_type": "customer", "customer_id": cid, "is_customer_admin": True}, headers=w["g"])
+    cust = _login(client, "cust2@x.example")
+    task(client, w, w["g"], "Visible work", responsible_user_ids=[w["nid"]])
+    for path in ("register", "rules", "attachment-summary"):
+        assert client.get(f"{API}/projects/{pid}/{path}", headers=cust).status_code == 403, path
+    assert client.get(f"{API}/projects/{pid}/register", headers=w["n"]).status_code == 200  # internal people still can
+    s = client.get(f"{API}/projects/{pid}/summary", headers=cust).json()
+    assert s["people"] == [] and s["register"] == {} and s["attachments"]["count"] == 0 and s["counts"]["total"] == 1
+
+
+def test_setup_health_and_bulk_assign(client, admin):
+    w = world(client, admin)
+    pid = w["pid"]
+    for i in range(3):
+        task(client, w, w["g"], f"Loose {i}")
+    h = client.get(f"{API}/projects/{pid}/setup-health", headers=w["n"]).json()
+    by = {c["key"]: c for c in h["checks"]}
+    assert by["assigned"]["count"] == 3 and not by["assigned"]["ok"] and by["team"]["ok"] and by["dated"]["count"] == 3
+    # Nishant hands all three to Vaibhav in one go: Vaibhav gets ONE notice, and the check turns green
+    r = client.post(f"{API}/projects/{pid}/bulk-assign", json={"user_id": w["vid"]}, headers=w["n"])
+    assert r.status_code == 200 and r.json()["assigned"] == 3, r.text
+    assert len([n for n in notes(client, w["v"]) if "3 tasks assigned to you" in n["title"]]) == 1
+    assert not any(n["title"].startswith("Task assigned to you: Loose") for n in notes(client, w["v"]))
+    assert {c["key"]: c for c in client.get(f"{API}/projects/{pid}/setup-health", headers=w["n"]).json()["checks"]}["assigned"]["ok"]
+    assert client.post(f"{API}/projects/{pid}/bulk-assign", json={"user_id": w["nid"]}, headers=w["v"]).status_code in (403, 422)  # a team member cannot assign upward / at all
+    # the team can be changed after creation and its people get access
+    other = client.post(f"{API}/hierarchy/teams", json={"name": "Later", "levels": [{"name": "Top", "user_ids": [w["vid"]]}]}, headers=w["g"]).json()
+    assert client.patch(f"{API}/projects/{pid}", json={"team_id": other["id"]}, headers=w["g"]).status_code == 200
+    assert client.get(f"{API}/projects/{pid}", headers=w["g"]).json()["team_id"] == other["id"]
+
+
+def test_plan_exports_to_excel_for_anyone_who_can_see_it(client, admin):
+    import io
+
+    from openpyxl import load_workbook
+
+    w = world(client, admin)
+    t = task(client, w, w["g"], "Exported task", planned_start="2031-03-03", planned_finish="2031-03-07", responsible_user_ids=[w["nid"]])
+    cols = [{"key": "item", "label": "Item", "type": "text"}, {"key": "who", "label": "Responsibility", "type": "person"}]
+    client.put(f"{API}/projects/{w['pid']}/work-items/{t['id']}/details", json={"title": "D", "columns": cols}, headers=w["g"])
+    client.post(f"{API}/projects/{w['pid']}/work-items/{t['id']}/details/rows", json={"data": {"item": "Line one", "who": w["vid"]}}, headers=w["g"])
+    for h in (w["g"], w["n"], w["v"]):
+        r = client.get(f"{API}/projects/{w['pid']}/plan-export", headers=h)
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats"), r.text[:200]
+    wb = load_workbook(io.BytesIO(client.get(f"{API}/projects/{w['pid']}/plan-export", headers=w["g"]).content))
+    plan = [[c.value for c in row] for row in wb["Plan"].iter_rows()]
+    assert plan[0][1] == "Task" and plan[1][1] == "Exported task" and plan[1][5] == "Nishant"
+    det = [[c.value for c in row] for row in wb["Detail lines"].iter_rows()]
+    assert det[0][:4] == ["Milestone", "Task", "Grid", "Item"] and det[1][3] == "Line one" and det[1][4] == "Vaibhav"
+
+
+def test_search_finds_only_what_the_person_may_open(client, admin):
+    w = world(client, admin)
+    task(client, w, w["g"], "Quarterly sign-off pack", responsible_user_ids=[w["nid"]])
+    other = mk_customer(client, w["g"], "SRC")
+    op = client.post(f"{API}/projects", json={"customer_id": other["id"], "name": "Quarterly secret project"}, headers=w["g"]).json()
+    client.post(f"{API}/projects/{op['id']}/work-items", json={"title": "Quarterly secret task"}, headers=w["g"])
+    g = client.get(f"{API}/search?q=quarterly", headers=w["g"]).json()
+    assert {t["title"] for t in g["tasks"]} == {"Quarterly sign-off pack", "Quarterly secret task"} and [p["name"] for p in g["projects"]] == ["Quarterly secret project"]
+    n = client.get(f"{API}/search?q=quarterly", headers=w["n"]).json()
+    assert [t["title"] for t in n["tasks"]] == ["Quarterly sign-off pack"] and n["projects"] == []  # the other customer's project is invisible
+    assert [x["name"] for x in client.get(f"{API}/search?q=Vaibh", headers=w["g"]).json()["people"]] == ["Vaibhav"]
+    assert client.get(f"{API}/search?q=Vaibh", headers=w["v"]).json()["people"] == []  # a team member cannot list people
+    assert client.get(f"{API}/search?q=a", headers=w["g"]).status_code == 422  # too short
+    assert client.get(f"{API}/search?q=%25%25", headers=w["g"]).json()["tasks"] == []  # a percent sign is text, not a wildcard
+
+
+def test_portfolio_report_lists_only_my_projects_and_exports(client, admin):
+    import io
+
+    from openpyxl import load_workbook
+
+    w = world(client, admin)
+    task(client, w, w["g"], "Late one", planned_start="2020-01-06", planned_finish="2020-01-10", responsible_user_ids=[w["nid"]])
+    other = mk_customer(client, w["g"], "PFO")
+    client.post(f"{API}/projects", json={"customer_id": other["id"], "name": "Not for Nishant"}, headers=w["g"])
+    r = client.get(f"{API}/reports/portfolio", headers=w["n"]).json()
+    assert [x["name"] for x in r["items"]] == ["Three people"] and r["items"][0]["late"] == 1 and r["totals"]["projects"] == 1
+    g = client.get(f"{API}/reports/portfolio", headers=w["g"]).json()
+    assert g["totals"]["projects"] == 2
+    assert client.get(f"{API}/reports/portfolio?health=green", headers=w["g"]).json()["totals"]["projects"] == 1  # the empty project is green
+    x = client.get(f"{API}/reports/portfolio.xlsx", headers=w["n"])
+    assert x.status_code == 200
+    sheet = [[c.value for c in row] for row in load_workbook(io.BytesIO(x.content))["Portfolio"].iter_rows()]
+    assert sheet[0][1] == "Project" and sheet[1][1] == "Three people" and sheet[1][10] == 1
+
+
+def test_im_blocked_tells_the_right_people_and_shows_who_waits(client, admin):
+    w = world(client, admin)
+    pid, base = w["pid"], f"{API}/projects/{w['pid']}/work-items"
+    parent = task(client, w, w["g"], "Parent", responsible_user_ids=[w["nid"]])
+    mine = task(client, w, w["n"], "Needs a decision", parent_id=parent["id"], responsible_user_ids=[w["vid"]])
+    after = task(client, w, w["g"], "Waits for it", responsible_user_ids=[w["nid"]])
+    assert client.post(f"{base}/{after['id']}/dependencies", json={"predecessor_id": mine["id"], "lag_days": 0}, headers=w["g"]).status_code == 201
+    mt = client.get(f"{API}/my/tasks", headers=w["v"]).json()["items"]
+    row = next(i for i in mt if i["title"] == "Needs a decision")
+    assert row["waiting_count"] == 1 and row["waiting"] == ["Waits for it"]
+    # a reason is required
+    assert client.patch(f"{API}/projects/{pid}/my-work/{mine['id']}", json={"status": "blocked"}, headers=w["v"]).status_code == 422
+    r = client.patch(f"{API}/projects/{pid}/my-work/{mine['id']}", json={"status": "blocked", "reason": "Waiting for the customer to approve the scope"}, headers=w["v"])
+    assert r.status_code == 200, r.text
+    n = [x for x in notes(client, w["n"]) if "is blocked on 'Needs a decision'" in x["title"]]
+    assert n and "approve the scope" in n[0]["body"]
+    assert any("Blocked: Waiting for the customer" in (i.get("remarks") or "") for i in [client.get(f"{base}/{mine['id']}", headers=w["g"]).json()])

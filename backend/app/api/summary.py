@@ -96,6 +96,8 @@ def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
     atts = db.execute(select(func.count(), func.coalesce(func.sum(Attachment.size_bytes), 0)).where(Attachment.project_id == project_id)).one()
     uat_total = db.scalar(select(func.count()).select_from(UatScenario).where(UatScenario.project_id == project_id)) or 0
     defects = db.scalar(select(func.count()).select_from(UatDefect).where(UatDefect.project_id == project_id)) or 0
+    if user.account_type == "customer":  # the customer sees progress, not the internal people, registers or files
+        people, reg, appr, atts = [], [], 0, (0, 0)
     return {
         "as_of": today.isoformat(), "health": health, "health_reasons": reasons, "progress": pct,
         "counts": {"total": total, "done": done, "in_progress": by_status["in_progress"], "not_started": by_status["not_started"] + by_status["pending"], "blocked": by_status["blocked"], "late": len(late), "due_soon": len(soon)},
@@ -160,3 +162,146 @@ def set_date_rule(project_id: uuid.UUID, body: DateRuleIn, db: Session = Depends
     write_audit(db, user, "update", "project", p.id, before={"date_rule": before}, after={"date_rule": body.mode})
     db.commit()
     return {"mode": p.date_rule}
+
+
+# ------------------------------------------------------------------ is this project set up so that people are actually reached?
+@router.get("/{project_id}/setup-health")
+def setup_health(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """A short checklist of what a project needs before notifications, escalation and My Tasks work: an owner, a team, people on tasks, dates, a customer e-mail."""
+    from app.models import Customer
+
+    p = project_or_404(db, user, project_id)
+    tasks = [w for w in db.scalars(select(WorkItem).where(WorkItem.project_id == project_id, WorkItem.deleted_at.is_(None), WorkItem.archived_at.is_(None), WorkItem.kind == "task"))]
+    open_ = [w for w in tasks if w.status_category not in ("done", "cancelled")]
+    from app.models import WorkItemPerson
+
+    owned = set(db.scalars(select(WorkItemPerson.work_item_id).where(WorkItemPerson.work_item_id.in_([w.id for w in open_]), WorkItemPerson.kind == "responsible"))) if open_ else set()
+    unassigned = [w for w in open_ if w.responsible_user_id is None and w.id not in owned]
+    undated = [w for w in open_ if not (w.planned_finish or w.revised_finish)]
+    cust = db.get(Customer, p.customer_id)
+    email_ok = bool(cust and cust.contact_email and not cust.contact_email.endswith("@placeholder.invalid"))
+    checks = [
+        {"key": "owner", "ok": p.manager_id is not None, "label": "Project owner", "detail": "Delay notices and date approvals go to the owner." if p.manager_id is None else "Set", "fix": "edit"},
+        {"key": "team", "ok": p.team_id is not None, "label": "Project team", "detail": "Pick the hierarchy team so people get access and escalations know who is above whom." if p.team_id is None else "Linked", "fix": "edit"},
+        {"key": "assigned", "ok": not unassigned, "label": "People on tasks", "detail": f"{len(unassigned)} of {len(open_)} open tasks have nobody responsible, so nobody is told about them." if unassigned else "Every open task has someone responsible", "fix": "assign", "count": len(unassigned)},
+        {"key": "dated", "ok": not undated, "label": "Dates on tasks", "detail": f"{len(undated)} open tasks have no finish date, so they can never be late." if undated else "Every open task has a finish date", "fix": "plan", "count": len(undated)},
+        {"key": "email", "ok": email_ok, "label": "Customer e-mail", "detail": "The customer has no real contact e-mail, so customer notices cannot be sent." if not email_ok else "Set", "fix": "customer"},
+    ]
+    return {"checks": checks, "done": sum(1 for c in checks if c["ok"]), "total": len(checks)}
+
+
+class BulkAssignIn(BaseModel):
+    user_id: uuid.UUID
+    phase_id: uuid.UUID | None = None  # only tasks of this milestone
+    only_unassigned: bool = True
+
+
+@router.post("/{project_id}/bulk-assign")
+def bulk_assign(project_id: uuid.UUID, body: BulkAssignIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+    """Gives one person every unassigned open task (of a milestone, or of the whole project). They get ONE notice, not one per task."""
+    from app.api.hierarchy import check_assignable, check_on_team
+    from app.api.plan import set_people
+    from app.core.audit import write_audit
+    from app.core.escalation import notify
+
+    p = project_or_404(db, user, project_id)
+    check_on_team(db, p, [body.user_id])
+    check_assignable(db, p, user, [body.user_id])
+    stmt = select(WorkItem).where(WorkItem.project_id == project_id, WorkItem.deleted_at.is_(None), WorkItem.archived_at.is_(None), WorkItem.kind == "task",
+                                  or_(WorkItem.status_category.is_(None), WorkItem.status_category.notin_(["done", "cancelled"])))
+    if body.phase_id:
+        stmt = stmt.where(WorkItem.phase_id == body.phase_id)
+    from app.models import WorkItemPerson
+
+    rows = list(db.scalars(stmt))
+    has = set(db.scalars(select(WorkItemPerson.work_item_id).where(WorkItemPerson.work_item_id.in_([w.id for w in rows]), WorkItemPerson.kind == "responsible"))) if rows else set()
+    todo = [w for w in rows if not body.only_unassigned or (w.responsible_user_id is None and w.id not in has)]
+    for w in todo:
+        set_people(db, w, "responsible", [body.user_id] if body.only_unassigned else [body.user_id])
+    target = db.get(User, body.user_id)
+    if todo and target is not None and target.id != user.id:
+        titles = ", ".join(w.title for w in todo[:5]) + (f" and {len(todo) - 5} more" if len(todo) > 5 else "")
+        notify(db, target, "assignment", f"{len(todo)} task{'s' if len(todo) != 1 else ''} assigned to you in {p.code}", f"{user.full_name} made you responsible for: {titles}.", f"/my-tasks", p.id)
+    write_audit(db, user, "update", "project", p.id, after={"bulk_assign": {"user": str(body.user_id), "tasks": len(todo)}})
+    db.commit()
+    return {"assigned": len(todo)}
+
+
+# ------------------------------------------------------------------ the plan as an Excel file
+@router.get("/{project_id}/plan-export")
+def plan_export(project_id: uuid.UUID, as_of: date | None = None, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """The whole plan in one workbook: a Plan sheet (one row per task, in milestone order) and a Detail lines sheet (every detail grid row)."""
+    import io
+
+    from fastapi import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    from app.models import TaskDetailRow, TaskDetailSheet, WorkItemPerson
+
+    p = project_or_404(db, user, project_id)
+    today = as_of or date.today()
+    names = {u.id: u.full_name for u in db.scalars(select(User))}
+    phases = {ph.id: ph for ph in db.scalars(select(ProjectPhase).where(ProjectPhase.project_id == project_id).order_by(ProjectPhase.sort_order))}
+    items = list(db.scalars(select(WorkItem).where(WorkItem.project_id == project_id, WorkItem.deleted_at.is_(None), WorkItem.archived_at.is_(None))))
+    by_id = {w.id: w for w in items}
+    people: dict = defaultdict(lambda: {"responsible": [], "notification": []})
+    for pid_, uid, kind in db.execute(select(WorkItemPerson.work_item_id, WorkItemPerson.user_id, WorkItemPerson.kind).where(WorkItemPerson.work_item_id.in_(list(by_id)))) if by_id else []:
+        people[pid_][kind].append(names.get(uid, "?"))
+    order = {pid_: i for i, pid_ in enumerate(phases)}
+    items.sort(key=lambda w: (order.get(w.phase_id, 999), w.sort_order or 0))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    head = ["Milestone", "Task", "Parent task", "Kind", "Status", "Responsible", "Notification users", "Planned start", "Planned finish", "Revised start", "Revised finish", "Late (days)", "Percent done", "Remarks"]
+    ws.append(head)
+    for w in items:
+        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, p.delay_grace_days or 0)
+        ws.append([phases[w.phase_id].name if w.phase_id in phases else "", w.title, by_id[w.parent_id].title if w.parent_id in by_id else "", w.kind, w.status_raw or w.status_category or "",
+                   ", ".join(people[w.id]["responsible"]) or names.get(w.responsible_user_id, ""), ", ".join(people[w.id]["notification"]),
+                   w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, a.days_late or None, w.percent_complete, w.remarks or ""])
+    ds = wb.create_sheet("Detail lines")
+    ds.append(["Milestone", "Task", "Grid", "Line"])
+    sheets = {s.work_item_id: s for s in db.scalars(select(TaskDetailSheet).where(TaskDetailSheet.project_id == project_id))}
+    keys: list[str] = []
+    rows_out = []
+    for w in items:
+        s = sheets.get(w.id)
+        if s is None:
+            continue
+        labels = {c["key"]: c.get("label", c["key"]) for c in (s.columns or [])}
+        ptypes = {c["key"] for c in (s.columns or []) if c.get("type") == "person"}
+        for r in db.scalars(select(TaskDetailRow).where(TaskDetailRow.sheet_id == s.id).order_by(TaskDetailRow.sort_order)):
+            data = {}
+            for k, v in (r.data or {}).items():
+                if k in ptypes and v:
+                    try:
+                        v = names.get(uuid.UUID(str(v)), v)
+                    except ValueError:
+                        pass
+                lbl = labels.get(k, k)
+                data[lbl] = v
+                if lbl not in keys:
+                    keys.append(lbl)
+            rows_out.append((phases[w.phase_id].name if w.phase_id in phases else "", w.title, s.title, data))
+    ds.append(["Milestone", "Task", "Grid", *keys])
+    ds.delete_rows(1)
+    for ms, t, g, data in rows_out:
+        ds.append([ms, t, g, *[data.get(k) for k in keys]])
+    for sheet in (ws, ds):
+        for c in sheet[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="231C4F")
+            c.alignment = Alignment(vertical="center")
+        sheet.freeze_panes = "A2"
+        for i, col in enumerate(sheet.columns, 1):
+            width = max((len(str(c.value)) for c in col if c.value is not None), default=8)
+            sheet.column_dimensions[get_column_letter(i)].width = min(max(width + 2, 10), 60)
+        for row in sheet.iter_rows(min_row=2):
+            for c in row:
+                if isinstance(c.value, date):
+                    c.number_format = "dd mmm yyyy"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="{p.code}-plan-{today.isoformat()}.xlsx"'})

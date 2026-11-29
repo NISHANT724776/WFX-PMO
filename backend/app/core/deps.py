@@ -71,6 +71,13 @@ def require_active(user: User = Depends(current_user)) -> User:
     return user
 
 
+def internal_only(user: User = Depends(current_user)) -> User:
+    """Customers never see the internal workspace (registers, rules, files); everyone else passes."""
+    if user.account_type == "customer":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This part of the project is internal")
+    return user
+
+
 def require_account_type(*types: str):
     """403 unless the signed-in account is one of the given types ("admin", "internal", "customer", "partner")."""
     def dep(user: User = Depends(current_user)) -> User:
@@ -138,7 +145,7 @@ def ensure_project_access(db: Session, user: User, project_id: uuid.UUID) -> Non
 # ----------------------------------------------------------------------------------- module gate for project routes
 # first path segment after /projects/{id}/ -> module. Records use their kind.
 SEGMENT_MODULE = {
-    "work-items": "plan", "phases": "plan", "dependencies": "plan", "dependency-suggestions": "plan", "revisions": "plan", "stage": "projects", "grace": "plan",
+    "work-items": "plan", "plan-export": "plan", "phases": "plan", "dependencies": "plan", "dependency-suggestions": "plan", "revisions": "plan", "stage": "projects", "grace": "plan",
     "products": "projects", "sites": "projects", "detailed": "dashboards",
     "pending-items": "pending", "pending-summary": "pending",
     "uat": "uat", "deliverables": "reports", "approval-gates": "trackers", "gap-specifications": "trackers", "tracker-events": "trackers",

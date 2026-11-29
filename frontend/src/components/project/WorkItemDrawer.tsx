@@ -46,15 +46,15 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
 
   // rendered at the page root: an animated ancestor (transform) would otherwise turn `fixed` into "inside the page" and push the pop-up far down a long plan
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={itemId ? d?.title ?? "Task" : "New task"} className="fixed inset-0 z-40 bg-white" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
-      <aside className="h-full w-full overflow-y-auto bg-white" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 sm:px-8">
+    <div role="dialog" aria-modal="true" aria-label={itemId ? d?.title ?? "Task" : "New task"} className="fixed inset-0 z-40 bg-surface" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
+      <aside className="h-full w-full overflow-y-auto bg-surface" onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <button type="button" className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50" onClick={requestClose}>← Back to plan</button>
-            {d?.parent_id && onOpen && <button type="button" className="shrink-0 rounded-md px-2 py-1.5 text-sm text-blue-900 underline" onClick={() => openOther(d.parent_id!)}>↑ Parent task</button>}
-            <h2 className="truncate text-lg font-semibold text-blue-950">{itemId ? d?.title ?? "Loading…" : prefill?.parent_id ? "New sub-task" : prefill?.kind === "milestone" ? "New milestone" : "New task"}{d?.kind === "milestone" ? <span className="ml-2 text-sm font-normal text-slate-500">milestone</span> : null}</h2>
+            <button type="button" className="shrink-0 rounded-ctl border border-line-strong px-3 py-1.5 text-sm text-fg hover:bg-surface-2" onClick={requestClose}>← Back to plan</button>
+            {d?.parent_id && onOpen && <button type="button" className="shrink-0 rounded-ctl px-2 py-1.5 text-sm text-primary underline" onClick={() => openOther(d.parent_id!)}>↑ Parent task</button>}
+            <h2 className="truncate text-lg font-semibold text-primary">{itemId ? d?.title ?? "Loading…" : prefill?.parent_id ? "New sub-task" : prefill?.kind === "milestone" ? "New milestone" : "New task"}{d?.kind === "milestone" ? <span className="ml-2 text-sm font-normal text-fg-muted">milestone</span> : null}</h2>
           </div>
-          <button className="rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={requestClose} aria-label="Close">✕</button>
+          <button className="rounded-ctl px-2 py-1 text-fg-muted hover:bg-surface-2 hover:text-fg" onClick={requestClose} aria-label="Close">✕</button>
         </div>
         <div className="mx-auto max-w-5xl px-5 py-5 sm:px-8">
         <ErrorBox message={error} />
@@ -136,7 +136,7 @@ function CreateForm({ prefill, projectId, phases, products, statuses, onDone, se
         <Label text="Planned finish (baseline)"><Input type="date" value={v.planned_finish} onChange={set("planned_finish")} /></Label>
         <Label text="Onsite / Online"><Select value={v.delivery_mode} onChange={set("delivery_mode")}><option value="">—</option><option value="onsite">Onsite</option><option value="online">Online</option></Select></Label>
       </div>
-      <p className="text-xs text-slate-500">Planned dates become the baseline. Later changes are made as date revisions, so the original plan is never lost.</p>
+      <p className="text-xs text-fg-muted">Planned dates become the baseline. Later changes are made as date revisions, so the original plan is never lost.</p>
       <Button type="submit">Create</Button>
     </form>
   );
@@ -165,7 +165,7 @@ function EditForm({ d, projectId, phases, products, statuses, canWrite, onSaved,
     <form onSubmit={save} className="mb-6 space-y-3">
       <div className="flex flex-wrap gap-2 text-xs">
         {d.is_overdue && <Badge tone="red">{d.days_late} days late</Badge>}{d.is_start_delayed && <Badge tone="amber">start delayed</Badge>}{d.kind === "milestone" && <Badge tone="slate">milestone</Badge>}
-        <span className="text-slate-500">Baseline {fmt(d.planned_start)} → {fmt(d.planned_finish)}{d.revised_start || d.revised_finish ? ` · current ${fmt(d.effective_start)} → ${fmt(d.effective_finish)} (${d.slippage_days > 0 ? "+" : ""}${d.slippage_days} d vs baseline)` : ""}</span>
+        <span className="text-fg-muted">Baseline {fmt(d.planned_start)} → {fmt(d.planned_finish)}{d.revised_start || d.revised_finish ? ` · current ${fmt(d.effective_start)} → ${fmt(d.effective_finish)} (${d.slippage_days > 0 ? "+" : ""}${d.slippage_days} d vs baseline)` : ""}</span>
       </div>
       <Label text="Title"><Input disabled={dis} value={v.title} onChange={set("title")} /></Label>
       <div className="grid grid-cols-2 gap-3">
@@ -181,10 +181,10 @@ function EditForm({ d, projectId, phases, products, statuses, canWrite, onSaved,
         <Label text="Actual finish"><Input disabled={dis} type="date" value={v.actual_finish} onChange={set("actual_finish")} /></Label>
         <Label text="% complete (reported on this task)"><Input disabled={dis} type="number" min={0} max={100} value={v.percent_complete} onChange={set("percent_complete")} /></Label>
       </div>
-      {d.percent_mismatch && <p className="text-xs text-amber-700">The reported % and the status disagree ({d.percent_complete}% reported, status {d.status_raw}). The status decides what the dashboards count; change one of them so they agree.</p>}
-      {v.status === "done" && !v.actual_finish && <p className="text-xs text-amber-700">Marked done without an actual finish date. Enter the date the work really finished; it is not assumed.</p>}
-      <Label text="Remarks"><textarea disabled={dis} className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" rows={2} value={v.remarks} onChange={set("remarks")} /></Label>
-      {d.dependencies_text && <p className="text-xs text-slate-500">Dependencies in source file: {d.dependencies_text}</p>}
+      {d.percent_mismatch && <p className="text-xs text-warning">The reported % and the status disagree ({d.percent_complete}% reported, status {d.status_raw}). The status decides what the dashboards count; change one of them so they agree.</p>}
+      {v.status === "done" && !v.actual_finish && <p className="text-xs text-warning">Marked done without an actual finish date. Enter the date the work really finished; it is not assumed.</p>}
+      <Label text="Remarks"><textarea disabled={dis} className="w-full rounded-ctl border border-line-strong px-2.5 py-1.5 text-sm" rows={2} value={v.remarks} onChange={set("remarks")} /></Label>
+      {d.dependencies_text && <p className="text-xs text-fg-muted">Dependencies in source file: {d.dependencies_text}</p>}
       {canWrite && <div className="flex gap-2"><Button type="submit">Save</Button></div>}
     </form>
   );
@@ -207,28 +207,28 @@ function Revisions({ d, projectId, canWrite, onChanged, setError }: { d: WorkIte
   }
   return (
     <section className="mb-6">
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">Date revisions</h3>
+      <h3 className="mb-1 text-sm font-semibold text-primary">Date revisions</h3>
       <DateJourney original={d.planned_finish} current={d.revised_finish ?? d.planned_finish} actual={d.actual_finish} days={d.slippage_days} />
-      <p className="mb-2 text-xs text-slate-500">Baseline {fmt(d.planned_start)} → {fmt(d.planned_finish)} is never overwritten. Each change is a revision with a reason; only approved revisions move the dates.</p>
-      {d.revisions.length === 0 ? <p className="mb-2 text-sm text-slate-500">No revisions.</p> : (
-        <ul className="mb-3 ml-1.5 space-y-3 border-l-2 border-slate-200 text-xs">
+      <p className="mb-2 text-xs text-fg-muted">Baseline {fmt(d.planned_start)} → {fmt(d.planned_finish)} is never overwritten. Each change is a revision with a reason; only approved revisions move the dates.</p>
+      {d.revisions.length === 0 ? <p className="mb-2 text-sm text-fg-muted">No revisions.</p> : (
+        <ul className="mb-3 ml-1.5 space-y-3 border-l-2 border-line text-xs">
           {d.revisions.map((r) => (
-            <li key={r.id} className="relative pl-4"><span className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full border-2 border-white ${r.status === "approved" ? "bg-green-500" : r.status === "rejected" ? "bg-slate-300" : "bg-amber-400"}`} />
+            <li key={r.id} className="relative pl-4"><span className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full border-2 border-white ${r.status === "approved" ? "bg-health-green" : r.status === "rejected" ? "bg-surface-3" : "bg-warning-soft"}`} />
               <div className="flex flex-wrap items-center gap-2"><Badge tone={r.status === "approved" ? "green" : r.status === "rejected" ? "slate" : "amber"}>{r.status}</Badge><b>{r.field.replace("planned_", "")}</b> {fmt(r.old_date)} → <b>{fmt(r.new_date)}</b>
                 {r.status === "proposed" && can("plan:approve") && <><Button variant="ghost" onClick={() => decide(r, true)}>Approve</Button><Button variant="ghost" onClick={() => decide(r, false)}>Reject</Button></>}</div>
-              <div className="text-slate-600">“{r.reason}” — {r.requested_by_email} · {new Date(r.requested_at).toLocaleString()}{r.decided_by_email ? ` · ${r.status} by ${r.decided_by_email}` : ""}</div>
+              <div className="text-fg-muted">“{r.reason}” — {r.requested_by_email} · {new Date(r.requested_at).toLocaleString()}{r.decided_by_email ? ` · ${r.status} by ${r.decided_by_email}` : ""}</div>
             </li>
           ))}
         </ul>
       )}
       {canWrite && (
-        <form onSubmit={propose} className="grid grid-cols-2 gap-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+        <form onSubmit={propose} className="grid grid-cols-2 gap-2 rounded-ctl border border-line bg-surface-2 p-3">
           <Label text="Change"><Select value={field} onChange={(e) => setField(e.target.value)}><option value="planned_finish">Finish date</option><option value="planned_start">Start date</option></Select></Label>
           <Label text="New date"><Input required type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Label>
           <div className="col-span-2"><Label text="Reason *"><Input required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is the date moving?" /></Label></div>
           <div className="col-span-2 flex items-center gap-3">
             <Button type="submit">{approve ? "Revise and approve" : "Propose revision"}</Button>
-            {can("plan:approve") && <label className="text-xs text-slate-600"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> approve immediately</label>}
+            {can("plan:approve") && <label className="text-xs text-fg-muted"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> approve immediately</label>}
           </div>
         </form>
       )}
@@ -250,10 +250,10 @@ function Dependencies({ d, projectId, canWrite, onChanged, setError }: { d: Work
   }
   return (
     <section className="mb-6">
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">Dependencies</h3>
+      <h3 className="mb-1 text-sm font-semibold text-primary">Dependencies</h3>
       <div className="grid grid-cols-2 gap-4 text-xs">
-        <div><div className="mb-1 font-medium text-slate-600">Waits for</div>{d.predecessors.length === 0 && <div className="text-slate-500">nothing</div>}{d.predecessors.map((p) => <div key={p.id} className="flex justify-between gap-1 py-0.5"><span>{p.title}</span>{canWrite && <button className="text-red-700" onClick={() => remove(p.id)}>✕</button>}</div>)}</div>
-        <div><div className="mb-1 font-medium text-slate-600">Blocks</div>{d.successors.length === 0 && <div className="text-slate-500">nothing</div>}{d.successors.map((p) => <div key={p.id} className="py-0.5">{p.title}</div>)}</div>
+        <div><div className="mb-1 font-medium text-fg-muted">Waits for</div>{d.predecessors.length === 0 && <div className="text-fg-muted">nothing</div>}{d.predecessors.map((p) => <div key={p.id} className="flex justify-between gap-1 py-0.5"><span>{p.title}</span>{canWrite && <button className="text-danger" onClick={() => remove(p.id)}>✕</button>}</div>)}</div>
+        <div><div className="mb-1 font-medium text-fg-muted">Blocks</div>{d.successors.length === 0 && <div className="text-fg-muted">nothing</div>}{d.successors.map((p) => <div key={p.id} className="py-0.5">{p.title}</div>)}</div>
       </div>
       {canWrite && (
         <div className="mt-2 flex items-end gap-2">
@@ -281,7 +281,7 @@ export function FlexFields({ entity, id, canWrite, setError }: { entity: string;
   }
   return (
     <section className="mb-6">
-      <h3 className="mb-1 text-sm font-semibold text-blue-950">Custom fields</h3>
+      <h3 className="mb-1 text-sm font-semibold text-primary">Custom fields</h3>
       <div className="grid grid-cols-2 gap-3">
         {fields.map((f) => (
           <Label key={f.definition_id} text={f.label + (f.is_required ? " *" : "")}>
@@ -293,7 +293,7 @@ export function FlexFields({ entity, id, canWrite, setError }: { entity: string;
           </Label>
         ))}
       </div>
-      {canWrite && <div className="mt-2 flex items-center gap-3"><Button onClick={save}>Save custom fields</Button>{saved && <span className="text-xs text-green-700">Saved</span>}</div>}
+      {canWrite && <div className="mt-2 flex items-center gap-3"><Button onClick={save}>Save custom fields</Button>{saved && <span className="text-xs text-success">Saved</span>}</div>}
     </section>
   );
 }
@@ -332,29 +332,29 @@ export function Assignees({ d, projectId, canWrite, onChanged, setError }: { d: 
   return (
     <section className="mb-6" aria-labelledby="assign-h">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h3 id="assign-h" className="text-sm font-semibold text-blue-950">Assign</h3>
+        <h3 id="assign-h" className="text-sm font-semibold text-primary">Assign</h3>
         {team && team.length > 6 && <Input aria-label="Find a person" className="max-w-48" placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} />}
       </div>
-      <p className="mb-2 text-xs text-slate-500">One owner is accountable for the task; helpers work on it. You can assign people on the project hierarchy who are below you (see the Hierarchy tab).</p>
-      {team === null ? <p className="text-sm text-slate-500">Loading the team…</p> : !hasTeam && list.length === 0 ? (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="mb-2 text-xs text-fg-muted">One owner is accountable for the task; helpers work on it. You can assign people on the project hierarchy who are below you (see the Hierarchy tab).</p>
+      {team === null ? <p className="text-sm text-fg-muted">Loading the team…</p> : !hasTeam && list.length === 0 ? (
+        <div className="rounded-ctl border border-warning/30 bg-warning-soft p-3 text-sm text-warning">
           <p className="font-medium">This project has no hierarchy team, so there is nobody to assign yet.</p>
           <p className="mt-0.5">Choose the team that works on this project. Its people get access, and you can then hand tasks down its levels.</p>
-          <button type="button" className="mt-2 rounded-md bg-blue-900 px-3 py-1.5 text-sm font-medium text-white" onClick={() => router.push(`/projects/${projectId}?tab=Hierarchy`)}>Choose the team</button>
+          <button type="button" className="mt-2 rounded-ctl bg-primary px-3 py-1.5 text-sm font-medium text-white" onClick={() => router.push(`/projects/${projectId}?tab=Hierarchy`)}>Choose the team</button>
         </div>
-      ) : team.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">This project has no people yet. Add them on the Hierarchy tab.</p> : list.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">You can assign people below you on the project hierarchy, and nobody is there yet. Place them on the Hierarchy tab.</p> : (
-        <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200">
+      ) : team.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-3 text-sm text-fg-muted">This project has no people yet. Add them on the Hierarchy tab.</p> : list.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-3 text-sm text-fg-muted">You can assign people below you on the project hierarchy, and nobody is there yet. Place them on the Hierarchy tab.</p> : (
+        <div className="max-h-64 overflow-y-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-1.5 font-medium">Person</th><th className="px-3 py-1.5 text-center font-medium">Owner</th><th className="px-3 py-1.5 text-center font-medium">Helper</th></tr></thead>
+            <thead className="sticky top-0 bg-surface-2 text-xs uppercase text-fg-muted"><tr><th className="px-3 py-1.5 font-medium">Person</th><th className="px-3 py-1.5 text-center font-medium">Owner</th><th className="px-3 py-1.5 text-center font-medium">Helper</th></tr></thead>
             <tbody>
               {list.map((p) => (
-                <tr key={p.id} className="border-t border-slate-100">
-                  <td className="px-3 py-1.5"><div className="font-medium">{p.full_name}</div><div className="text-xs text-slate-500">{p.designation ?? p.account_type}{p.level ? ` · ${p.level}` : ""}</div></td>
+                <tr key={p.id} className="border-t border-line">
+                  <td className="px-3 py-1.5"><div className="font-medium">{p.full_name}</div><div className="text-xs text-fg-muted">{p.designation ?? p.account_type}{p.level ? ` · ${p.level}` : ""}</div></td>
                   <td className="px-3 py-1.5 text-center"><input type="radio" name={`owner-${d.id}`} aria-label={`${p.full_name} is the owner`} disabled={!canWrite || busy} checked={owner === p.id} onChange={() => void setOwner(p.id)} onClick={() => { if (owner === p.id && canWrite && !busy) void setOwner(null); }} className="size-4 accent-blue-900" /></td>
                   <td className="px-3 py-1.5 text-center"><input type="checkbox" aria-label={`${p.full_name} is a helper`} disabled={!canWrite || busy || owner === p.id} checked={helpers.includes(p.id)} onChange={() => void toggleHelper(p.id)} className="size-4 accent-blue-900" /></td>
                 </tr>
               ))}
-              {list.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-center text-slate-500">Nobody matches.</td></tr>}
+              {list.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-center text-fg-muted">Nobody matches.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -388,17 +388,17 @@ function SubTasks({ d, projectId, canWrite, onChanged, onOpen, setError }: { d: 
 
   return (
     <section className="mb-6" aria-labelledby="sub-h">
-      <h3 id="sub-h" className="mb-1 text-sm font-semibold text-blue-950">{d.kind === "milestone" ? "Tasks under this milestone" : "Sub-tasks"} {rows ? <span className="font-normal text-slate-500">({rows.length})</span> : null}</h3>
-      {rows === null ? <p className="text-sm text-slate-500">Loading…</p> : rows.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">No {noun}s yet.{canWrite ? " Add the first one below." : ""}</p> : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <h3 id="sub-h" className="mb-1 text-sm font-semibold text-primary">{d.kind === "milestone" ? "Tasks under this milestone" : "Sub-tasks"} {rows ? <span className="font-normal text-fg-muted">({rows.length})</span> : null}</h3>
+      {rows === null ? <p className="text-sm text-fg-muted">Loading…</p> : rows.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-3 text-sm text-fg-muted">No {noun}s yet.{canWrite ? " Add the first one below." : ""}</p> : (
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-1.5 font-medium">{noun[0].toUpperCase() + noun.slice(1)}</th><th className="px-3 py-1.5 font-medium">Assigned</th><th className="px-3 py-1.5 font-medium">Due</th><th className="px-3 py-1.5 font-medium">Status</th></tr></thead>
+            <thead className="bg-surface-2 text-xs uppercase text-fg-muted"><tr><th className="px-3 py-1.5 font-medium">{noun[0].toUpperCase() + noun.slice(1)}</th><th className="px-3 py-1.5 font-medium">Assigned</th><th className="px-3 py-1.5 font-medium">Due</th><th className="px-3 py-1.5 font-medium">Status</th></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100 hover:bg-blue-50">
-                  <td className="px-3 py-1.5">{onOpen ? <button type="button" className="text-left font-medium text-blue-950 hover:underline" onClick={() => onOpen(r.id)}>{r.title}</button> : r.title}</td>
-                  <td className="px-3 py-1.5 text-slate-600">{r.assignees?.find((a) => a.role === "owner")?.full_name ?? r.responsible_user_name ?? "—"}</td>
-                  <td className={`whitespace-nowrap px-3 py-1.5 ${r.is_overdue ? "text-red-700" : ""}`}>{fmt(r.effective_finish)}</td>
+                <tr key={r.id} className="border-t border-line hover:bg-info-soft">
+                  <td className="px-3 py-1.5">{onOpen ? <button type="button" className="text-left font-medium text-primary hover:underline" onClick={() => onOpen(r.id)}>{r.title}</button> : r.title}</td>
+                  <td className="px-3 py-1.5 text-fg-muted">{r.assignees?.find((a) => a.role === "owner")?.full_name ?? r.responsible_user_name ?? "—"}</td>
+                  <td className={`whitespace-nowrap px-3 py-1.5 ${r.is_overdue ? "text-danger" : ""}`}>{fmt(r.effective_finish)}</td>
                   <td className="px-3 py-1.5">{r.status_raw ?? "—"}</td>
                 </tr>
               ))}
