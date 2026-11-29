@@ -5,6 +5,7 @@ import { Badge, Empty, ErrorBox, Input, Label, Pager, Select, Loading } from "@/
 import { api, qs } from "@/lib/api";
 import { STATE_COLOR, type RowState } from "@/lib/dash";
 import { fmt } from "@/lib/plan";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Act = {
   id: string; type: "task" | "event"; title: string; is_milestone: boolean; phase: string | null; product: string | null; owner: string | null; responsible: string | null;
@@ -38,7 +39,7 @@ export default function Drilldown({ projectId, metric, asOf, productId, refreshK
   useEffect(() => { void load(); }, [load, refreshKey]); // refreshKey: the dashboard says a record was edited
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30 print:hidden" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+    <BodyPortal><div className="fixed inset-0 z-40 flex justify-end bg-black/30 print:hidden" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
       <aside className="h-full w-full max-w-5xl overflow-y-auto bg-surface p-5 shadow-xl" role="dialog" aria-label={data?.label ?? "Records"} onClick={(e) => e.stopPropagation()}>
         <div className="mb-1 flex items-start justify-between">
           <h2 className="text-base font-semibold text-primary">{data?.label ?? "Records"} <span className="font-normal text-fg-muted">· {data ? data.total : "…"}{data && !phases && data.unfiltered_total !== undefined && data.unfiltered_total !== data.total ? ` of ${data.unfiltered_total}` : ""}</span></h2>
@@ -87,6 +88,6 @@ export default function Drilldown({ projectId, metric, asOf, productId, refreshK
           </>
         )}
       </aside>
-    </div>
+    </div></BodyPortal>
   );
 }

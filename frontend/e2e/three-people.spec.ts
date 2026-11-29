@@ -134,3 +134,32 @@ test("pop-ups fit a short screen and scroll inside instead of running off it", a
   await save.scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport();
 });
+
+test("Smart Import > Full setup: check a file, create everything, open the project", async ({ page }) => {
+  await signIn(page, "gaurav@wfx.test");
+  await page.goto("/excel-intelligence");
+  await page.getByRole("tab", { name: /Full setup/ }).click();
+  await page.getByLabel("Choose the filled workbook").setInputFiles(path.resolve(__dirname, "../../docs/test-data/Test_B_Full_Setup_Northwind.xlsx"));
+  await page.getByRole("button", { name: /Check the file/ }).click();
+  await expect(page.getByText("Ready to create")).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Create everything" }).click();
+  await expect(page.getByText(/NW-ERP-1 · Northwind ERP and warehouse rollout/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/New sign-ins: shown only once/)).toBeVisible();
+  await page.getByRole("link", { name: "Open the project" }).click();
+  await expect(page.getByRole("tab", { name: /Summary/ })).toBeVisible({ timeout: 30_000 });
+});
+
+test("Smart Import: convert a tracker workbook, then upload the result", async ({ page }) => {
+  await signIn(page, "gaurav@wfx.test");
+  await page.goto("/excel-intelligence");
+  await page.getByRole("tab", { name: /Full setup/ }).click();
+  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.getByLabel("Choose a tracker workbook").setInputFiles(path.resolve(__dirname, "../../docs/test-data/Test_A_Tracker_Style_Marlowe.xlsx"))]);
+  const saved = path.join(os.tmpdir(), "wfx_e2e", "marlowe_setup.xlsx");
+  await download.saveAs(saved);
+  await expect(page.getByText(/Converted: customer/)).toContainText("Marlowe");
+  await page.getByLabel("Choose the filled workbook").setInputFiles(saved);
+  await page.getByRole("button", { name: /Check the file/ }).click();
+  await expect(page.getByText("Ready to create")).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Create everything" }).click();
+  await expect(page.getByText(/MARLOWE-FULL/)).toBeVisible({ timeout: 60_000 });
+});

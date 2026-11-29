@@ -5,6 +5,7 @@ import { Badge, Button, ErrorBox, Input } from "@/components/ui";
 import { api, qs, rawFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt } from "@/lib/plan";
+import { BodyPortal } from "@/components/ui/portal";
 
 /* ------------------------------------------------------------------ confirmation modal (every destructive step goes through this) */
 export function ConfirmDialog({ title, children, confirmLabel, danger, reasonLabel, minReason = 3, initial = "", onConfirm, onCancel }: {
@@ -20,7 +21,7 @@ export function ConfirmDialog({ title, children, confirmLabel, danger, reasonLab
     try { await onConfirm(reason.trim()); } catch (e) { setError(e instanceof Error ? e.message : "Failed"); setBusy(false); }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onCancel}
+    <BodyPortal><div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onCancel}
       onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
       <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="mb-2 text-base font-semibold text-primary">{title}</h3>
@@ -35,7 +36,7 @@ export function ConfirmDialog({ title, children, confirmLabel, danger, reasonLab
           <Button variant={danger ? "danger" : "primary"} onClick={go} disabled={busy || !ok}>{busy ? "Working…" : confirmLabel}</Button>
         </div>
       </div>
-    </div>
+    </div></BodyPortal>
   );
 }
 

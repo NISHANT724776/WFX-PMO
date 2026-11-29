@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { fmt, today, type Status } from "@/lib/plan";
 import { FlexFields } from "@/components/project/WorkItemDrawer";
 import { BY_SLUG, BY_TYPE, type KindConfig, type Rec, type RefKind, type Suggestion } from "@/lib/records";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Facets = Record<string, { value: string | null; count: number }[]>;
 const SIZE = 50;
@@ -212,7 +213,7 @@ export function RecordDrawer({ projectId, start, onClose, onChanged, onOpen }: {
   const after = async () => { await load(); await onChanged(); };
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
+    <BodyPortal><div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
       <aside className="h-full w-full max-w-2xl overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between">
           <h2 className="pr-4 text-base font-semibold text-primary">{rec ? `${cfg.singular[0].toUpperCase()}${cfg.singular.slice(1)}: ${rec.title}` : `New ${cfg.singular}`}</h2>
@@ -257,7 +258,7 @@ export function RecordDrawer({ projectId, start, onClose, onChanged, onOpen }: {
         {rec && <Discussion projectId={projectId} type={cfg.typeName} id={rec.id} readOnly={rstate !== "active"} />}
         {rec && <LifecycleBar projectId={projectId} type={cfg.typeName} id={rec.id} state={rstate} onDone={after} onGone={async () => { await onChanged(); onClose(); }} setError={setError} />}
       </aside>
-    </div>
+    </div></BodyPortal>
   );
 }
 
@@ -396,7 +397,7 @@ export function LinkSuggestions({ projectId, onClose, onChanged }: { projectId: 
     } catch (e) { setError(e instanceof Error ? e.message : "Could not apply"); }
   }
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
+    <BodyPortal><div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
       <aside className="h-full w-full max-w-3xl overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-2 flex justify-between"><h2 className="text-base font-semibold text-primary">Suggested links</h2><button onClick={onClose} aria-label="Close">✕</button></div>
         <p className="mb-3 text-xs text-fg-muted">Each suggestion shows the evidence in the data. Nothing is linked until you apply. Items where the same ID appears on several records are unticked: tick the ones you want.</p>
@@ -427,6 +428,6 @@ export function LinkSuggestions({ projectId, onClose, onChanged }: { projectId: 
           </>
         )}
       </aside>
-    </div>
+    </div></BodyPortal>
   );
 }

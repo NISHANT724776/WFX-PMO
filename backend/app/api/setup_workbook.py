@@ -57,3 +57,22 @@ async def commit(file: UploadFile = File(...), config: Optional[str] = Form(None
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
     except svc.SetupError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+
+
+@router.post("/from-tracker")
+async def from_tracker(file: UploadFile = File(...), _: User = Depends(require(*ALL))):
+    """A tracker-style workbook (a master sheet with products over Planned/Actual pairs, plus other tabs) comes back as a Setup workbook to review and upload."""
+    import json
+    from urllib.parse import quote
+
+    from app.modules.setup_workbook import tracker
+
+    name, data = await _read(file)
+    try:
+        out, rep = tracker.convert_bytes(data)
+    except tracker.TrackerError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
+    except UnsafeFileError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
+    stem = name.rsplit(".", 1)[0]
+    return Response(out, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{quote(stem)}_setup.xlsx"', "X-Summary": quote(json.dumps(rep)), "Access-Control-Expose-Headers": "X-Summary, Content-Disposition"})

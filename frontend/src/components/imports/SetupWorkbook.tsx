@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { apiForm, downloadFile } from "@/lib/api";
+import { ApiError, apiForm, downloadFile, rawFetch, saveBlob } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
 type Issue = { severity: string; sheet: string | null; row: number | null; column: string | null; message: string };
@@ -26,6 +26,26 @@ export default function SetupWorkbook() {
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState<"" | "preview" | "commit">("");
   const [err, setErr] = useState<string | null>(null);
+  const trackerInput = useRef<HTMLInputElement>(null);
+  const [conv, setConv] = useState<{ customer: string; events: number; tasks: number; users: number; products: number; grids: Record<string, number>; skipped?: string[] } | null>(null);
+  const [converting, setConverting] = useState(false);
+
+  /** A tracker-style workbook goes in; a Setup workbook comes out to review (people's e-mails) and then upload below. */
+  async function convertTracker(f: File) {
+    setConverting(true); setErr(null); setConv(null);
+    try {
+      const form = new FormData();
+      form.append("file", f);
+      const res = await rawFetch("/setup-workbook/from-tracker", { method: "POST", body: form });
+      if (!res.ok) {
+        const j = await res.json().catch(() => null) as { detail?: string } | null;
+        throw new ApiError(res.status, typeof j?.detail === "string" ? j.detail : "That file could not be converted.");
+      }
+      setConv(JSON.parse(decodeURIComponent(res.headers.get("X-Summary") ?? "{}")));
+      saveBlob(await res.blob(), `${f.name.replace(/\.[^.]+$/, "")}_setup.xlsx`);
+      toast.success("The setup workbook was downloaded. Check the Users sheet, then choose it above.");
+    } catch (e) { setErr(e instanceof Error ? e.message : "That file could not be converted."); } finally { setConverting(false); }
+  }
 
   async function run(kind: "preview" | "commit") {
     if (!file) return;
@@ -49,6 +69,17 @@ export default function SetupWorkbook() {
           <Button onClick={() => input.current?.click()}><Upload className="size-4" aria-hidden />{file ? "Choose another file" : "Choose your workbook"}</Button>
           {file && <span className="inline-flex items-center gap-1.5 text-small text-fg-muted"><FileSpreadsheet className="size-4" aria-hidden />{file.name}</span>}
         </div>
+      </section>
+
+      <section className="rounded-card border-[1.5px] border-card-edge bg-surface p-5 shadow-card">
+        <h3 className="text-body font-semibold">Have a tracker workbook instead?</h3>
+        <p className="mt-1 text-small text-fg-muted">A workbook with a master sheet (events down the side, a Planned and Actual date per product across the top) plus other tabs of lists. It is turned into a setup workbook for you to check; nothing is created yet.</p>
+        <input ref={trackerInput} type="file" accept=".xlsx,.xlsm" className="sr-only" aria-label="Choose a tracker workbook" onChange={(e) => { const f = e.target.files?.[0]; if (f) void convertTracker(f); e.target.value = ""; }} />
+        <Button variant="secondary" className="mt-3" disabled={converting} onClick={() => trackerInput.current?.click()}><FileSpreadsheet className="size-4" aria-hidden />{converting ? "Converting…" : "Convert a tracker workbook"}</Button>
+        {conv && (
+          <p className="mt-3 text-small text-fg" role="status">Converted: customer <b>{conv.customer}</b>, {conv.events} events and {conv.tasks} tasks, {conv.products} products, {conv.users} people, {Object.keys(conv.grids).length} detail grids ({Object.values(conv.grids).reduce((a, b) => a + b, 0)} rows).
+            {conv.skipped?.length ? ` Not placed (no free task): ${conv.skipped.join(", ")}.` : ""} Open the downloaded file, replace the placeholder e-mails on the Users sheet, then choose it with the button above.</p>
+        )}
       </section>
 
       {file && !done && (

@@ -9,6 +9,7 @@ import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PENDING_LABEL, fmt, today, type PendingItem, type Revision, type Status } from "@/lib/plan";
 import { FlexFields } from "./WorkItemDrawer";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Summary = { by_owner: Record<string, { open: number; overdue: number; closed: number }> };
 const OWNERS = ["customer", "wfx", "external", "internal"] as const;
@@ -125,7 +126,7 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
+    <BodyPortal><div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
       <aside className="h-full w-full max-w-xl overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between"><h2 className="pr-4 text-base font-semibold text-primary">{id ? "Pending item" : "New pending item"}</h2><button onClick={requestClose} aria-label="Close" className="text-fg-muted">✕</button></div>
         <ErrorBox message={error} />
@@ -173,6 +174,6 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
           </>
         )}
       </aside>
-    </div>
+    </div></BodyPortal>
   );
 }

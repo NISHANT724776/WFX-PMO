@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, type Page, type Row } from "@/lib/api";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Level = "full" | "view";
 type Access = { projects: { id: string; access_level: Level }[]; customers: { id: string; access_level: Level }[] };
@@ -52,7 +53,7 @@ export default function ProjectAccessDialog({ user, canWrite, onClose }: { user:
   );
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Access for ${user.full_name}`} className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={onClose}>
+    <BodyPortal><div role="dialog" aria-modal="true" aria-label={`Access for ${user.full_name}`} className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={onClose}>
       <div className="wfx-enter flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-sm font-semibold text-primary">Access for {user.full_name}</h3>
         <p className="mb-2 text-xs text-fg-muted">Permission set: {user.role.name}. It decides what the user can do; these grants decide where. Without a grant a non-Admin sees no project. &ldquo;View only&rdquo; lets them open it but not change it.</p>
@@ -90,6 +91,6 @@ export default function ProjectAccessDialog({ user, canWrite, onClose }: { user:
           <div className="flex gap-2"><button onClick={onClose} className="rounded-ctl px-3 py-1.5 text-sm text-fg-muted hover:bg-surface-2">{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button disabled={busy || !ready} onClick={() => void save()} className="rounded-ctl bg-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40">{busy ? "Saving…" : "Save access"}</button>}</div>
         </div>
       </div>
-    </div>
+    </div></BodyPortal>
   );
 }

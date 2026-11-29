@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, type Page, type Row } from "@/lib/api";
+import { BodyPortal } from "@/components/ui/portal";
 
 /** Which products a customer has. A project's product list offers these first, and warns on a product the customer does not have. */
 export default function CustomerProductsDialog({ customer, canWrite, onClose }: { customer: Row; canWrite: boolean; onClose: () => void }) {
@@ -22,7 +23,7 @@ export default function CustomerProductsDialog({ customer, canWrite, onClose }: 
     catch (e) { setErr(e instanceof Error ? e.message : "Could not save"); setBusy(false); }
   }
   return (
-    <div role="dialog" aria-modal="true" aria-label="Customer products" className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={onClose}>
+    <BodyPortal><div role="dialog" aria-modal="true" aria-label="Customer products" className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={onClose}>
       <div className="wfx-enter max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-full max-w-sm rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-sm font-semibold text-primary">Products of {String(customer.name)}</h3>
         <p className="mb-2 text-xs text-fg-muted">Tick the products this customer has bought.</p>
@@ -33,6 +34,6 @@ export default function CustomerProductsDialog({ customer, canWrite, onClose }: 
         </ul>
         <div className="mt-3 flex justify-end gap-2"><button onClick={onClose} className="rounded-ctl px-3 py-1.5 text-sm text-fg-muted hover:bg-surface-2">{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button disabled={busy || !ready} onClick={() => void save()} className="rounded-ctl bg-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40">{busy ? "Saving…" : "Save"}</button>}</div>
       </div>
-    </div>
+    </div></BodyPortal>
   );
 }

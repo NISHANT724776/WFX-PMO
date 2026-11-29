@@ -11,6 +11,7 @@ import { Badge, Button, DateJourney, ErrorBox, Input, Label, Select } from "@/co
 import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt, today, type Revision, type Status, type WorkItem, type WorkItemDetail } from "@/lib/plan";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Flex = { definition_id: string; label: string; field_type: string; options: string[] | null; is_required: boolean; value: string | null };
 
@@ -46,7 +47,7 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
 
   // rendered at the page root: an animated ancestor (transform) would otherwise turn `fixed` into "inside the page" and push the pop-up far down a long plan
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={itemId ? d?.title ?? "Task" : "New task"} className="fixed inset-0 z-40 bg-surface" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
+    <BodyPortal><div role="dialog" aria-modal="true" aria-label={itemId ? d?.title ?? "Task" : "New task"} className="fixed inset-0 z-40 bg-surface" onClick={requestClose} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); }}>
       <aside className="h-full w-full overflow-y-auto bg-surface" onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
@@ -75,7 +76,7 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
         )}
         </div>
       </aside>
-    </div>,
+    </div></BodyPortal>,
     document.body,
   );
 }

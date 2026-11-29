@@ -21,6 +21,7 @@ import PlanTab from "@/components/project/PlanTab";
 import DevPlan from "./DevPlan";
 import MyDashboard from "./MyDashboard";
 import { DashFooter, GateRow, Kpi, PhaseTimeline } from "./parts";
+import { BodyPortal } from "@/components/ui/portal";
 
 export type Kind = "overall" | "product" | "next-week" | "delays" | "coverage" | "gates" | "custom" | "reports" | "devplan" | "detailed";
 const KINDS: { key: Kind; label: string }[] = [{ key: "overall", label: "My Dashboard" }, { key: "detailed", label: "Detailed (grace days)" }, { key: "devplan", label: "Dev plan timeline" }, { key: "product", label: "Product coverage" }, { key: "next-week", label: "Weekly plan" }, { key: "delays", label: "Delays" }, { key: "coverage", label: "Dept × location" }, { key: "gates", label: "Sign-off dates" }, { key: "custom", label: "My dashboards" }, { key: "reports", label: "Reports & exports" }];
@@ -164,12 +165,12 @@ function ProductDashboard({ d, projectId, onRow, onItem, onRecord, onChanged }: 
 
 function RefsList({ title, refs, onItem, onClose }: { title: string; refs: Ref[]; onItem: (id: string) => void; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30 print:hidden" onClick={onClose}>
+    <BodyPortal><div className="fixed inset-0 z-40 flex justify-end bg-black/30 print:hidden" onClick={onClose}>
       <aside className="h-full w-full max-w-lg overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex justify-between"><h3 className="text-base font-semibold text-primary">{title} ({refs.length})</h3><button onClick={onClose} aria-label="Close">✕</button></div>
         <ul className="divide-y divide-line text-sm">{refs.map((r, i) => <li key={i} className="py-1.5">{r.type === "task" && r.id ? <button className="text-left text-primary hover:underline" onClick={() => onItem(r.id!)}>{r.title}</button> : <span>{r.title} <span className="text-xs text-fg-subtle">(tracker event)</span></span>}</li>)}</ul>
       </aside>
-    </div>
+    </div></BodyPortal>
   );
 }
 
@@ -183,7 +184,7 @@ function RowDrawer({ projectId, row, asOf, onClose, onItem }: { projectId: strin
     else setItems([]);
   }, [projectId, row, asOf]);
   return (
-    <div className="fixed inset-0 z-30 flex justify-end bg-black/30 print:hidden" onClick={onClose}>
+    <BodyPortal><div className="fixed inset-0 z-30 flex justify-end bg-black/30 print:hidden" onClick={onClose}>
       <aside className="h-full w-full max-w-2xl overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-1 flex justify-between"><h3 className="text-base font-semibold text-primary">{row.label}</h3><button onClick={onClose} aria-label="Close">✕</button></div>
         <p className="mb-3 text-xs text-fg-muted">{row.area} · {row.done} of {row.items} done · {row.start ? `${fmt(row.start)} → ${fmt(row.end)}` : "no dates"} · these are the source records behind the bar{row.kind === "phase" ? "; click a task to open and update it" : ""}.</p>
@@ -199,7 +200,7 @@ function RowDrawer({ projectId, row, asOf, onClose, onItem }: { projectId: strin
             <tbody>{(events ?? []).map((e) => <tr key={String(e.id)} className="border-b border-line"><td className="py-1 pr-2">{String(e.event_name)}</td><td className="pr-2">{String(e.responsibility ?? "")}</td><td className="pr-2">{fmt(e.planned_date as string | null)}</td><td className="pr-2">{fmt(e.actual_date as string | null)}</td></tr>)}</tbody></table>
         )}
       </aside>
-    </div>
+    </div></BodyPortal>
   );
 }
 

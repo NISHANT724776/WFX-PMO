@@ -7,6 +7,7 @@ import { useDirtyGuard } from "@/components/Unsaved";
 import { api, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { iso, toDate, today } from "@/lib/plan";
+import { BodyPortal } from "@/components/ui/portal";
 
 type QType = "task" | "milestone" | "activity" | "delivery" | "dependency" | "discussion" | "weekly" | "gate" | "uat" | "integration" | "report";
 type Ctx = { projectId?: string; productId?: string };
@@ -184,7 +185,7 @@ function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-16" role="dialog" aria-modal="true" aria-label="Quick add" onClick={close} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+    <BodyPortal><div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-16" role="dialog" aria-modal="true" aria-label="Quick add" onClick={close} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
       <div className="w-full max-w-2xl rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between">
           <h2 className="text-base font-semibold text-primary">Quick add{def ? `: ${def.label}` : ""}</h2>
@@ -225,7 +226,7 @@ function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | 
           </form>
         )}
       </div>
-    </div>
+    </div></BodyPortal>
   );
 }
 

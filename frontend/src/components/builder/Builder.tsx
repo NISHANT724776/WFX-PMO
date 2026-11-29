@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth";
 import { SCOPE_LABEL, cleanConfig, firstFree, newId, settle, type Layout, type LayoutConfig, type LayoutSummary, type PlacedWidget, type SettingDef, type WidgetType } from "@/lib/builder";
 import Grid from "./Grid";
 import { WidgetBody, useWidgetData } from "./widgets";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Dlg = null | { kind: "add" } | { kind: "settings"; id: string } | { kind: "saveas" } | { kind: "restore" } | { kind: "delete" } | { kind: "discard"; then: () => void };
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -172,12 +173,12 @@ function Frame({ projectId, w, filters, asOf, refreshKey, onDrill }: { projectId
 /* ------------------------------------------------------------------ dialogs */
 function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+    <BodyPortal><div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
       <div className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-ctl bg-surface p-5 shadow-xl ${wide ? "max-w-3xl" : "max-w-md"}`} onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex justify-between"><h3 className="text-base font-semibold text-primary">{title}</h3><button onClick={onClose} aria-label="Close">✕</button></div>
         {children}
       </div>
-    </div>
+    </div></BodyPortal>
   );
 }
 

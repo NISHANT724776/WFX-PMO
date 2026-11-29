@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Subject = { type: string; id: string | null; label: string; stage: string | null };
 type Assign = { id: string; subject_type: string; subject_id: string | null; role: string; user_id: string | null; person: string };
@@ -79,7 +80,7 @@ export default function RaciTab({ projectId }: { projectId: string }) {
         </div>
       )}
       {add && (
-        <div role="dialog" aria-modal="true" aria-label="Add RACI assignment" className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={() => setAdd(null)}>
+        <BodyPortal><div role="dialog" aria-modal="true" aria-label="Add RACI assignment" className="fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay)] p-4" onClick={() => setAdd(null)}>
           <div className="wfx-enter max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-full max-w-sm rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-primary">Add {NAME[add.role]}</h3>
             <p className="mb-3 truncate text-xs text-fg-muted">{add.s.label}</p>
@@ -88,7 +89,7 @@ export default function RaciTab({ projectId }: { projectId: string }) {
             {err && <p role="alert" className="mt-2 text-xs text-danger">{err}</p>}
             <div className="mt-4 flex justify-end gap-2"><button onClick={() => setAdd(null)} className="rounded-ctl px-3 py-1.5 text-sm text-fg-muted hover:bg-surface-2">Cancel</button><button disabled={!who && !free.trim()} onClick={() => void submit()} className="rounded-ctl bg-primary px-3 py-1.5 text-sm font-medium text-brand-on disabled:opacity-40">Add</button></div>
           </div>
-        </div>
+        </div></BodyPortal>
       )}
     </>
   );

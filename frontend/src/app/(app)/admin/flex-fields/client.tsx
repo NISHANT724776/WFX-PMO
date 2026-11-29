@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/manage/Workspace";
 import { Badge, Button, ErrorBox, Input, Label, PageHeader, Select } from "@/components/ui";
 import { api, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { BodyPortal } from "@/components/ui/portal";
 
 type Def = { id: string; customer_id: string | null; entity_type: string; field_type: "dropdown" | "date" | "text"; slot: number; label: string; options: string[] | null; is_required: boolean };
 const TYPES: { key: Def["field_type"]; label: string }[] = [{ key: "dropdown", label: "Drop-down lists" }, { key: "date", label: "Date fields" }, { key: "text", label: "Text fields" }];
@@ -96,7 +97,7 @@ function EditDialog({ type, slot, def, entity, customerId, onClose, onSaved }: {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save"); setBusy(false); }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label="Define a field" onClick={onClose}>
+    <BodyPortal><div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true" aria-label="Define a field" onClick={onClose}>
       <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-full max-w-md rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="mb-3 text-base font-semibold text-primary">{def ? "Edit" : "Define"} {type === "dropdown" ? "drop-down" : type} field {slot}</h3>
         <ErrorBox message={error} />
@@ -108,6 +109,6 @@ function EditDialog({ type, slot, def, entity, customerId, onClose, onSaved }: {
         </div>
         <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy || !label.trim() || (type === "dropdown" && opts.length === 0)}>{busy ? "Saving…" : "Save"}</Button></div>
       </div>
-    </div>
+    </div></BodyPortal>
   );
 }
