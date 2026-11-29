@@ -84,7 +84,7 @@ def test_work_is_handed_down_the_teams_levels(client, admin):
     top = _login(client, "a.t4@x.example")
     view = client.get(url, headers=top).json()
     flags_top = {x["id"]: x["assignable"] for x in view["team"]}
-    assert view["has_team"] and {k: flags_top[k] for k in (a, b, c, d, d2)} == {a: False, b: True, c: True, d: True, d2: True}  # the top may assign everyone below
+    assert view["has_team"] and {k: flags_top[k] for k in (a, b, c, d, d2)} == {a: True, b: True, c: True, d: True, d2: True}  # the top may assign everyone below, and take a task himself
     assert client.put(url, json={"owner_user_id": b, "helper_user_ids": [d]}, headers=top).status_code == 200
     pm = _login(client, "b.t4@x.example")
     flags = {x["id"]: x["assignable"] for x in client.get(url, headers=pm).json()["team"]}

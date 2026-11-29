@@ -597,7 +597,7 @@ def _assignee_view(db: Session, project: Project, w: WorkItem, actor: User) -> d
     return {"assignees": assignees_map(db, [w.id]).get(w.id, []),
             "has_team": bool(project.team_id), "team_name": (db.get(HierarchyTeam, project.team_id).name if project.team_id and db.get(HierarchyTeam, project.team_id) else None),
             "team": [_u(u, level=lm[u.id][1] if u.id in lm else None, assignable=u.id in ok) for u in team],
-            "can_assign": bool(ok)}
+            "can_assign": bool(ok - {actor.id})}  # taking a task yourself does not count as handing work to others
 
 
 class AssigneesIn(BaseModel):

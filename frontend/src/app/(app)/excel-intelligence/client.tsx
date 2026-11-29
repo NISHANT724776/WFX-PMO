@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import MasterImport from "@/components/imports/MasterImport";
 import SetupGuide from "@/components/imports/SetupGuide";
 import ProjectWorkbook from "@/components/imports/ProjectWorkbook";
+import SetupWorkbook from "@/components/imports/SetupWorkbook";
 import TeggraCheck from "@/components/imports/TeggraCheck";
 import { fmtSize, uploadWorkbook, type Batch } from "@/lib/imports";
 
@@ -110,7 +111,7 @@ function WorkbookTab() {
 export default function ExcelIntelligencePage() {
   const { can } = useAuth();
   const canMasters = can("master:write");
-  const [tab, setTab] = useState<"project" | "masters" | "setup">("project");
+  const [tab, setTab] = useState<"project" | "masters" | "setup" | "full">("project");
   useEffect(() => {
     // lets the Master Data pages link straight to the masters tab
     if (canMasters && new URLSearchParams(window.location.search).get("tab") === "masters") setTab("masters");
@@ -121,12 +122,12 @@ export default function ExcelIntelligencePage() {
       <SetupGuide onMasters={() => setTab("masters")} onWorkbook={() => setTab("project")} />
       {canMasters && (
         <div className="mb-4 inline-flex rounded-lg bg-slate-100 p-0.5 text-sm" role="tablist">
-          {([["project", "Project workbook"], ["masters", "Masters from Excel"], ["setup", "One-file setup"]] as const).map(([k, l]) => (
+          {([["project", "Project workbook"], ["masters", "Masters from Excel"], ["setup", "One-file setup"], ["full", "Full setup (people, plan, dependencies)"]] as const).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1 transition-colors duration-150 ${tab === k ? "bg-white font-medium text-blue-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{l}</button>
           ))}
         </div>
       )}
-      {tab === "setup" && canMasters ? <ProjectWorkbook /> : tab === "masters" && canMasters ? <MasterImport /> : <WorkbookTab />}
+      {tab === "full" && canMasters ? <SetupWorkbook /> : tab === "setup" && canMasters ? <ProjectWorkbook /> : tab === "masters" && canMasters ? <MasterImport /> : <WorkbookTab />}
     </>
   );
 }

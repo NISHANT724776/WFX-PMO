@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.api import reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
+from app.api import setup_workbook, reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
 from app.api.crud import build_crud
 from app.core.deps import internal_only, project_gate
 from fastapi import Depends
@@ -50,6 +50,7 @@ api.include_router(workspace.router, prefix="/projects", dependencies=[Depends(p
 api.include_router(flex_values.router, prefix="/custom-field-values", tags=["custom-fields"])
 api.include_router(imports.router, prefix="/imports", tags=["excel-intelligence"])
 api.include_router(master_import.router, prefix="/master-import", tags=["master-import"])
+api.include_router(setup_workbook.router, prefix="/setup-workbook", tags=["setup-workbook"])
 api.include_router(project_workbook.router, prefix="/project-workbook", tags=["project-workbook"])
 api.include_router(governance.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["governance"])
 api.include_router(hierarchy.project_router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["hierarchy"])
