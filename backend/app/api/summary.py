@@ -187,7 +187,7 @@ def setup_health(project_id: uuid.UUID, db: Session = Depends(get_db), user: Use
     unassigned = [w for w in open_ if w.responsible_user_id is None and w.id not in owned]
     undated = [w for w in open_ if not (w.planned_finish or w.revised_finish)]
     cust = db.get(Customer, p.customer_id)
-    email_ok = bool(cust and cust.contact_email and not cust.contact_email.endswith("@placeholder.invalid"))
+    email_ok = bool(cust and cust.contact_email and not cust.contact_email.endswith("@placeholder.invalid") and "needs-email" not in cust.contact_email)
     checks = [
         {"key": "owner", "ok": p.manager_id is not None, "label": "Project owner", "detail": "Delay notices and date approvals go to the owner." if p.manager_id is None else "Set", "fix": "edit"},
         {"key": "team", "ok": p.team_id is not None, "label": "Project team", "detail": "Pick the hierarchy team so people get access and escalations know who is above whom." if p.team_id is None else "Linked", "fix": "edit"},

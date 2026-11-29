@@ -13,6 +13,8 @@ Sheets (all optional except where a later sheet needs an earlier one):
   Dependencies Task, Depends on, Lag days
   Details      Task, Item, Responsibility, Planned date, Actual date, Status, Remarks   (the detail grid under a task)
   Register     Kind, Title, Owner, Impact, Likelihood, Due, Mitigation, Task               (risks, issues, decisions, assumptions)
+  Grid ...     Any sheet whose name starts with "Grid" is a free-form detail grid under a task: the first column is Task, every other column becomes a column of the grid
+               (dates, numbers, people, pick-lists and long text are recognised from the values)
   Rules        Name, When, Status becomes, Moved later by (days), Milestone, Action, Tell, Message, On   (automation rules)
   Approvals    Task, Approver, Note                                                                       (asks people to approve tasks)
   A project whose Code already exists is UPDATED: new milestones, tasks, lines, risks and rules are added, matching tasks are changed, dates go through approved revisions.
@@ -124,7 +126,7 @@ def _get(d: dict, col: str) -> Any:
 # ------------------------------------------------------------------------------------------------ parse and check
 def parse(db: Session, grids: list, mrep: dict | None) -> dict:
     """Reads every sheet, checks it against the database and against this same file, and returns what would be created plus the issues."""
-    P: dict[str, Any] = {"issues": [], "users": [], "team": None, "calendar": None, "project": None, "milestones": [], "tasks": [], "deps": [], "found": {}, "rules": [], "approvals": []}
+    P: dict[str, Any] = {"issues": [], "users": [], "team": None, "calendar": None, "project": None, "milestones": [], "tasks": [], "deps": [], "found": {}, "rules": [], "approvals": [], "grids": []}
     add = lambda sev, sheet, row, col, msg: P["issues"].append({"severity": sev, "sheet": sheet, "row": row, "column": col, "message": msg})  # noqa: E731
 
     def planned(entity: str) -> set[str]:
@@ -464,6 +466,93 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
             add("error", "Details", r["_row"], "Item", "Each detail line needs an Item.")
         hit[0]["details"].append({"item": _s(_get(r, "Item")), "who": em, "planned": pl, "actual": ac, "status": DETAIL_STATUS.get(st.lower()) if st else None, "remarks": _s(_get(r, "Remarks")) or None})
 
+    # ---- free-form grids: every sheet named "Grid ..."
+    P["grids"] = []
+    taken = {id(t) for t in P["tasks"] if t["details"]}
+    for g in grids:
+        if not _n(g.name).startswith("grid") or not g.rows:
+            continue
+        hi = next((i for i in range(min(6, len(g.rows))) if sum(1 for c in g.rows[i] if _s(c)) >= 2), None)
+        if hi is None:
+            add("error", g.name, 1, None, "No heading row found in the first rows.")
+            continue
+        heads = [_s(c) for c in g.rows[hi]]
+        tcol = next((j for j, h in enumerate(heads) if _n(h) == "task"), None)
+        if tcol is None:
+            add("error", g.name, hi + 1, "Task", "The first column must be 'Task': the name of the task this grid belongs to.")
+            continue
+        cols = [(j, h) for j, h in enumerate(heads) if h and j != tcol]
+        if len(cols) > 40:
+            add("error", g.name, hi + 1, None, "A grid can have at most 40 columns besides Task.")
+            continue
+        keys, used = {}, set()
+        for j, h in cols:
+            k = re.sub(r"[^a-z0-9]+", "_", h.lower()).strip("_")[:34] or f"col{j}"
+            base, n = k, 2
+            while k in used:
+                k, n = f"{base}_{n}", n + 1
+            used.add(k)
+            keys[j] = k
+        body = [(ri + 1, row) for ri, row in enumerate(g.rows) if ri > hi and any(_s(c) for c in row)]
+        owner = None
+        for rn, row in body:
+            name = _s(row[tcol]) if tcol < len(row) else ""
+            hit = by_name.get(_n(name), [])
+            if len(hit) != 1:
+                add("error", g.name, rn, "Task", f"'{name}' " + ("is not on the Tasks sheet." if not hit else "matches more than one task; give each a unique name."))
+                owner = False
+                break
+            if owner is None:
+                owner = hit[0]
+            elif owner is not hit[0]:
+                add("error", g.name, rn, "Task", "One grid belongs to one task: every row of this sheet must name the same task.")
+                owner = False
+                break
+        if not body or owner is False:
+            continue
+        if id(owner) in taken:
+            add("error", g.name, body[0][0], "Task", f"'{owner['title']}' already has a detail grid: a task can have one.")
+            continue
+        taken.add(id(owner))
+        columns, data_rows = [], [dict() for _ in body]
+        for j, h in cols:
+            vals = [(row[j] if j < len(row) else None) for _, row in body]
+            full = [v for v in vals if _s(v) not in ("", "-", "–", "—")]
+            typ, opts = "text", None
+            if full:
+                if sum(isinstance(v, (date, datetime)) for v in full) >= max(1, len(full) * 0.6):
+                    typ = "date"
+                elif all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in full):
+                    typ = "number"
+                elif re.search(r"responsib|spoc|assignee|owner|executor|reviewer", h, re.I) and sum(1 for v in full if person(_s(v))) >= len(full) * 0.6:
+                    typ = "person"
+                else:
+                    uniq = sorted({_s(v) for v in full})
+                    if len(body) >= 10 and 2 <= len(uniq) <= 8 and all(len(u) <= 60 for u in uniq):
+                        typ, opts = "select", uniq
+                    elif any(len(_s(v)) > 120 for v in full):
+                        typ = "longtext"
+            col = {"key": keys[j], "label": h[:80], "type": typ}
+            if opts:
+                col["options"] = opts
+            columns.append(col)
+            for d, v in zip(data_rows, vals):
+                if _s(v) in ("", "-", "–", "—"):
+                    continue
+                if typ == "date":
+                    dv = _date(v)
+                    if dv:
+                        d[keys[j]] = dv.isoformat()
+                elif typ == "number":
+                    d[keys[j]] = v
+                elif typ == "person":
+                    em = person(_s(v))
+                    d[keys[j]] = em if em else None
+                else:
+                    d[keys[j]] = _s(v)[:4000 if typ == "longtext" else 500]
+        title = re.sub(r"^grid[\s:_-]*", "", g.name, flags=re.I).strip() or "Details"
+        P["grids"].append({"task": owner, "title": title[:200], "columns": columns, "rows": [{k: v for k, v in d.items() if v is not None} for d in data_rows], "sheet": g.name})
+
     # ---- risks, issues, decisions, assumptions
     rows, P["found"]["Register"] = table(grids, "Register")
     P["register"] = []
@@ -623,11 +712,11 @@ def _teggra(grids: list, P: dict, add, person) -> None:
                            "percent": 100 if st == "done" else None, "after": after, "dep_text": dep_text or None, "details": [], "source": "teggra"})
 
 
-def _mcfg(cfg: dict) -> dict:
+def _mcfg(cfg: dict, grids: list | None = None) -> dict:
     """The Master Import must only look at the master sheets: our own sheets are switched off for it."""
     out = dict(cfg)
     sheets = dict(out.get("sheets") or {})
-    for name in [*OWN_SHEETS, "Read me"]:
+    for name in [*OWN_SHEETS, "Read me", *[g.name for g in (grids or []) if _n(g.name).startswith("grid")]]:
         sheets[name] = {"enabled": False}
     out["sheets"] = sheets
     return out
@@ -636,7 +725,7 @@ def _mcfg(cfg: dict) -> dict:
 def analyze(db: Session, user: User, filename: str, data: bytes, cfg: dict | None = None) -> dict[str, Any]:
     cfg = cfg or {}
     grids = masters.load_grids(filename, data)
-    mrep = masters.public(masters.analyze(db, filename, data, _mcfg(cfg)))
+    mrep = masters.public(masters.analyze(db, filename, data, _mcfg(cfg, grids)))
     entity_sheets = [s for s in mrep["sheets"] if s["entity"]]
     P = parse(db, grids, mrep)
     blocking: list[str] = []
@@ -655,7 +744,7 @@ def analyze(db: Session, user: User, filename: str, data: bytes, cfg: dict | Non
               "calendar": bool(P["calendar"]), "holidays": len(P["calendar"]["holidays"]) if P["calendar"] else 0, "project": bool(P["project"]), "milestones": len(P["milestones"]),
               "tasks": len(P["tasks"]), "subtasks": sum(1 for t in P["tasks"] if t["parent"]), "dependencies": len(P["deps"]),
               "assigned": sum(1 for t in P["tasks"] if t["responsible"]), "unassigned": sum(1 for t in P["tasks"] if not t["responsible"]),
-              "teggra_rows": sum(1 for t in P["tasks"] if t.get("source") == "teggra"), "rules": len(P["rules"]), "approvals": len(P["approvals"]), "updating": bool(P["project"] and P["project"]["update"]), "details": sum(len(t["details"]) for t in P["tasks"]), "register": len(P["register"])}
+              "teggra_rows": sum(1 for t in P["tasks"] if t.get("source") == "teggra"), "rules": len(P["rules"]), "approvals": len(P["approvals"]), "updating": bool(P["project"] and P["project"]["update"]), "details": sum(len(t["details"]) for t in P["tasks"]), "grids": len(P["grids"]), "grid_rows": sum(len(x["rows"]) for x in P["grids"]), "register": len(P["register"])}
     needs = any(sh["summary"].get("create", 0) or sh["summary"].get("update", 0) for sh in entity_sheets)
     return {"masters": {"sheets": entity_sheets, "can_commit": mrep["can_commit"], "rejected": mrep["rejected"], "needs_commit": needs}, "counts": counts, "issues": P["issues"][:300], "blocking": blocking, "can_commit": not blocking}
 
@@ -679,12 +768,13 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
     from app.db.base import utcnow
 
     cfg = cfg or {}
+    grids = masters.load_grids(filename, data)
     rep = analyze(db, user, filename, data, cfg)
     if not rep["can_commit"]:
         raise SetupError("Problems remain: " + "; ".join(rep["blocking"]))
     result: dict[str, Any] = {"masters": None, "credentials": [], "warnings": []}
     if rep["masters"]["needs_commit"]:  # a master sheet whose rows all exist already needs no saving
-        result["masters"] = masters.commit(db, user, filename, data, _mcfg(cfg))  # saved on its own; harmless and reusable if the rest fails
+        result["masters"] = masters.commit(db, user, filename, data, _mcfg(cfg, grids))  # saved on its own; harmless and reusable if the rest fails
     grids = masters.load_grids(filename, data)
     P = parse(db, grids, None)
     if any(i["severity"] == "error" for i in P["issues"]):  # references to masters just created now resolve from the database
@@ -776,6 +866,12 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
                     everyone.add(user_of(em).id)
             for ap in P["approvals"]:
                 everyone.add(user_of(ap["approver"]).id)
+            for gr in P["grids"]:
+                for c in gr["columns"]:
+                    if c["type"] == "person":
+                        for d in gr["rows"]:
+                            if d.get(c["key"]):
+                                everyone.add(user_of(d[c["key"]]).id)
             for ru in P["rules"]:
                 for em in ru["tell"]:
                     everyone.add(user_of(em).id)
@@ -970,6 +1066,23 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
                                 "actual": d["actual"].isoformat() if d["actual"] else None, "status": d["status"], "remarks": d["remarks"]}
                     db.add(TaskDetailRow(sheet_id=sh.id, sort_order=nxt, data={k: v for k, v in data_row.items() if v is not None}))
                     nxt += 1
+                    n_details += 1
+            # ---- free-form grids (a task that already has a grid keeps it)
+            for gr in P["grids"]:
+                w = made[id(gr["task"])]
+                if db.scalar(select(TaskDetailSheet.id).where(TaskDetailSheet.work_item_id == w.id)) is not None:
+                    result["warnings"].append(f"'{w.title}' already has a detail grid, so the sheet '{gr['sheet']}' was not added to it.")
+                    continue
+                sh = TaskDetailSheet(work_item_id=w.id, project_id=project.id, title=gr["title"], columns=gr["columns"])
+                db.add(sh)
+                db.flush()
+                person_keys = [c["key"] for c in gr["columns"] if c["type"] == "person"]
+                for i, d in enumerate(gr["rows"], 1):
+                    row = dict(d)
+                    for k in person_keys:
+                        if row.get(k):
+                            row[k] = str(user_of(row[k]).id)
+                    db.add(TaskDetailRow(sheet_id=sh.id, sort_order=i, data=row))
                     n_details += 1
             # ---- risks, issues, decisions and assumptions (an item with the same kind and title is not added twice)
             have_reg = {(r.kind, _n(r.title)) for r in db.scalars(select(RegisterItem).where(RegisterItem.project_id == project.id))}

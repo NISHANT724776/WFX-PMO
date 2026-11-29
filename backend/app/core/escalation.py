@@ -73,7 +73,7 @@ def _customer_addresses(db: Session, project: Project) -> list[str]:
     c = db.get(Customer, project.customer_id)
     if c is None:
         return []
-    out = [c.contact_email] if c.contact_email and not c.contact_email.endswith("@placeholder.invalid") else []
+    out = [c.contact_email] if c.contact_email and not c.contact_email.endswith("@placeholder.invalid") and "needs-email" not in c.contact_email else []
     return out + [e for e in (c.notification_emails or []) if e not in out]
 
 
