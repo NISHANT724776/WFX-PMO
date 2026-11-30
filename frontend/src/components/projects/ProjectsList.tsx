@@ -19,6 +19,10 @@ type Filters = { q: string; customer_id: string; owner_id: string; status: strin
 const NONE: Filters = { q: "", customer_id: "", owner_id: "", status: "", go_live_from: "", go_live_to: "", needs_review: false };
 const store = (k: string, v?: string): string | null => { try { if (v === undefined) return window.localStorage.getItem(k); window.localStorage.setItem(k, v); } catch { /* a convenience only */ } return null; };
 
+/** A project keeps one colour for good: it comes from the project's id, so it never changes between visits or screens. */
+const HUES = ["#4f46e5", "#0891b2", "#059669", "#b45309", "#db2777", "#7c3aed", "#0d9488", "#2563eb", "#c2410c", "#4d7c0f", "#be123c", "#0369a1"];
+export const projectColor = (id: string) => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
+
 function DaysBadge({ p }: { p: ProjectRow }) {
   if (p.days_to_go_live === undefined || p.days_to_go_live === null) return null;
   const d = p.days_to_go_live;
@@ -108,9 +112,10 @@ export default function ProjectsList() {
           <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {data.items.map((p) => (
               <StaggerItem key={p.id}>
-                <div className="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-card transition-[transform,box-shadow] duration-[var(--dur-base)] hover:-translate-y-0.5 hover:shadow-pop">
+                <div style={{ borderColor: `color-mix(in srgb, ${projectColor(p.id)} 38%, var(--line))`, background: `linear-gradient(180deg, color-mix(in srgb, ${projectColor(p.id)} 9%, var(--surface)) 0%, var(--surface) 62%)` }} className="relative flex h-full flex-col gap-3 overflow-hidden rounded-card border bg-surface p-4 pt-5 shadow-card transition-[transform,box-shadow] duration-[var(--dur-base)] hover:-translate-y-0.5 hover:shadow-pop">
+                  <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{ background: projectColor(p.id) }} />
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><Link href={`/projects/${p.id}`} className="block truncate text-body font-semibold text-fg hover:text-brand-fg focus-visible:outline-none focus-visible:underline">{p.name}</Link><div className="text-caption text-fg-muted">{p.code} · {p.customer_name}</div></div>
+                    <div className="min-w-0"><Link href={`/projects/${p.id}`} className="block truncate text-body font-semibold text-fg hover:text-brand-fg focus-visible:outline-none focus-visible:underline">{p.name}</Link><div className="text-caption text-fg-muted"><b className="font-semibold" style={{ color: projectColor(p.id) }}>{p.code}</b> · {p.customer_name}</div></div>
                     <Badge tone={STATUS_TONE[p.status] ?? "neutral"}>{STATUS_LABEL[p.status] ?? p.status}</Badge>
                   </div>
                   <Chips p={p} />
