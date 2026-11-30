@@ -68,16 +68,16 @@ const STAGES: Stage[] = [
   },
   {
     n: 9, title: "Read it on the dashboards", where: "Project → Dashboards",
-    lead: "Overall status, product coverage, delays, department by location and sign-off gates all come from the same records, so a number on a dashboard always matches the list behind it.",
+    lead: "Overall status, product coverage, delays, department by location and sign-off dates all come from the same records, so a number on a dashboard always matches the list behind it.",
     steps: ["Pick a dashboard kind and a report date.", "Click a card, a bar or a phase to drill into the records.", "Print or save as PDF, or export to PowerPoint or Excel, from the same page."],
-    shot: { src: "/guide/dashboard.png", alt: "Overall status dashboard", notes: ["Dashboard kinds along the top: status, coverage, week plan, delays, department by location, sign-off gates.", "Print, PowerPoint and Excel export sit just below."] },
+    shot: { src: "/guide/dashboard.png", alt: "Overall status dashboard", notes: ["Dashboard kinds along the top: status, coverage, week plan, delays, department by location, sign-off dates.", "Print, PowerPoint and Excel export sit just below."] },
     reqs: [7, 10],
   },
 ];
 
 const REQS: { n: number; req: string; where: string; how: string; does: string; gain: string }[] = [
   { n: 1, req: "Project plan, customer and product wise", where: "Project → Plan", how: "Open the project, pick a product or all products, switch between Table, Gantt and Calendar.", does: "Shows milestones and tasks with responsible party, owner, location, onsite/online mode, planned, revised and actual dates, plus the extra fields your team defines.", gain: "One plan per customer that anyone can filter, instead of one spreadsheet per person." },
-  { n: 2, req: "Project tracker for the same customer", where: "Project → Trackers", how: "Open Trackers and choose milestone events, sign-off gates or the gap/specification tracker.", does: "Holds the customer's own tracker rows beside the plan, with planned and actual dates and a product filter.", gain: "The customer tracker and the plan are read together." },
+  { n: 2, req: "Project tracker for the same customer", where: "Project → Trackers", how: "Open Trackers and choose milestone events, sign-off dates or the gap/specification tracker.", does: "Holds the customer's own tracker rows beside the plan, with planned and actual dates and a product filter.", gain: "The customer tracker and the plan are read together." },
   { n: 3, req: "Pending activities with the customer", where: "Project → Pending", how: "Click the Pending with Customer card or filter the list.", does: "Lists customer-owned items with owner, target, revised date, late flag and history.", gain: "A clear list of what the customer still owes, with days late." },
   { n: 4, req: "Pending activities with WFX", where: "Project → Pending", how: "Click the Pending with WFX card.", does: "Lists WFX-owned items the same way, counted separately from the customer's.", gain: "Accountability on both sides, not just one." },
   { n: 5, req: "UAT scenarios with status", where: "Project → UAT", how: "Open UAT, filter by result, module, cycle or tester.", does: "Tracks scenarios and defects. A scenario cannot be marked Passed while it has an open defect.", gain: "Clear test readiness before go-live." },

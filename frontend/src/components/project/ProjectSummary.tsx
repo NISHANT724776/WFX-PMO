@@ -27,7 +27,7 @@ type Sum = {
 const HEALTH = {
   green: { label: "On track", box: "bg-surface border-l-[6px] border-l-success", text: "text-success", tone: "success" as const },
   amber: { label: "At risk", box: "bg-surface border-l-[6px] border-l-warning", text: "text-warning", tone: "warning" as const },
-  red: { label: "Late", box: "bg-surface border-l-[6px] border-l-danger", text: "text-danger", tone: "danger" as const },
+  red: { label: "Off track", box: "bg-surface border-l-[6px] border-l-danger", text: "text-danger", tone: "danger" as const },
 };
 const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n > 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
 
@@ -120,7 +120,7 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Tile icon={AlertTriangle} label="Late" value={c.late} tone="bg-danger-soft text-danger" hint={c.late ? "needs action" : "all good"} onClick={() => onTab("Dashboard")} />
+        <Tile icon={AlertTriangle} label="Overdue" value={c.late} tone="bg-danger-soft text-danger" hint={c.late ? "needs action" : "all good"} onClick={() => onTab("Dashboard")} />
         <Tile icon={CalendarClock} label="Due in 14 days" value={c.due_soon} tone="bg-warning-soft text-warning" onClick={() => onTab("Plan")} />
         <Tile icon={ShieldAlert} label="Open risks & issues" value={open} tone="bg-lavender-soft text-primary" onClick={() => onTab("Register")} />
         <Tile icon={UserCheck} label="Waiting approval" value={s.approvals_waiting} tone="bg-peach-soft text-primary" />
@@ -132,7 +132,7 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-h3 font-semibold"><AlertTriangle className="size-4" aria-hidden />Work that needs attention</h3>
             <div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Work that needs attention">
-              {([["late", "Late", c.late], ["soon", "Due in 14 days", c.due_soon], ["wait", "Held up", s.blocked_by_late.length]] as const).map(([k, label, n]) => (
+              {([["late", "Overdue", c.late], ["soon", "Due in 14 days", c.due_soon], ["wait", "Blocked", s.blocked_by_late.length]] as const).map(([k, label, n]) => (
                 <button key={k} type="button" role="tab" aria-selected={attn === k} onClick={() => setAttn(k)} className={cn("rounded-ctl px-3 py-1 text-small transition-colors", attn === k ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg")}>{label} <span className="tabular-nums">{n}</span></button>
               ))}
             </div>
@@ -140,12 +140,12 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
           <div className="mt-2 max-h-96 overflow-y-auto">
             {attn === "late" ? (
               <>
-                {s.late.length === 0 ? <p className="mt-3 flex items-center gap-2 text-small text-fg-muted"><CheckCircle2 className="size-4 text-health-green" aria-hidden />Nothing is late.</p> : (
+                {s.late.length === 0 ? <p className="mt-3 flex items-center gap-2 text-small text-fg-muted"><CheckCircle2 className="size-4 text-health-green" aria-hidden />Nothing is overdue.</p> : (
             <ul className="mt-2 divide-y divide-line">{s.late.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5">
                 <Link href={link(r.id)} className="min-w-0 flex-1 truncate text-body font-medium text-fg hover:underline">{r.title}</Link>
                 <span className="text-small text-fg-muted">{r.who ?? "Unassigned"}</span>
-                <Badge tone="danger">{r.kind === "start" ? `starts ${r.days_late} d late` : `${r.days_late} d late`}</Badge>
+                <Badge tone="danger">{r.kind === "start" ? `starts ${r.days_late} d overdue` : `${r.days_late} d overdue`}</Badge>
               </li>
             ))}</ul>
           )}
@@ -160,7 +160,7 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
               </>
             ) : (
               <>
-                {s.blocked_by_late.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is held up by a late predecessor.</p> : (
+                {s.blocked_by_late.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is blocked by an overdue predecessor.</p> : (
             <ul className="mt-3 space-y-2.5">{s.blocked_by_late.map((b) => (
               <li key={b.id + b.waiting_on_id} className="text-small"><Link className="font-medium text-primary hover:underline" href={link(b.id)}>{b.title}</Link><div className="text-fg-muted">waits on <Link className="hover:underline" href={link(b.waiting_on_id)}>{b.waiting_on}</Link> ({b.days_late} d late)</div></li>
             ))}</ul>
@@ -194,7 +194,7 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
             {s.milestones.map((m) => (
               <li key={m.id}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="text-body font-medium text-fg">{m.name}</span>
-                  <span className="text-small text-fg-muted">{m.done}/{m.total} done{m.finish ? ` · ends ${fmt(m.finish)}` : ""}{m.late ? <span className="ml-2 font-medium text-danger">{m.late} late</span> : null}</span></div>
+                  <span className="text-small text-fg-muted">{m.done}/{m.total} done{m.finish ? ` · ends ${fmt(m.finish)}` : ""}{m.late ? <span className="ml-2 font-medium text-danger">{m.late} overdue</span> : null}</span></div>
                 <ProgressBar value={m.pct} tone={m.late ? "danger" : m.pct === 100 ? "success" : "brand"} />
               </li>
             ))}

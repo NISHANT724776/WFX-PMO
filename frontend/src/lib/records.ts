@@ -92,7 +92,7 @@ export const KINDS: KindConfig[] = [
       { key: "status", label: "Status", kind: "select", options: ["open", "in_progress"] }],
   },
   {
-    slug: "approval-gates", label: "Sign-off gates", singular: "sign-off gate", typeName: "approval_gate", titleKey: "name", statusEntity: "approval_gate", statusField: "approval_status",
+    slug: "approval-gates", label: "Sign-off dates", singular: "sign-off date", typeName: "approval_gate", titleKey: "name", statusEntity: "approval_gate", statusField: "approval_status",
     columns: [{ key: "gate_type", label: "Set" }, { key: "name", label: "Gate", wide: true }, { key: "product_id", label: "Product", ref: "products" }, { key: "approver_name", label: "Approver" },
       { key: "planned_date", label: "Planned", date: true }, { key: "submission_date", label: "Submitted", date: true }, { key: "signoff_date", label: "Approved", date: true }, { key: "approval_status", label: "Status" }],
     filters: [{ key: "gate_type", label: "Set" }, { key: "approval_status", label: "Status" }, { key: "approver_name", label: "Approver" }],

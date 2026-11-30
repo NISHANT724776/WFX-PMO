@@ -7,13 +7,13 @@ import { fmt } from "@/lib/plan";
 
 const KINDS = [
   { key: "tracker-events", label: "Milestone events by product" },
-  { key: "approval-gates", label: "Sign-off gates" },
+  { key: "approval-gates", label: "Sign-off dates" },
   { key: "gap-specifications", label: "Gap / specification tracker" },
 ] as const;
 
 const COLS: Record<string, { k: string; label: string; date?: boolean }[]> = {
   "tracker-events": [{ k: "product", label: "Product" }, { k: "event_name", label: "Event" }, { k: "responsibility", label: "Responsibility" }, { k: "spoc", label: "SPOC" }, { k: "planned_date", label: "Planned", date: true }, { k: "actual_date", label: "Actual", date: true }],
-  "approval-gates": [{ k: "gate_type", label: "Gate set" }, { k: "name", label: "Department / gate" }, { k: "planned_date", label: "Target", date: true }, { k: "submission_date", label: "Submitted", date: true }, { k: "signoff_date", label: "Signed off", date: true }, { k: "approval_status", label: "Status" }, { k: "comments", label: "Comments" }],
+  "approval-gates": [{ k: "gate_type", label: "Sign-off set" }, { k: "name", label: "Department / sign-off" }, { k: "planned_date", label: "Target", date: true }, { k: "submission_date", label: "Submitted", date: true }, { k: "signoff_date", label: "Signed off", date: true }, { k: "approval_status", label: "Status" }, { k: "comments", label: "Comments" }],
   "gap-specifications": [{ k: "external_issue_id", label: "Issue ID" }, { k: "module", label: "Module" }, { k: "description", label: "Description" }, { k: "priority", label: "Priority" }, { k: "spec_status", label: "Spec status" }, { k: "responsibility", label: "Responsibility" }, { k: "target_date", label: "Target", date: true }, { k: "approval_status", label: "Approval" }],
 };
 

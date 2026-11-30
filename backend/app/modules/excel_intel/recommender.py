@@ -14,7 +14,7 @@ TEMPLATES = [
         "mode": "any", "reference": "Tegra PPT slides 4-8",
     },
     {
-        "key": "signoff_gates", "label": "Sign-Off Gate Tracker panel",
+        "key": "signoff_gates", "label": "Sign-Off Date Tracker panel",
         "needs": {"approval_gate": ["name", "approval_status"]},
         "mode": "all", "reference": "Right panel of PPT slides 4-8",
     },

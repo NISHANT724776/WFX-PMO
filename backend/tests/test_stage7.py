@@ -120,7 +120,7 @@ def test_overdue_gates_attention_and_week_files_match_their_screens(client, admi
     # gates
     g = sheets(export(client, admin, pid, "gates", "xlsx").content)
     expected = sum(len([x for x in dash(client, admin, pid, f"product/{p}")["gates"]]) for p in prods.values() if dash(client, admin, pid, f"product/{p}")["gates"])
-    assert len(g["Sign-off gates and go-live"]) - 1 == expected
+    assert len(g["Sign-off dates and go-live"]) - 1 == expected
     with SessionLocal() as db:
         assert len(g["Blueprint approvals"]) - 1 == db.scalar(select(func.count()).select_from(ApprovalGate))
     # needs attention (project wide) and for one product
@@ -156,9 +156,9 @@ def test_coverage_report_equals_the_coverage_screen(client, admin):
 def test_product_report_has_every_section_and_empty_projects_still_export(client, admin):
     pid, prods = full_setup(client, admin)
     x = sheets(export(client, admin, pid, "product", "xlsx", product_id=prods["PLM"]).content)
-    assert {"Summary", "Phases", "Sign-off gate tracker", "Blueprint approvals", "Needs attention"} <= set(x)
+    assert {"Summary", "Phases", "Sign-off date tracker", "Blueprint approvals", "Needs attention"} <= set(x)
     pv = dash(client, admin, pid, f"product/{prods['PLM']}")
-    assert len(x["Phases"]) - 1 == len(pv["rows"]) and len(x["Sign-off gate tracker"]) - 1 == len(pv["gates"])
+    assert len(x["Phases"]) - 1 == len(pv["rows"]) and len(x["Sign-off date tracker"]) - 1 == len(pv["gates"])
     assert "PLM" in pdf_text(export(client, admin, pid, "product", "pdf", product_id=prods["PLM"]).content)
     blank, _ = setup_project_blank(client, admin)
     for key in ("overall", "timeline", "gates", "attention", "overdue", "next_week", "coverage"):

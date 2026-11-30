@@ -116,7 +116,7 @@ function Attention({ d }: { d: D }) {
 function Gates({ d }: { d: D }) {
   return (
     <div className="space-y-1">
-      {d.gates.length === 0 && <Note>No sign-off gates found.</Note>}
+      {d.gates.length === 0 && <Note>No sign-off dates found.</Note>}
       {d.gates.map((g: D, i: number) => <GateRow key={i} g={g as Gate} />)}
       {Object.entries(d.approval_summary as Record<string, { approved: number; total: number }>).map(([k, s]) => <p key={k} className="pt-1 text-xs text-slate-700">{k.replace(/_/g, " ")}: <b>{s.approved}</b> of {s.total} approved</p>)}
     </div>

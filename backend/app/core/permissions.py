@@ -73,7 +73,7 @@ MODULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "pending": ("Pending items", ("view", "create", "edit", "delete", "assign", "export")),
     "uat": ("UAT scenarios and defects", ("view", "create", "edit", "delete", "assign", "approve", "export")),
     "reports": ("Reports, prints and integrations", ("view", "create", "edit", "delete", "approve", "export")),
-    "trackers": ("Trackers and sign-off gates", ("view", "create", "edit", "delete", "approve", "export")),
+    "trackers": ("Trackers and sign-off dates", ("view", "create", "edit", "delete", "approve", "export")),
     "dashboards": ("Dashboards", ("view", "export", "manage")),
     "raci": ("RACI", ("view", "edit", "assign")),
     "comments": ("Comments and files", ("view", "create", "delete")),

@@ -40,7 +40,7 @@ function SectionTitle({ n, title, hint }: { n: number; title: string; hint?: str
   );
 }
 
-/** One of the status widgets (needs attention, week plan, sign-off gates, coverage), read live from the same data as before. */
+/** One of the status widgets (needs attention, week plan, sign-off dates, coverage), read live from the same data as before. */
 function WidgetCard({ projectId, type, config = {}, title, hint, asOf, tick, onDrill }: { projectId: string; type: string; config?: Record<string, unknown>; title: string; hint?: string; asOf: string; tick: number; onDrill: (m: string) => void }) {
   const { data, error } = useWidgetData(projectId, type, config, {}, asOf, tick);
   return (
@@ -195,12 +195,12 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
       </DragBoard>
 
 
-      <SectionTitle n={3} title="Milestones and sign-offs" hint="Where the project is, gates, approvals and coverage" />
+      <SectionTitle n={3} title="Milestones and sign-offs" hint="Where the project is, sign-off dates, approvals and coverage" />
       {/* where the project is: click a stage to focus the page on it */}
       {can("projects:read") && <StagePanel projectId={projectId} onChanged={() => { onChanged(); reload(); }} picked={stage} onPick={setStage} />}
 
       <DragBoard id={`${projectId}:signoff`} cols="lg:columns-2">
-        <WidgetCard key="gates" projectId={projectId} type="gate_tracker" title="Sign-off gates" hint="Planned and actual dates, and approvals so far" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+        <WidgetCard key="gates" projectId={projectId} type="gate_tracker" title="Sign-off dates" hint="Planned and actual dates, and approvals so far" asOf={d.as_of} tick={tick} onDrill={onDrill} />
         <WidgetCard key="coverage" projectId={projectId} type="coverage" config={{ view: "locations", chart_type: "bar" }} title="Department and location coverage" hint="Completed against planned activities" asOf={d.as_of} tick={tick} onDrill={onDrill} />
       </DragBoard>
 

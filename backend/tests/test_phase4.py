@@ -155,7 +155,7 @@ def test_product_view_matches_oracle_and_the_status_slide_facts(client, admin):
     late_tasks = sum(1 for t in tasks if t["over"]) + sum(1 for t in tasks if not t["closed"] and not t["over"] and not t["started"] and t["start"] < AO)
     late_events = sum(1 for e in plm if not e[3] and e[2] and e[2] < AO)
     assert k["late"]["value"] == late_tasks + late_events and len(k["late"]["refs"]) == late_tasks + late_events
-    # sign-off gates for PLM, straight from the Master Sheet's gate-like events
+    # sign-off dates for PLM, straight from the Master Sheet's gate-like events
     exp_gates = [e for e in plm if GATE.search(e[1])]
     names = [g["name"] for g in p["gates"] if g["type"] == "event"]
     assert sorted(names) == sorted(e[1] for e in exp_gates)
@@ -328,7 +328,7 @@ def test_powerpoint_export_uses_the_same_numbers(client, admin):
     assert f"{o['kpis']['overall']['pct_display']}%" in t and "OVERDUE PHASES" in t and "17-Nov-26" in t
     assert "Project Kick Off" in t and "100% Done" in t and "★" in t and "Today" in t
     assert o["kpis"]["overall"]["formula"] in t.replace("% = ", "")
-    for kind, needle in (("delays", "Delay Dashboard"), ("next-week", "Next week"), (f"product", "Sign-Off Gate Tracker")):
+    for kind, needle in (("delays", "Delay Dashboard"), ("next-week", "Next week"), (f"product", "Sign-Off Date Tracker")):
         extra = f"&product_id={prods['PLM']}" if kind == "product" else ""
         rr = client.get(f"{API}/projects/{pid}/dashboard-exports/{kind}?as_of={AS_OF}{extra}", headers=admin)
         assert rr.status_code == 200 and needle in _pptx_text(rr.content)

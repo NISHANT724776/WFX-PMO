@@ -8,7 +8,7 @@ Health light (per project)
   red    = more than 25% of open items are late, or the go-live date has passed with work still open
   amber  = at least one late item, or date changes waiting for approval
   green  = nothing late
-Risk radar rules (severity high / medium / low): customer-held late items, WFX-held late items, overdue sign-off gates,
+Risk radar rules (severity high / medium / low): customer-held late items, WFX-held late items, overdue sign-off dates,
 spec backlog (gap specifications past target and not signed off), items whose date moved two or more times, owner overload
 (12+ open items due in the next 7 days), open pending items with no date, date changes awaiting approval, and the next milestone.
 """
@@ -78,7 +78,7 @@ def _radar(db: Session, snap: metrics.Snapshot, dl: dict) -> list[dict]:
         add("high", "wfx_late", f"{len(wfx)} late item(s) held by WFX", f"Average {round(sum(r['days_late'] for r in wfx) / len(wfx))} days late.", len(wfx))
     gates = [g for g in snap.gates if gate_overdue(g, snap.as_of, snap.grace)]
     if gates:
-        add("high", "gates_overdue", f"{len(gates)} sign-off gate(s) overdue", ", ".join(g.name for g in gates[:3]) + ("…" if len(gates) > 3 else ""), len(gates), "Dashboards", "gates")
+        add("high", "gates_overdue", f"{len(gates)} sign-off date(s) overdue", ", ".join(g.name for g in gates[:3]) + ("…" if len(gates) > 3 else ""), len(gates), "Dashboards", "gates")
     gaps_late = [r for r in rows if r["source"] == "gap_specification"]
     if gaps_late:
         add("high", "spec_backlog", f"Spec backlog: {len(gaps_late)} gap specification(s) past target and not signed off", "Specifications that block development and UAT.", len(gaps_late), "Trackers", "gaps")

@@ -84,7 +84,7 @@ const DEFS: Record<QType, Def> = {
     submit: async ({ project, product, v }) => { await post(`/projects/${project}/records/week-plan-items`, { title: v.title, workstream: nz(v.workstream), owner_name: nz(v.owner_name), module: nz(v.module), target_date: nz(v.target_date), week_start: mondayOf(v.target_date || today()), product_id: product }); return v.title; },
   },
   gate: {
-    label: "Sign-off gate", hint: "An approval someone must give", primary: ["name"],
+    label: "Sign-off date", hint: "An approval someone must give", primary: ["name"],
     fields: [{ key: "name", label: "Gate", required: true, wide: true }, { key: "gate_type", label: "Set (e.g. blueprint sign-off)" }, { key: "approver_name", label: "Approver" }, { key: "planned_date", label: "Planned date", kind: "date" }],
     submit: async ({ project, product, v }) => { await post(`/projects/${project}/records/approval-gates`, { name: v.name, gate_type: nz(v.gate_type), approver_name: nz(v.approver_name), planned_date: nz(v.planned_date), product_id: product }); return v.name; },
   },

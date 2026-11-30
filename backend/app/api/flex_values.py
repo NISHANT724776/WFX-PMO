@@ -18,7 +18,7 @@ router = APIRouter()
 ENTITY_LABELS = {
     "work_item": "Plan tasks and milestones", "dependency_item": "Pending items", "delivery_item": "Delivery items", "brd_requirement": "Requirements (BRD)",
     "helpdesk_item": "Helpdesk and operations", "gap_specification": "Gaps and specifications", "discussion_item": "Open discussions", "scope_decision": "Out of scope",
-    "action_item": "Actions", "approval_gate": "Sign-off gates", "coverage_activity": "Coverage activities", "week_plan_item": "Week plan activities",
+    "action_item": "Actions", "approval_gate": "Sign-off dates", "coverage_activity": "Coverage activities", "week_plan_item": "Week plan activities",
     "uat_scenario": "UAT scenarios", "uat_defect": "UAT defects", "integration_item": "Integrations", "report_item": "Reports + prints",
 }
 

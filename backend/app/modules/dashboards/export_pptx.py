@@ -181,7 +181,7 @@ def product_slide(p: dict) -> Presentation:
                   (fmt(k["go_live"]), "Go-Live", NAVY)], y=0.95, w=1.62)
     timeline(s, p["rows"][:22], 0.35, 2.0, 8.4, p["as_of"], label_w=2.6, status_w=0.95, row_h=0.2)
     gx = 8.95
-    text(s, gx, 1.95, 4.0, 0.25, "Sign-Off Gate Tracker", 11, True, NAVY)
+    text(s, gx, 1.95, 4.0, 0.25, "Sign-Off Date Tracker", 11, True, NAVY)
     for i, g in enumerate(p["gates"][:9]):
         gy = 2.22 + i * 0.36
         rect(s, gx, gy, 4.0, 0.33, LIGHT)

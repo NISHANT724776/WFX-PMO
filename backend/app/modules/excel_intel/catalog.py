@@ -63,7 +63,7 @@ TRACKER_EVENT = EntityDef(
 APPROVAL_GATE = EntityDef(
     "approval_gate", "Sign-off / approval gate",
     (
-        FieldDef("name", "Department / gate", "text", True, _s("department team", "department", "team", "description", "gate", "name", "scenario")),
+        FieldDef("name", "Department / sign-off", "text", True, _s("department team", "department", "team", "description", "gate", "name", "scenario")),
         FieldDef("mapping_date", "Mapping date", "date", False, _s("mapping date")),
         FieldDef("planned_date", "Target date", "date", False, _s("target date", "planned date", "due date", "planned")),
         FieldDef("actual_date", "Actual date", "date", False, _s("actual date", "actual")),
@@ -356,7 +356,7 @@ CLASS_ENTITY: dict[str, str | None] = {
 }
 CLASS_LABEL = {
     "project_plan": "Project plan", "milestone_matrix": "Milestone matrix (events x products)",
-    "approval_signoff": "Sign-off / approval gates", "gap_tracker": "Gap / specification tracker",
+    "approval_signoff": "Sign-off / approval dates", "gap_tracker": "Gap / specification tracker",
     "uat_scenarios": "UAT scenarios", "integration_register": "Integration register",
     "reports_inventory": "Reports + prints inventory", "delivery_tracker": "Delivery tracker",
     "brd": "BRD / requirements", "dependency_register": "Pending items / dependencies", "wbs": "WBS",

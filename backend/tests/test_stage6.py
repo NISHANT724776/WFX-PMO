@@ -55,7 +55,7 @@ def test_quick_add_creates_every_kind_with_the_project_and_product_context(clien
     assert w.json()["week_start"] == monday(date.today()) and w.json()["workstream"] == "Data"
     w2 = post(client, admin, f"{p}/records/week-plan-items", {"title": "UAT scripts", "target_date": "2026-12-09", "week_start": monday(date(2026, 12, 9)), "product_id": plm}).json()
     assert w2["week_start"] == "2026-12-07" and w2["target_date"] == "2026-12-09"
-    # Sign-off gate: a missing set becomes "manual"
+    # Sign-off date: a missing set becomes "manual"
     g = post(client, admin, f"{p}/records/approval-gates", {"name": "Finance blueprint sign-off", "gate_type": None, "approver_name": "R. Mehta", "planned_date": "2026-12-15", "product_id": plm})
     assert g.status_code == 201 and g.json()["gate_type"] == "manual" and g.json()["approver_name"] == "R. Mehta" and g.json()["product_id"] == plm
     # everything is visible on the dashboards that read it

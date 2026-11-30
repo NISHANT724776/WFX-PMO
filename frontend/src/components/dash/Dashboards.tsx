@@ -140,8 +140,8 @@ function ProductDashboard({ d, projectId, onRow, onItem, onRecord, onChanged }: 
         <div className="min-w-0"><PhaseTimeline rows={d.rows} asOf={d.as_of} onRow={onRow} labelWidth={210} /></div>
         <div className="space-y-4">
           <section>
-            <h3 className="mb-1 text-sm font-semibold text-primary">Sign-Off Gate Tracker</h3>
-            {d.gates.length === 0 ? <p className="text-xs text-fg-muted">No sign-off gates found in the imported tracker.</p> : <div className="space-y-1">{d.gates.map((g, i) => <GateRow key={i} g={g} />)}</div>}
+            <h3 className="mb-1 text-sm font-semibold text-primary">Sign-Off Date Tracker</h3>
+            {d.gates.length === 0 ? <p className="text-xs text-fg-muted">No sign-off dates found in the imported tracker.</p> : <div className="space-y-1">{d.gates.map((g, i) => <GateRow key={i} g={g} />)}</div>}
           </section>
           {d.approvals.length > 0 && (
             <section>
@@ -242,7 +242,7 @@ function DelayView({ d, onItem }: { d: DelayDash; onItem: (id: string) => void }
   const maxProd = Math.max(1, ...d.by_product.map((a) => a.count));
   return (
     <div>
-      <Title t="Delay Dashboard" sub={`${d.project.name} · as of ${fmt(d.as_of)} · grace ${d.grace_days} day(s) · plan, trackers, pending activities, gap specifications and sign-off gates`} />
+      <Title t="Delay Dashboard" sub={`${d.project.name} · as of ${fmt(d.as_of)} · grace ${d.grace_days} day(s) · plan, trackers, pending activities, gap specifications and sign-off dates`} />
       <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-7">
         <Kpi value={d.total} label="Delayed items" color={d.total ? STATE_COLOR.overdue : STATE_COLOR.done} onClick={() => setSrc(null)} active={src === null} />
         {d.sources.map((s) => (

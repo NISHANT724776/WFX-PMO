@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { fmt } from "@/lib/plan";
 
 const LABEL: Record<string, string> = {
-  work_item: "Plan tasks and milestones", dependency_item: "Pending items", approval_gate: "Sign-off gates", delivery_item: "Delivery items", brd_requirement: "Requirements (BRD)",
+  work_item: "Plan tasks and milestones", dependency_item: "Pending items", approval_gate: "Sign-off dates", delivery_item: "Delivery items", brd_requirement: "Requirements (BRD)",
   helpdesk_item: "Helpdesk & operations", gap_specification: "Gaps & specifications", discussion_item: "Open discussions", scope_decision: "Out of scope", action_item: "Actions",
 };
 type Summary = Record<string, { archived?: number; deleted?: number }>;

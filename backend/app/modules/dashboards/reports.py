@@ -87,7 +87,7 @@ def overall(db: Session, project: Project, snap: metrics.Snapshot, **_) -> Repor
 
 
 # ------------------------------------------------------------------ 2. product-wise status
-@report("product", "Product-wise status", "Coverage and status of one product: phases, sign-off gates, blueprint approvals and what needs attention.", needs_product=True)
+@report("product", "Product-wise status", "Coverage and status of one product: phases, sign-off dates, blueprint approvals and what needs attention.", needs_product=True)
 def product(db: Session, project: Project, snap: metrics.Snapshot, product_id: uuid.UUID | None = None, **_) -> Report:
     if product_id is None or product_id not in snap.products:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a product for this report")
@@ -102,7 +102,7 @@ def product(db: Session, project: Project, snap: metrics.Snapshot, product_id: u
                   kpis=[("Overall completion", _pct(k["overall"]["pct_display"])), ("Items done", f"{k['items']['done']} / {k['items']['total']}"), ("Overdue / start delayed", str(k["late"]["value"])),
                         ("Next gate", f"{ng['name']} {ng['planned']}" if ng else "none upcoming"), ("Go-live", k["go_live"] or "–")],
                   tables=[Table("Phases", PHASE_COLS, _phase_rows(p["rows"])),
-                          Table("Sign-off gate tracker", ["Gate", "Planned", "Actual", "State", "Owner", "Responsibility"], gates),
+                          Table("Sign-off date tracker", ["Gate", "Planned", "Actual", "State", "Owner", "Responsibility"], gates),
                           Table("Blueprint approvals", ["Set", "Gate", "Approver", "Planned", "Submitted", "Approved", "Status", "State"], appr),
                           Table("Needs attention", ["Severity", "Item", "Action owner", "Action status", "Latest action"], na)])
 
@@ -126,8 +126,8 @@ def timeline(db: Session, project: Project, snap: metrics.Snapshot, **_) -> Repo
                           Table("Tracker milestones", ["Product", "Event", "Planned", "Actual", "Responsibility", "SPOC"], events)])
 
 
-# ------------------------------------------------------------------ 4. sign-off gate tracker
-@report("gates", "Sign-off gate tracker", "Every sign-off gate and go-live with planned and actual dates, and each blueprint approval with its approver and status.")
+# ------------------------------------------------------------------ 4. sign-off date tracker
+@report("gates", "Sign-off date tracker", "Every sign-off date and go-live with planned and actual dates, and each blueprint approval with its approver and status.")
 def gates(db: Session, project: Project, snap: metrics.Snapshot, **_) -> Report:
     tracker = []
     for pid in _products_with_data(snap):
@@ -140,10 +140,10 @@ def gates(db: Session, project: Project, snap: metrics.Snapshot, **_) -> Report:
         appr.append([g.gate_type, g.name, snap.products[g.product_id].code if g.product_id in snap.products else "All", g.approver_name, g.planned_date, g.submission_date, g.signoff_date, g.approval_status, state, gate_days_late(g, snap.as_of, snap.grace) or None])
     n_done = sum(1 for r in tracker if r[4] == "done")
     a_done = sum(1 for r in appr if r[8] == "approved")
-    return Report(**_base(snap, "gates", "Sign-off gate tracker"), notes=[metrics.GATE_RULE + ".", "A blueprint approval is overdue when it is not approved and its planned date (+ grace days) has passed."],
-                  kpis=[("Tracker gates", str(len(tracker))), ("Gates done", str(n_done)), ("Gates overdue", str(sum(1 for r in tracker if r[4] == "overdue"))),
+    return Report(**_base(snap, "gates", "Sign-off date tracker"), notes=[metrics.GATE_RULE + ".", "A blueprint approval is overdue when it is not approved and its planned date (+ grace days) has passed."],
+                  kpis=[("Tracker sign-off dates", str(len(tracker))), ("Sign-off dates done", str(n_done)), ("Sign-off dates overdue", str(sum(1 for r in tracker if r[4] == "overdue"))),
                         ("Blueprint approvals", str(len(appr))), ("Approved", str(a_done)), ("Approvals overdue", str(sum(1 for r in appr if r[8] == "overdue")))],
-                  tables=[Table("Sign-off gates and go-live", ["Product", "Gate", "Planned", "Actual", "State", "Owner", "Responsibility"], tracker),
+                  tables=[Table("Sign-off dates and go-live", ["Product", "Gate", "Planned", "Actual", "State", "Owner", "Responsibility"], tracker),
                           Table("Blueprint approvals", ["Set", "Gate", "Product", "Approver", "Planned", "Submitted", "Approved", "Status", "State", "Days late"], appr)])
 
 

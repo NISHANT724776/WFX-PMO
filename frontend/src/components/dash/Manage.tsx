@@ -84,7 +84,7 @@ export function CoverageView({ projectId, products }: { projectId: string; produ
   );
 }
 
-/* ------------------------------------------------------------------ sign-off gates */
+/* ------------------------------------------------------------------ sign-off dates */
 export function GatesView({ projectId }: { projectId: string }) {
   const [sum, setSum] = useState<{ total: number; approved: number; overdue: number; truncated: boolean } | null>(null);
   const load = useCallback(async () => {
@@ -96,7 +96,7 @@ export function GatesView({ projectId }: { projectId: string }) {
   useEffect(() => { void load(); }, [load]);
   return (
     <div>
-      <div className="mb-3"><h2 className="text-xl font-semibold text-primary">Sign-off gates</h2>
+      <div className="mb-3"><h2 className="text-xl font-semibold text-primary">Sign-off dates</h2>
         <p className="text-xs text-fg-muted">Approving needs the approve permission, a submission date and an approval date. Rejecting or requesting changes needs a reason in Comments. States are set under Status Configuration (entity approval_gate).</p></div>
       {sum && <p className="mb-3 text-sm text-fg-muted">{sum.total} gate(s) · <Badge tone="green">{sum.approved} approved</Badge> <Badge tone={sum.overdue ? "red" : "slate"}>{sum.overdue} overdue</Badge>{sum.truncated ? " (first 200 counted)" : ""}</p>}
       <RecordsTab projectId={projectId} cfg={BY_SLUG["approval-gates"]} onChanged={load} />

@@ -133,12 +133,12 @@ def kpi_strip(ctx: Ctx, cfg: dict) -> dict:
 
 # ------------------------------------------------------------------ breakdown by data source
 SOURCES = [("activities", "Plan activities (by state)"), ("pending", "Pending items (by who holds them)"), ("delivery", "Delivery items (by status)"),
-           ("gates", "Sign-off gates (by state)"), ("actions", "Actions (by status)"), ("uat", "UAT scenarios (by result)"), ("defects", "UAT defects (by status)"),
+           ("gates", "Sign-off dates (by state)"), ("actions", "Actions (by status)"), ("uat", "UAT scenarios (by result)"), ("defects", "UAT defects (by status)"),
            ("integrations", "Integrations (by status)"), ("reports", "Reports + prints (by status)")]
 
 
 @widget(type="breakdown", title="Status breakdown", description="How many records are in each state, for the data source you pick, as bars, a donut or a table.", shape="series",
-        size=(4, 5), min_size=(3, 3), sources=["plan tasks", "tracker events", "pending items", "delivery items", "sign-off gates", "actions"],
+        size=(4, 5), min_size=(3, 3), sources=["plan tasks", "tracker events", "pending items", "delivery items", "sign-off dates", "actions"],
         settings=[Setting("source", "Data source", "select", SOURCES, "activities"), CHART, PRODUCT])
 def breakdown(ctx: Ctx, cfg: dict) -> dict:
     snap, src = ctx.snap, cfg.get("source") or "activities"
@@ -176,7 +176,7 @@ PARTY = {"wfx": "WFX", "customer": "Customer", "joint": "Joint", "other": "Other
 
 
 @widget(type="delays", title="Delays", description="Everything past its date across plan, trackers, pending items, gates and development delivery, split by the dimension you pick.", shape="series",
-        size=(4, 5), min_size=(3, 3), sources=["plan tasks", "tracker events", "pending items", "sign-off gates", "delivery items"],
+        size=(4, 5), min_size=(3, 3), sources=["plan tasks", "tracker events", "pending items", "sign-off dates", "delivery items"],
         settings=[Setting("dimension", "Split by", "select", DIMENSIONS, "source"), CHART, Setting("limit", "Show at most", "number", default=8, minimum=1, maximum=25)])
 def delays_widget(ctx: Ctx, cfg: dict) -> dict:
     d, dim, limit = metrics.delays(ctx.snap), cfg.get("dimension") or "source", int(cfg.get("limit") or 8)
@@ -210,14 +210,14 @@ def phase_timeline(ctx: Ctx, cfg: dict) -> dict:
     return {"shape": "timeline", "rows": rows[: int(cfg.get("limit") or 25)], "as_of": ctx.as_of.isoformat(), "total": len(rows)}
 
 
-# ------------------------------------------------------------------ sign-off gate tracker
+# ------------------------------------------------------------------ sign-off date tracker
 def _products_with_data(snap: metrics.Snapshot) -> list[uuid.UUID]:
     ids = {e.product_id for e in snap.events} | set(snap.go_live) | {w.product_id for w in snap.tasks if w.product_id}
     return sorted((i for i in ids if i in snap.products), key=lambda i: snap.products[i].code)
 
 
-@widget(type="gate_tracker", title="Sign-off gate tracker", description="Sign-off gates and go-live with planned and actual dates, plus how many blueprint approvals are in.", shape="gates",
-        size=(4, 6), min_size=(3, 3), sources=["tracker events", "sign-off gates"], settings=[PRODUCT, Setting("limit", "Show at most", "number", default=12, minimum=1, maximum=40)])
+@widget(type="gate_tracker", title="Sign-off date tracker", description="Sign-off dates and go-live with planned and actual dates, plus how many blueprint approvals are in.", shape="gates",
+        size=(4, 6), min_size=(3, 3), sources=["tracker events", "sign-off dates"], settings=[PRODUCT, Setting("limit", "Show at most", "number", default=12, minimum=1, maximum=40)])
 def gate_tracker(ctx: Ctx, cfg: dict) -> dict:
     snap, pid = ctx.snap, ctx.product(cfg)
     gates, approvals, summary = [], {}, {}
@@ -237,7 +237,7 @@ def gate_tracker(ctx: Ctx, cfg: dict) -> dict:
 
 # ------------------------------------------------------------------ needs attention
 @widget(type="needs_attention", title="Needs attention", description="What is overdue or waiting, with the action and owner where one has been raised.", shape="attention",
-        size=(4, 5), min_size=(3, 3), sources=["plan tasks", "pending items", "sign-off gates", "delivery items", "actions"],
+        size=(4, 5), min_size=(3, 3), sources=["plan tasks", "pending items", "sign-off dates", "delivery items", "actions"],
         settings=[PRODUCT, Setting("severity", "Show", "select", [("", "All"), ("high", "High severity only")], ""), Setting("limit", "Show at most", "number", default=8, minimum=1, maximum=30)])
 def needs_attention(ctx: Ctx, cfg: dict) -> dict:
     snap, pid = ctx.snap, ctx.product(cfg)

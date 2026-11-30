@@ -31,7 +31,7 @@ from app.modules.planning.gates import gate_closed, gate_overdue
 GATE_RE = re.compile(r"sign[\s-]?off|approval|acceptance|go[\s-]?live", re.I)
 DUE_SOON_DAYS = 14
 FORMULA_COMPLETION = "(Done + ½ In Progress) ÷ (plan tasks + tracker events)"
-GATE_RULE = "Gates = tracker events whose name contains Sign-off, Approval or Acceptance, plus Go-Live"
+GATE_RULE = "Sign-off dates = tracker events whose name contains Sign-off, Approval or Acceptance, plus Go-Live"
 
 
 def is_gate_text(s: str | None) -> bool:
@@ -305,7 +305,7 @@ def product_view(snap: Snapshot, product_id: uuid.UUID) -> dict:
     rows = [row_out(ph.name, prod.code, by_phase[ph.id], snap, {"kind": "phase", "phase_id": str(ph.id)}) for ph in snap.phases.values() if by_phase.get(ph.id)]
     if events:
         rows.append(row_out("Tracker milestones", prod.code, events, snap, {"kind": "events", "product_id": str(product_id)}))
-    # sign-off gate tracker
+    # sign-off date tracker
     gates = []
     for e in snap.events:
         if e.product_id == product_id and is_gate_text(e.event_name):
@@ -667,7 +667,7 @@ def delays(snap: Snapshot) -> dict:
                 row(src, str(o.id), o.name[:100], pname(o.product_id), o.owner_name, None, a.effective_finish, o.target_date, a.days_late, "overdue")
     avail = {"plan_task": bool(snap.tasks), "tracker_event": bool(snap.events), "pending_item": bool(snap.pending), "gap_specification": bool(snap.gaps), "approval_gate": bool(snap.gates), "delivery_item": bool(snap.deliveries),
              "uat_scenario": bool(snap.uat), "uat_defect": bool(snap.defects), "integration_item": bool(snap.integrations), "report_item": bool(snap.reports)}
-    labels = {"plan_task": "Project plan", "tracker_event": "Tracker events", "pending_item": "Pending activities", "gap_specification": "Gap specifications", "approval_gate": "Sign-off gates", "delivery_item": "Development delivery",
+    labels = {"plan_task": "Project plan", "tracker_event": "Tracker events", "pending_item": "Pending activities", "gap_specification": "Gap specifications", "approval_gate": "Sign-off dates", "delivery_item": "Development delivery",
               "uat_scenario": "UAT scenarios", "uat_defect": "UAT defects", "integration_item": "Integrations", "report_item": "Reports + prints"}
     sources = [{"key": k, "label": labels[k], "available": avail[k], "count": sum(1 for r in rows if r["source"] == k) if avail[k] else None,
                 "refs": [r["id"] for r in rows if r["source"] == k][:300]} for k in labels]
