@@ -249,3 +249,15 @@ test("ticking a task in the plan marks it done and fills the actual date; untick
   await page.getByRole("button", { name: /Mark as not started/ }).first().click();
   await expect(page.getByRole("button", { name: /Mark as done/ }).first()).toBeVisible({ timeout: 15_000 });
 });
+
+test("every detail line has a tick: it counts as done, and can be reopened", async ({ page }) => {
+  await signIn(page, "gaurav@wfx.test");
+  await page.goto(`/projects/${project()}?tab=Plan`);
+  await page.locator('button[title^="Open the detailed view"], button[title^="Details ("]').first().click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByRole("button", { name: /Add row/ }).click();
+  await dlg.getByRole("button", { name: "Mark line 1 as done" }).click();
+  await expect(dlg.getByText("1 of 1 done")).toBeVisible({ timeout: 15_000 });
+  await dlg.getByRole("button", { name: "Mark line 1 as not done" }).click();
+  await expect(dlg.getByText("0 of 1 done")).toBeVisible({ timeout: 15_000 });
+});

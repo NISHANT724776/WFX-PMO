@@ -68,6 +68,9 @@ def _clean(cols: list[dict], data: dict) -> dict:
     by = {c["key"]: c for c in cols}
     out: dict[str, Any] = {}
     for k, v in data.items():
+        if k in ("_done", "_done_on"):  # every line can be ticked done, whatever columns the grid has
+            out[k] = None if v in (None, "", False) else (True if k == "_done" else date.fromisoformat(str(v)[:10]).isoformat())
+            continue
         c = by.get(k)
         if c is None:
             continue
@@ -253,7 +256,7 @@ def _after_row_change(db: Session, user: User, project, w: WorkItem, s: TaskDeta
     _tell_row_people(db, user, project, w, s.columns or [], before, after)
     from app.core.progress import refresh_from_rows
 
-    if skey and before.get(skey) != after.get(skey):
+    if (skey and before.get(skey) != after.get(skey)) or bool(before.get("_done")) != bool(after.get("_done")):
         refresh_from_rows(db, w)  # the task follows its lines, then its milestone follows the task
     key = planned_key(s.columns or [])
     if key and (before.get(key) != after.get(key)):

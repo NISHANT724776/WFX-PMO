@@ -69,13 +69,18 @@ def refresh_from_rows(db: Session, w: WorkItem) -> None:
     if s is None:
         return
     skey = next((c["key"] for c in (s.columns or []) if c.get("type") == "select" and "status" in f"{c['key']} {c.get('label', '')}".lower()), None)
-    if not skey:
+    cats: list[str] = []
+    for r in db.scalars(select(TaskDetailRow).where(TaskDetailRow.sheet_id == s.id)):
+        d = r.data or {}
+        v = str(d.get(skey) or "").strip().lower() if skey else ""
+        if d.get("_done") or v.startswith(DONE_WORDS):
+            cats.append("done")  # ticked done, or a status that means done
+        elif v.startswith(("in ", "partial", "review", "under", "pending", "open")):
+            cats.append("in_progress")
+        elif v or not skey:
+            cats.append("not_started")
+    if not cats:
         return
-    vals = [str((r.data or {}).get(skey) or "").strip().lower() for r in db.scalars(select(TaskDetailRow).where(TaskDetailRow.sheet_id == s.id))]
-    vals = [v for v in vals if v]
-    if not vals:
-        return
-    cats = ["done" if v.startswith(DONE_WORDS) else ("in_progress" if v.startswith(("in ", "partial", "review", "under", "pending", "open")) else "not_started") for v in vals]
     if _from_children(db, w, cats):
         refresh_parents(db, w)
 

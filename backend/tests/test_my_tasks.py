@@ -96,3 +96,21 @@ def test_progress_flows_up_and_a_task_waits_for_what_it_depends_on(client, admin
     assert get(t1)["status_category"] == "in_progress"
     assert client.patch(f"{base}/work-items/{t1['id']}/details/rows/{r2['id']}", json={"data": {"status": "Done"}}, headers=admin).status_code == 200
     assert get(t1)["status_category"] == "done" and get(t1)["actual_finish"]
+
+
+def test_every_detail_line_can_be_ticked_done_even_without_a_status_column(client, admin):
+    p, _, _ = _project(client, admin, "tk1", with_locations=False)
+    base = f"{API}/projects/{p['id']}"
+    t = _task(client, admin, p, "Gap list")
+    cols = [{"key": "no", "label": "S.NO.", "type": "text"}, {"key": "issue", "label": "Issue", "type": "text"}]
+    assert client.put(f"{base}/work-items/{t['id']}/details", json={"title": "Gaps", "columns": cols}, headers=admin).status_code == 200
+    ids = [client.post(f"{base}/work-items/{t['id']}/details/rows", json={"data": {"no": str(i)}}, headers=admin).json()["id"] for i in (1, 2)]
+    get = lambda: next(x for x in client.get(f"{base}/work-items?size=200", headers=admin).json()["items"] if x["id"] == t["id"])
+    tick = lambda rid, on: client.patch(f"{base}/work-items/{t['id']}/details/rows/{rid}", json={"data": {"_done": on, "_done_on": "2026-11-30" if on else None}}, headers=admin)
+    r = tick(ids[0], True)
+    assert r.status_code == 200 and get()["status_category"] == "in_progress"
+    assert tick(ids[1], True).status_code == 200
+    assert get()["status_category"] == "done" and get()["actual_finish"]
+    assert tick(ids[1], False).status_code == 200 and get()["status_category"] == "in_progress"
+    rows = client.get(f"{base}/work-items/{t['id']}/details", headers=admin).json()["rows"]
+    assert [bool(x["data"].get("_done")) for x in rows] == [True, False]

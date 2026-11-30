@@ -130,13 +130,14 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
     const rank = (c: Col) => (/module/i.test(c.label) ? 0 : /responsib/i.test(c.label) ? 1 : 2);
     return out.sort((a, b) => rank(a.col) - rank(b.col));
   }, [sheet, people]);
+  const [hideDone, setHideDone] = useState(false);
   const active = Object.values(filters).filter(Boolean).length;
-  const filtering = !!q.trim() || active > 0;
+  const filtering = !!q.trim() || active > 0 || hideDone;
   const rows = useMemo(() => {
     if (!sheet) return [];
     const n = q.trim().toLowerCase();
-    return sheet.rows.filter((r) => Object.entries(filters).every(([k, v]) => !v || String(r.data[k] ?? "") === v) && (!n || Object.values(r.data).some((v) => v != null && String(v).toLowerCase().includes(n))));
-  }, [sheet, q, filters]);
+    return sheet.rows.filter((r) => !(hideDone && r.data._done) && Object.entries(filters).every(([k, v]) => !v || String(r.data[k] ?? "") === v) && (!n || Object.values(r.data).some((v) => v != null && String(v).toLowerCase().includes(n))));
+  }, [sheet, q, filters, hideDone]);
 
   function tellImpact(i: Impact | null | undefined) {
     if (!i) return;
@@ -154,14 +155,18 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
     const openOpt = status?.options?.find((o) => !GOOD.test(o) && !BAD.test(o) && !MID.test(o)) ?? status?.options?.find((o) => !GOOD.test(o));
     return { status, actual, doneOpt, openOpt };
   }, [sheet]);
-  const isDone = (r: DRow) => !!flow.status && GOOD.test(String(r.data[flow.status.key] ?? ""));
+  const isDone = (r: DRow) => !!r.data._done || (!!flow.status && GOOD.test(String(r.data[flow.status.key] ?? "")));
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   function linked(r: DRow, key: string, v: Val): Record<string, Val> {
     const out: Record<string, Val> = { [key]: v };
     const { status, actual, doneOpt, openOpt } = flow;
-    if (status && key === status.key && actual) {
-      if (GOOD.test(String(v ?? ""))) { if (!r.data[actual.key]) out[actual.key] = today(); } else if (isDone(r)) out[actual.key] = null;
-    } else if (actual && key === actual.key && status) {
+    if (key === "_done") { out._done_on = v ? today() : null; return out; }
+    if (status && key === status.key) {
+      const good = GOOD.test(String(v ?? ""));
+      out._done = good ? 1 : null; out._done_on = good ? today() : null;
+      if (actual) { if (good) { if (!r.data[actual.key]) out[actual.key] = today(); } else if (isDone(r)) out[actual.key] = null; }
+    }
+    if (actual && key === actual.key && status) {
       if (v && !isDone(r) && doneOpt) out[status.key] = doneOpt;
       else if (!v && isDone(r) && openOpt) out[status.key] = openOpt;
     }
@@ -175,7 +180,13 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
       tellImpact(res?.impact);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); void load(); }
   }
-  const tick = (r: DRow) => { const st = flow.status; if (st) void save(r, st.key, isDone(r) ? (flow.openOpt ?? null) : (flow.doneOpt ?? null)); };
+  // every line has a tick, whatever the grid's columns: with a status column the tick sets Done / reopens it, otherwise it keeps its own done mark and date
+  const tick = (r: DRow) => {
+    const st = flow.status;
+    if (st && flow.doneOpt) {
+      void save(r, st.key, isDone(r) ? (flow.openOpt ?? null) : flow.doneOpt);
+    } else void save(r, "_done", isDone(r) ? null : 1);
+  };
   async function add(afterId?: string) {
     try {
       const r = await api<DRow>(`${base}/rows`, { method: "POST", body: { data: {}, ...(afterId ? { after_id: afterId } : {}) } });
@@ -224,6 +235,11 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
             <div className="relative"><Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this grid…" aria-label="Search this grid" className="h-9 w-64 rounded-ctl border border-line bg-surface pl-8 pr-2 text-small outline-none focus:border-brand" /></div>
             <span className="text-small text-fg-muted">{sheet ? `${rows.length}${filtering ? ` of ${sheet.rows.length}` : ""} row${sheet.rows.length === 1 ? "" : "s"}` : ""}</span>
+            {sheet && sheet.rows.length > 0 && (() => { const n = sheet.rows.filter((r) => r.data._done).length; return (
+              <>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-small font-medium text-success" title="Lines ticked done">{n} of {sheet.rows.length} done</span>
+                <label className="flex cursor-pointer items-center gap-1.5 text-small text-fg-muted"><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} className="size-4 accent-[var(--brand)]" />Hide done</label>
+              </>); })()}
             <span className="ml-auto flex items-center gap-1">
               {canWrite && <Button variant="secondary" size="sm" onClick={() => setDesign((d) => !d)}><Settings2 className="size-4" />Columns</Button>}
               {!customerView && <Button variant="secondary" size="sm" onClick={() => setShowHist((h) => !h)} aria-pressed={showHist}><History className="size-4" />{showHist ? "Back to the grid" : "History"}</Button>}
@@ -270,7 +286,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                       <td className="sticky left-0 z-[2] border-b border-r border-line/60 bg-inherit py-2 pl-2 text-caption tabular-nums text-fg-subtle">
                         <span className="flex items-center gap-0.5">
                           {canWrite && !filtering ? <span draggable aria-label="Drag to reorder" title="Drag to reorder" onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; dragRef.current = r.id; setDrag(r.id); }} onDragEnd={() => { dragRef.current = null; setDrag(null); setOver(null); }} className="grid size-5 cursor-grab place-items-center rounded opacity-0 transition-opacity active:cursor-grabbing group-hover:opacity-100"><GripVertical className="size-4" aria-hidden="true" /></span> : <span className="size-5" />}
-                          {flow.status && flow.doneOpt && (canWrite || mineRow(r)) && <button type="button" onClick={() => tick(r)} aria-pressed={isDone(r)} aria-label={isDone(r) ? `Mark line ${i + 1} as not done` : `Mark line ${i + 1} as done`} title={isDone(r) ? "Done: click to reopen" : "Mark done and fill today's date"} className={cn("grid size-5 shrink-0 place-items-center rounded-full border transition-colors", isDone(r) ? "border-success bg-success text-white" : "border-line-strong text-transparent hover:border-success hover:text-success")}><Check className="size-3" aria-hidden="true" /></button>}
+                          {(canWrite || mineRow(r)) && <button type="button" onClick={() => tick(r)} aria-pressed={isDone(r)} aria-label={isDone(r) ? `Mark line ${i + 1} as not done` : `Mark line ${i + 1} as done`} title={isDone(r) ? `Done${r.data._done_on ? ` on ${fmt(String(r.data._done_on))}` : ""}: click to reopen` : "Mark done and fill today's date"} className={cn("grid size-5 shrink-0 place-items-center rounded-full border transition-colors", isDone(r) ? "border-success bg-success text-white" : "border-line-strong text-transparent hover:border-success hover:text-success")}><Check className="size-3" aria-hidden="true" /></button>}
                           {i + 1}</span>
                       </td>
                       {sheet.columns.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis && !(mineRow(r) && c.type !== "person")} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}
