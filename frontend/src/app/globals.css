@@ -93,7 +93,7 @@
 }
 
 /* Everything is sized in rem, so one number scales the whole interface: 14px instead of the browser's 16px fits more on the screen. */
-html { font-size: 87.5%; }
+html { font-size: 87.5%; scrollbar-gutter: stable; }
 
 body {
   font-family: var(--font-poppins), system-ui, sans-serif;
