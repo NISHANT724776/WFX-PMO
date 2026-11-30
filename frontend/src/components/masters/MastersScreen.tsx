@@ -89,7 +89,7 @@ export default function MastersScreen() {
   return (
     <PageContainer title="Master management" description="Customers, and the products and locations each one works with."
       breadcrumbs={[{ label: "Masters" }, { label: "Customers" }]}
-      actions={<><Link href="/masters/products" className="text-small font-medium text-brand-fg hover:underline">Products</Link><Link href="/masters/locations" className="text-small font-medium text-brand-fg hover:underline">Locations</Link>{canCreate && <Button onClick={() => setForm("new")}><Plus className="size-4" aria-hidden="true" />New customer</Button>}</>}>
+      actions={<>{canCreate && <Button onClick={() => setForm("new")}><Plus className="size-4" aria-hidden="true" />New customer</Button>}</>}>
       <div className="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
         {/* ------------------------------------------------------------ left: customers */}
         <aside aria-label="Customers" className="min-w-0 space-y-2">

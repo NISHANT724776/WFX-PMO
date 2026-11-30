@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Combobox, EmailInput, FormField, Input, Select } from "@/components/ui/form";
+import { EmailInput, FormField, Input, MultiCombobox, Select } from "@/components/ui/form";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
 import { api, ApiError } from "@/lib/api";
 import { CUSTOMER_TYPES, type Country, type Customer } from "@/lib/masters";
@@ -66,7 +66,7 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
           <FormField label="Countries" helper="Optional. Pick every country the customer works in; the first one is the main country.">
             <div className="space-y-2">
               {countryIds.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Chosen countries">{countryIds.map((id) => { const c = countries.find((x) => x.id === id); return <li key={id} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-caption">{c ? `${c.flag} ${c.name}` : id}<button type="button" aria-label={`Remove ${c?.name ?? "country"}`} onClick={() => setCountryIds(countryIds.filter((x) => x !== id))} className="rounded-full px-1 text-fg-muted hover:text-danger">×</button></li>; })}</ul>}
-              <Combobox value="" onValueChange={(v) => v && setCountryIds((s) => (s.includes(v) ? s : [...s, v]))} placeholder={countryIds.length ? "Add another country" : "Choose countries"} searchPlaceholder="Search countries" options={countries.filter((c) => !countryIds.includes(c.id)).map((c) => ({ value: c.id, label: `${c.flag} ${c.name}` }))} />
+              <MultiCombobox values={countryIds} onValuesChange={setCountryIds} placeholder="Choose countries" searchPlaceholder="Search countries" options={countries.map((c) => ({ value: c.id, label: `${c.flag} ${c.name}` }))} />
             </div>
           </FormField>
           <FormField label="Customer type" helper="Optional. What kind of business the customer is.">

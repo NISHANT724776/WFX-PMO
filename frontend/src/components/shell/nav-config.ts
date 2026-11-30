@@ -31,8 +31,7 @@ export const NAV: NavGroup[] = [
         children: [
           { href: "/masters", label: "Customers", icon: Building2, perm: "master:read", keywords: ["mapping", "contacts"] },
           { href: "/masters/products", label: "Products", icon: Package, perm: "master:read", keywords: ["item master", "colors", "sizes", "variants", "sku"] },
-          { href: "/masters/locations", label: "Locations", icon: MapPin, perm: "master:read" },
-          { href: "/masters/calendars", label: "Calendars", icon: CalendarDays, perm: "master:read", keywords: ["holidays", "working days", "weekly off"] },
+          { href: "/masters/locations", label: "Locations & calendars", icon: MapPin, perm: "master:read", keywords: ["calendar", "calendars", "holidays", "working days", "weekly off", "sites"] },
           { href: "/masters/templates", label: "Milestone templates", icon: ListChecks, perm: "master:read", keywords: ["template", "milestones", "stages", "project plan"] },
           { href: "/master/departments", label: "Departments", icon: Network, perm: "master:read" },
           { href: "/master/status-configs", label: "Status words", icon: Tags, perm: "master:read" },

@@ -22,6 +22,18 @@ export function PageContainer({ title, description, actions, breadcrumbs, childr
   );
 }
 
+/** A page, or (embedded) the same content without its own title, so two pages can share one screen under tabs. */
+export function PageShell({ embedded, ...props }: { embedded?: boolean; title: string; description?: string; actions?: React.ReactNode; breadcrumbs?: Crumb[]; children?: React.ReactNode; className?: string }) {
+  if (!embedded) return <PageContainer {...props} />;
+  return (
+    <div>
+      {props.actions && <div className="mb-3 flex flex-wrap items-center justify-end gap-2">{props.actions}</div>}
+      {props.description && <p className="mb-3 max-w-2xl text-body text-fg-muted">{props.description}</p>}
+      {props.children}
+    </div>
+  );
+}
+
 /** Wrap a list or grid so its direct children (each a <StaggerItem>) enter one after another. */
 export function Stagger({ children, className, gap = 0.04 }: { children: React.ReactNode; className?: string; gap?: number }) {
   return <m.div variants={stagger(gap)} initial="hidden" animate="show" className={className}>{children}</m.div>;

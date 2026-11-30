@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { Combobox, FormField, Input, Select, Textarea } from "@/components/ui/form";
 import { ConfirmDialog, Dialog, DialogContent, Drawer } from "@/components/ui/overlays";
-import { PageContainer } from "@/components/ui/page-container";
+import { PageShell } from "@/components/ui/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState, PermissionDenied } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
@@ -175,7 +175,7 @@ function SimpleDialog({ title, description, initial, confirm, onClose, onSubmit 
 }
 
 /** Working calendars: weekly offs, the year heatmap, the holiday table, bulk add and CSV import. */
-export default function CalendarsPage() {
+export default function CalendarsPage({ embedded }: { embedded?: boolean } = {}) {
   const { can } = useAuth();
   const toast = useToast();
   const canView = can("masters.view"), canCreate = can("masters.create"), canEdit = can("masters.edit");
@@ -239,7 +239,7 @@ export default function CalendarsPage() {
   const pick = (iso: string) => setDrawer({ date: iso, existing: byDate.get(iso) ?? null });
 
   return (
-    <PageContainer title="Calendars" description="Weekly offs and holidays that decide what a working day is. Each project uses one calendar." breadcrumbs={[{ label: "Masters", href: "/masters" }, { label: "Calendars" }]}
+    <PageShell embedded={embedded} title="Calendars" description="Weekly offs and holidays that decide what a working day is. Each project uses one calendar." breadcrumbs={[{ label: "Masters", href: "/masters" }, { label: "Calendars" }]}
       actions={canCreate && <Button onClick={() => setDialog("new")}><Plus className="size-4" aria-hidden="true" />New calendar</Button>}>
       <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside aria-label="Calendars" className="min-w-0">
@@ -340,6 +340,6 @@ export default function CalendarsPage() {
       {dialog === "rename" && cal && <SimpleDialog title="Rename calendar" initial={{ name: cal.name, description: cal.description ?? "" }} confirm="Save" onClose={() => setDialog(null)}
         onSubmit={async (v) => { applyCal(await api<CalendarFull>(`/calendars/${cal.id}`, { method: "PATCH", body: { version: cal.version, name: v.name, description: v.description } })); toast.success("Saved"); }} />}
       <ConfirmDialog open={deactivate} onOpenChange={setDeactivate} destructive title={`Deactivate ${cal?.name}?`} confirmLabel="Deactivate" description="Projects keep using it until they close, but it can no longer be chosen for new projects. A calendar used by an open project cannot be deactivated." onConfirm={() => patch({ status: "INACTIVE" }, "Calendar deactivated")} />
-    </PageContainer>
+    </PageShell>
   );
 }

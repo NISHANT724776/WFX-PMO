@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { Combobox, FormField, Input, Select } from "@/components/ui/form";
 import { Drawer } from "@/components/ui/overlays";
-import { PageContainer } from "@/components/ui/page-container";
+import { PageShell } from "@/components/ui/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState, PermissionDenied } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
@@ -65,7 +65,7 @@ function LocationDrawer({ loc, countries, canEdit, onClose, onSaved }: { loc: Lo
 }
 
 /** The global location list: search, filters, sorting, paging, create and edit. */
-export default function LocationsPage() {
+export default function LocationsPage({ embedded }: { embedded?: boolean } = {}) {
   const { can } = useAuth();
   const [rows, setRows] = useState<Location[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -93,7 +93,7 @@ export default function LocationsPage() {
     </th>
   );
   return (
-    <PageContainer title="Locations" description="The global location list. Map locations to customers from the Masters screen." breadcrumbs={[{ label: "Masters", href: "/masters" }, { label: "Locations" }]}
+    <PageShell embedded={embedded} title="Locations" description="The global location list. Map locations to customers from the Masters screen." breadcrumbs={[{ label: "Masters", href: "/masters" }, { label: "Locations" }]}
       actions={can("masters.create") && <Button onClick={() => setOpen("new")}><Plus className="size-4" aria-hidden="true" />New location</Button>}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-64"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" /><Input aria-label="Search locations" className="pl-9" placeholder="Search locations" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -123,6 +123,6 @@ export default function LocationsPage() {
       )}
       {pages > 1 && <nav aria-label="Pages" className="mt-3 flex items-center justify-end gap-2 text-small"><Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="tabular">Page {page} of {pages}</span><Button variant="secondary" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button></nav>}
       {open && <LocationDrawer loc={open} countries={countries} canEdit={open === "new" ? can("masters.create") : can("masters.edit")} onClose={() => setOpen(null)} onSaved={() => void load()} />}
-    </PageContainer>
+    </PageShell>
   );
 }

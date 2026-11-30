@@ -176,6 +176,39 @@ export function Combobox({ value, onValueChange, options, placeholder = "Select�
   );
 }
 
+/** A dropdown that picks several options with checkboxes. It stays open while you tick, has a search box, and shows what is chosen on its button. */
+export function MultiCombobox({ values, onValuesChange, options, placeholder = "Select…", searchPlaceholder = "Search…", emptyText = "No match", disabled, id, className }: { values: string[]; onValuesChange: (v: string[]) => void; options: Option[]; placeholder?: string; searchPlaceholder?: string; emptyText?: string; disabled?: boolean; id?: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const toggle = (v: string) => onValuesChange(values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
+  return (
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <PopoverPrimitive.Trigger id={id} disabled={disabled} role="combobox" aria-expanded={open} className={cn(control, ok, "flex h-9 items-center justify-between gap-2 text-left", !values.length && "text-fg-subtle", className)}>
+        <span className="truncate">{values.length ? `${values.length} selected` : placeholder}</span>
+        <ChevronsUpDown className="size-4 shrink-0 text-fg-subtle" />
+      </PopoverPrimitive.Trigger>
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content align="start" sideOffset={6} className="z-[var(--z-modal)] w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-pop border border-line bg-elevated text-fg shadow-pop">
+          <Command>
+            <Command.Input placeholder={searchPlaceholder} className="h-10 w-full border-b border-line bg-transparent px-3 text-body outline-none focus-visible:shadow-none placeholder:text-fg-subtle" />
+            <Command.List className="max-h-60 overflow-y-auto p-1">
+              <Command.Empty className="px-3 py-6 text-center text-small text-fg-subtle">{emptyText}</Command.Empty>
+              {options.map((o) => {
+                const on = values.includes(o.value);
+                return (
+                  <Command.Item key={o.value} value={o.label} disabled={o.disabled} onSelect={() => toggle(o.value)} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-body data-[selected=true]:bg-surface-2 data-[disabled=true]:opacity-50">
+                    <span aria-hidden="true" className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-brand bg-brand text-brand-on" : "border-line-strong bg-surface")}>{on && <Check className="size-3" />}</span>
+                    <span className="flex-1 truncate">{o.label}</span>
+                  </Command.Item>
+                );
+              })}
+            </Command.List>
+          </Command>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
+  );
+}
+
 /** Date picker shell: the browser's own accessible date control, dressed in the design system. A richer calendar can replace it later without changing callers. */
 export const DatePicker = forwardRef<HTMLInputElement, React.ComponentProps<"input">>(function DatePicker({ className, ...p }, ref) {
   return (

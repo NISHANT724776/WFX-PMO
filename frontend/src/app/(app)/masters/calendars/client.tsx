@@ -1,7 +1,7 @@
 "use client";
 
-import CalendarsPage from "@/components/masters/CalendarsPage";
+import LocationsCalendars from "@/components/masters/LocationsCalendars";
 
 export default function Client() {
-  return <CalendarsPage />;
+  return <LocationsCalendars initial="calendars" />;
 }
