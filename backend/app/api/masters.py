@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -110,6 +110,7 @@ class CustomerIn(BaseModel):
     notification_emails: list[EmailStr] = Field(default=[], max_length=40)
     contact_email: EmailStr
     country_id: Optional[uuid.UUID] = None
+    country_ids: Optional[list[uuid.UUID]] = Field(None, max_length=60)
     contact_name: Optional[str] = Field(None, max_length=150)
     phone: Optional[str] = Field(None, max_length=40)
     whatsapp_number: Optional[str] = Field(None, max_length=40)
@@ -123,6 +124,7 @@ class CustomerPatch(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     contact_email: Optional[EmailStr] = None
     country_id: Optional[uuid.UUID] = None
+    country_ids: Optional[list[uuid.UUID]] = Field(None, max_length=60)
     contact_name: Optional[str] = Field(None, max_length=150)
     phone: Optional[str] = Field(None, max_length=40)
     whatsapp_number: Optional[str] = Field(None, max_length=40)
@@ -141,11 +143,28 @@ def _counts(db: Session, model, col, ids: list) -> dict:
     return dict(db.execute(select(col, func.count()).where(col.in_(ids)).group_by(col)).all()) if ids else {}
 
 
+def _countries_of(db: Session, c: Customer) -> list[Country]:
+    ids = [uuid.UUID(str(i)) for i in (c.country_ids or ([c.country_id] if c.country_id else []))]
+    found = {x.id: x for x in db.execute(select(Country).where(Country.id.in_(ids))).scalars()} if ids else {}
+    return [found[i] for i in ids if i in found]
+
+
+def _set_countries(db: Session, c: Customer, ids: list[uuid.UUID] | None) -> None:
+    """Every country the customer works in. The first is kept in country_id and the text column, so older code and filters keep working."""
+    uniq = list(dict.fromkeys(ids or []))
+    rows = [_country(db, i) for i in uniq]
+    c.country_ids = [str(i) for i in uniq]
+    c.country_id = uniq[0] if uniq else None
+    c.country = ", ".join(r.name for r in rows if r) or None
+
+
 def _cust_out(db: Session, c: Customer, user: User, counts: dict | None = None) -> dict:
-    country = db.get(Country, c.country_id) if c.country_id else None
+    countries = _countries_of(db, c)
+    country = countries[0] if countries else None
     n = counts or {}
     out = {
-        "id": str(c.id), "code": c.code, "name": c.name, "country_id": str(c.country_id) if c.country_id else None, "country": country.name if country else c.country,
+        "id": str(c.id), "code": c.code, "name": c.name, "country_id": str(c.country_id) if c.country_id else None, "country": ", ".join(x.name for x in countries) or c.country,
+        "country_ids": [str(x.id) for x in countries], "countries": [{"id": str(x.id), "name": x.name, "code": x.code, "flag": flag(x.code)} for x in countries],
         "country_code": country.code if country else None, "flag": flag(country.code) if country else "", "contact_name": c.contact_name, "contact_email": c.contact_email,
         "customer_type": c.customer_type, "notification_emails": list(c.notification_emails or []),
         "email_missing": not (c.contact_email or "") or (c.contact_email or "").endswith(PLACEHOLDER), "phone": c.phone, "whatsapp_number": c.whatsapp_number, "status": c.status, "is_active": c.is_active, "version": c.version,
@@ -197,7 +216,7 @@ def list_customers(
     if is_active is not None:
         stmt = stmt.where(Customer.is_active == is_active)
     if country_id:
-        stmt = stmt.where(Customer.country_id == country_id)
+        stmt = stmt.where(or_(Customer.country_id == country_id, cast(Customer.country_ids, String).like(f"%{country_id}%")))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     allowed = {"name": func.lower(Customer.name), "code": Customer.code, "created": Customer.created_at, "status": Customer.status, "country": Customer.country}
     rows = db.scalars(stmt.order_by(*_order(Customer, sort, dir, allowed)).offset((page - 1) * size).limit(size)).all()
@@ -228,12 +247,12 @@ def create_customer(body: CustomerIn, db: Session = Depends(get_db), user: User 
         raise _unprocessable("Enter a real contact e-mail address")
     if _email_taken(db, email):
         raise _unprocessable("Another customer already uses this contact e-mail")
-    country = _country(db, body.country_id)
     code = body.code or next_code(db, Customer, "CUS")
     if db.scalar(select(Customer.id).where(Customer.code == code)):
         raise HTTPException(status.HTTP_409_CONFLICT, f"Customer code {code} already exists")
-    c = Customer(code=code, name=body.name.strip(), country_id=body.country_id, country=country.name if country else None, contact_name=body.contact_name, contact_email=email, phone=body.phone, whatsapp_number=_wa_clean(body.whatsapp_number),
+    c = Customer(code=code, name=body.name.strip(), contact_name=body.contact_name, contact_email=email, phone=body.phone, whatsapp_number=_wa_clean(body.whatsapp_number),
                  customer_type=_clean_type(body.customer_type), notification_emails=_clean_emails(body.notification_emails, email))
+    _set_countries(db, c, body.country_ids if body.country_ids is not None else ([body.country_id] if body.country_id else []))
     db.add(c)
     db.flush()
     write_audit(db, user, "create", "customer", c.id, after=row_to_dict(c))
@@ -246,7 +265,7 @@ def update_customer(customer_id: uuid.UUID, body: CustomerPatch, db: Session = D
     c = _cust_or_404(db, user, customer_id)
     check_version(c, body.version)
     data = body.model_dump(exclude_unset=True, exclude={"version"})
-    alias = {"country_id": "country"}
+    alias = {"country_id": "country", "country_ids": "country"}
     fld.check_writable({alias.get(k, k): v for k, v in data.items()}, fld.field_modes(user, "customer", None, c.id))
     before = row_to_dict(c)
     if "contact_email" in data:
@@ -262,9 +281,8 @@ def update_customer(customer_id: uuid.UUID, body: CustomerPatch, db: Session = D
         c.customer_type = _clean_type(data["customer_type"])
     if "notification_emails" in data or "contact_email" in data:
         c.notification_emails = _clean_emails(data["notification_emails"] if "notification_emails" in data else c.notification_emails, c.contact_email)
-    if "country_id" in data:
-        country = _country(db, data["country_id"])
-        c.country_id, c.country = data["country_id"], country.name if country else None
+    if "country_ids" in data or "country_id" in data:
+        _set_countries(db, c, data["country_ids"] if data.get("country_ids") is not None else ([data["country_id"]] if data.get("country_id") else []))
     if "whatsapp_number" in data:
         c.whatsapp_number = _wa_clean(data["whatsapp_number"])
     for k in ("name", "contact_name", "phone"):

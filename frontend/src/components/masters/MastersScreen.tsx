@@ -133,7 +133,7 @@ export default function MastersScreen() {
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-fg-muted">
                       <span className="font-medium text-fg">{cur.code}</span>
                       {cur.customer_type && <Badge tone="brand">{cur.customer_type}</Badge>}
-                      {cur.country && <span>{cur.flag} {cur.country}</span>}
+                      {cur.country && <span>{cur.countries?.length ? cur.countries.map((x) => `${x.flag} ${x.name}`).join(" · ") : `${cur.flag} ${cur.country}`}</span>}
                       {cur.contact_email && (cur.email_missing ? <span className="inline-flex items-center gap-1 text-warning"><AlertTriangle className="size-3.5" aria-hidden="true" />E-mail missing</span> : <a href={`mailto:${cur.contact_email}`} className="inline-flex items-center gap-1 text-brand-fg hover:underline"><Mail className="size-3.5" aria-hidden="true" />{cur.contact_email}</a>)}
                     </p>
                   </div>
@@ -170,7 +170,7 @@ export default function MastersScreen() {
                 </TabsList></div>
                 <TabsContent value="overview">
                   <dl className="grid gap-x-8 gap-y-4 rounded-card border-[1.5px] border-card-edge bg-elevated p-6 text-small shadow-raised sm:grid-cols-2">
-                    {([["Customer code", cur.code], ["Customer type", cur.customer_type], ["Country", cur.country ? `${cur.flag ?? ""} ${cur.country}` : null], ["Primary contact", cur.contact_name], ["Contact e-mail", cur.email_missing ? null : cur.contact_email], ["More notification e-mails", cur.notification_emails?.length ? cur.notification_emails.join(", ") : null], ["Phone", cur.phone], ["Status", cur.status ? cur.status.toLowerCase() : null]] as const).map(([k, v]) => (
+                    {([["Customer code", cur.code], ["Customer type", cur.customer_type], ["Countries", cur.countries?.length ? cur.countries.map((x) => `${x.flag} ${x.name}`).join(", ") : cur.country ? `${cur.flag ?? ""} ${cur.country}` : null], ["Primary contact", cur.contact_name], ["Contact e-mail", cur.email_missing ? null : cur.contact_email], ["More notification e-mails", cur.notification_emails?.length ? cur.notification_emails.join(", ") : null], ["Phone", cur.phone], ["Status", cur.status ? cur.status.toLowerCase() : null]] as const).map(([k, v]) => (
                       <div key={k}><dt className="text-caption text-fg-muted">{k}</dt><dd className="mt-0.5 flex items-center gap-1.5 font-medium">{k === "Phone" && v && <Phone className="size-3.5 text-fg-subtle" aria-hidden="true" />}{v || <span className="font-normal text-fg-subtle">Not set</span>}</dd></div>
                     ))}
                   </dl>

@@ -246,3 +246,16 @@ def test_search_sort_filter_and_pagination(client, admin):
     l = loc(client, admin, "Plant A", city="Pune")
     loc(client, admin, "Plant B", city="Delhi")
     assert client.get(f"{API}/locations?city=pune", headers=admin).json()["items"][0]["id"] == l["id"]
+
+
+def test_a_customer_can_work_in_several_countries(client, admin):
+    cs = client.get(f"{API}/countries", headers=admin).json()["items"]
+    a, b, c3 = cs[0]["id"], cs[1]["id"], cs[2]["id"]
+    c = cust(client, admin, "Multi", "multi@x.example", country_ids=[a, b])
+    assert c["country_ids"] == [a, b] and c["country_id"] == a and len(c["countries"]) == 2
+    r = client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"], "country_ids": [b, c3, a]}, headers=admin).json()
+    assert r["country_ids"] == [b, c3, a] and r["country_id"] == b
+    for cid in (a, c3):  # the country filter finds the customer through any of its countries
+        assert [x["id"] for x in client.get(f"{API}/customers?country_id={cid}", headers=admin).json()["items"]] == [c["id"]]
+    r = client.patch(f"{API}/customers/{c['id']}", json={"version": r["version"], "country_ids": []}, headers=admin).json()
+    assert r["country_ids"] == [] and r["country_id"] is None

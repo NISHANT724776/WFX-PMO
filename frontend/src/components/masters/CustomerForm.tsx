@@ -12,7 +12,6 @@ import { CUSTOMER_TYPES, type Country, type Customer } from "@/lib/masters";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Enter the customer name").max(200),
-  country_id: z.string().optional(),
   contact_name: z.string().trim().max(150).optional(),
   contact_email: z.string().trim().min(1, "The contact e-mail is required").email("Enter a valid e-mail address, like name@company.com").refine((v) => !v.endsWith("@placeholder.invalid"), "Enter a real e-mail address"),
   phone: z.string().trim().max(40).optional(),
@@ -25,6 +24,7 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
   const [err, setErr] = useState<string | null>(null);
   const missing = !!customer?.email_missing;
   const [type, setType] = useState<string>("");
+  const [countryIds, setCountryIds] = useState<string[]>([]);
   const [extra, setExtra] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [draftErr, setDraftErr] = useState<string | null>(null);
@@ -32,8 +32,8 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
   useEffect(() => {
     if (!open) return;
     setErr(null);
-    setType(customer?.customer_type ?? ""); setExtra(customer?.notification_emails ?? []); setDraft(""); setDraftErr(null);
-    reset({ name: customer?.name ?? "", country_id: customer?.country_id ?? "", contact_name: customer?.contact_name ?? "", contact_email: missing ? "" : (customer?.contact_email ?? ""), phone: customer?.phone ?? "", whatsapp_number: customer?.whatsapp_number ?? "" });
+    setType(customer?.customer_type ?? ""); setCountryIds(customer?.country_ids ?? (customer?.country_id ? [customer.country_id] : [])); setExtra(customer?.notification_emails ?? []); setDraft(""); setDraftErr(null);
+    reset({ name: customer?.name ?? "", contact_name: customer?.contact_name ?? "", contact_email: missing ? "" : (customer?.contact_email ?? ""), phone: customer?.phone ?? "", whatsapp_number: customer?.whatsapp_number ?? "" });
   }, [open, customer, missing, reset]);
 
   function addExtra() {
@@ -47,7 +47,7 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
     setErr(null);
     const pending = draft.trim().toLowerCase();  // an address typed but not yet added still counts
     const emails = pending && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pending) && !extra.includes(pending) ? [...extra, pending] : extra;
-    const body = { name: v.name, country_id: v.country_id || null, contact_name: v.contact_name || null, contact_email: v.contact_email, phone: v.phone || null, whatsapp_number: v.whatsapp_number || null, customer_type: type || null, notification_emails: emails };
+    const body = { name: v.name, country_ids: countryIds, contact_name: v.contact_name || null, contact_email: v.contact_email, phone: v.phone || null, whatsapp_number: v.whatsapp_number || null, customer_type: type || null, notification_emails: emails };
     try {
       const r = customer ? await api<Customer>(`/customers/${customer.id}`, { method: "PATCH", body: { ...body, version: customer.version } }) : await api<Customer>("/customers", { method: "POST", body });
       onSaved(r); onOpenChange(false);
@@ -63,8 +63,11 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
           {customer && <FormField label="Customer code" helper="Set automatically. It cannot be changed."><Input value={customer.code} readOnly disabled /></FormField>}
           {missing && <p role="status" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">This customer has no contact e-mail yet. Enter it to save any change.</p>}
           <FormField label="Name" required error={errors.name?.message}><Input autoComplete="off" {...register("name")} /></FormField>
-          <FormField label="Country">
-            <Controller control={control} name="country_id" render={({ field }) => <Combobox value={field.value ?? ""} onValueChange={field.onChange} placeholder="Choose a country" searchPlaceholder="Search countries" options={countries.map((c) => ({ value: c.id, label: `${c.flag} ${c.name}` }))} />} />
+          <FormField label="Countries" helper="Optional. Pick every country the customer works in; the first one is the main country.">
+            <div className="space-y-2">
+              {countryIds.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Chosen countries">{countryIds.map((id) => { const c = countries.find((x) => x.id === id); return <li key={id} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-caption">{c ? `${c.flag} ${c.name}` : id}<button type="button" aria-label={`Remove ${c?.name ?? "country"}`} onClick={() => setCountryIds(countryIds.filter((x) => x !== id))} className="rounded-full px-1 text-fg-muted hover:text-danger">×</button></li>; })}</ul>}
+              <Combobox value="" onValueChange={(v) => v && setCountryIds((s) => (s.includes(v) ? s : [...s, v]))} placeholder={countryIds.length ? "Add another country" : "Choose countries"} searchPlaceholder="Search countries" options={countries.filter((c) => !countryIds.includes(c.id)).map((c) => ({ value: c.id, label: `${c.flag} ${c.name}` }))} />
+            </div>
           </FormField>
           <FormField label="Customer type" helper="Optional. What kind of business the customer is.">
             <Select value={type || "__none"} onValueChange={(v) => setType(v === "__none" ? "" : v)} placeholder="Choose a type" options={[{ value: "__none", label: "Not set" }, ...CUSTOMER_TYPES.map((t) => ({ value: t, label: t }))]} />

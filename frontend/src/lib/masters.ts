@@ -5,7 +5,7 @@ export const CUSTOMER_TYPES = ["Textile / Fabric", "Apparel", "Vertical", "Sourc
 export type Country = { id: string; code: string; name: string; flag: string };
 
 export type Customer = {
-  id: string; code: string; name: string; country_id?: string | null; country?: string | null; country_code?: string | null; flag?: string;
+  id: string; code: string; name: string; country_id?: string | null; country_ids?: string[]; countries?: { id: string; name: string; code: string; flag: string }[]; country?: string | null; country_code?: string | null; flag?: string;
   contact_name?: string | null; contact_email?: string; customer_type?: string | null; notification_emails?: string[]; email_missing?: boolean; phone?: string | null; whatsapp_number?: string | null; status?: Status; is_active?: boolean; version: number;
   product_count: number; location_count: number; user_count: number; project_count: number; field_modes?: Record<string, "hidden" | "read" | "edit">;
 };

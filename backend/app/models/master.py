@@ -21,6 +21,7 @@ class Customer(IdMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(10), default="ACTIVE", server_default="ACTIVE")  # ACTIVE | INACTIVE (soft delete); is_active follows
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # optimistic concurrency
     customer_type: Mapped[str | None] = mapped_column(String(40), index=True)  # Textile / Fabric, Apparel, Vertical, Sourcing, ... (see CUSTOMER_TYPES)
+    country_ids: Mapped[list | None] = mapped_column(JSON)  # every country the customer works in (ids); the first is also country_id
     notification_emails: Mapped[list | None] = mapped_column(JSON)  # more addresses that get notifications, besides the primary contact
 
 
