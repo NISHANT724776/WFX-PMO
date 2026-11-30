@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import HomeDashboard from "@/components/insights/HomeDashboard";
+import ProjectsList from "@/components/projects/ProjectsList";
 import Workspace from "@/components/workspace/Workspace";
 import { ErpFlow } from "@/components/illustrations";
 import { Badge, CountUp, PageHeader } from "@/components/ui";
@@ -43,11 +44,11 @@ export default function Home() {
     <>
       <PageHeader title={first ? `Welcome back, ${first}` : "Home"} subtitle={`Signed in as ${me?.email}`} />
       {can("projects:read") && (
-        <div className="mb-5 inline-flex rounded-lg bg-slate-100 p-0.5" role="tablist" aria-label="Home views">
-          {(["Workspace", "Overview", "Dashboard"] as const).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => setView(t)} className={`rounded-md px-3 py-1 text-sm transition-colors duration-150 ${view === t ? "bg-white font-medium text-blue-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{t}</button>)}
+        <div className="mb-5 inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Home views">
+          {(["Workspace", "Overview", "Dashboard"] as const).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => setView(t)} className={`rounded-md px-3 py-1 text-sm transition-colors duration-150 ${view === t ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{t}</button>)}
         </div>
       )}
-      {view === "Workspace" && can("projects:read") ? <Workspace /> : view === "Dashboard" && can("projects:read") ? <HomeDashboard /> : <>
+      {view === "Workspace" && can("projects:read") ? <Workspace /> : view === "Dashboard" && can("projects:read") ? <HomeDashboard /> : view === "Overview" && can("projects:read") ? <ProjectsList /> : <>
       <div className="wfx-enter mb-6 flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950 via-blue-950 to-blue-800 px-6 py-5 text-white shadow-sm">
         <div className="max-w-md">
           <div className="text-xs font-medium uppercase tracking-wider text-blue-200">ERP implementation tracker</div>
