@@ -233,3 +233,26 @@ class ReportItem(_Deliverable, LifecycleMixin, ImportedMixin, IdMixin, Timestamp
 from app.models.canonical import CANONICAL  # noqa: E402
 
 CANONICAL.update({"uat_scenario": UatScenario, "integration_item": IntegrationItem, "report_item": ReportItem})
+
+
+class ChatMessage(IdMixin, Base):
+    """A message in a project's team chat. Soft-deleted (the text stays for an admin to read)."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_project_created", "project_id", "created_at"),)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    body: Mapped[str] = mapped_column(Text)
+    mentions: Mapped[list | None] = mapped_column(JSON)  # user ids tagged with @
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class ChatRead(Base):
+    """How far a person has read in a project's chat (for the unread badge)."""
+
+    __tablename__ = "chat_reads"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    last_read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

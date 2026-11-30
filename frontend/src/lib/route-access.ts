@@ -7,6 +7,7 @@ const RULES: Rule[] = [
   { prefix: "/admin/flex-fields", perm: "custom_fields:write", what: "Flex fields" },
   { prefix: "/admin/audit", perm: "audit:read", what: "The audit log" },
   { prefix: "/admin/dashboard", account: ["admin"], what: "The admin dashboard" },
+  { prefix: "/admin/chats", account: ["admin"], what: "Project chats" },
   { prefix: "/masters", perm: "master:read", what: "Masters" },
   { prefix: "/master/", perm: "master:read", what: "Masters" },
   { prefix: "/excel-intelligence", perm: "imports:read", what: "Import" },

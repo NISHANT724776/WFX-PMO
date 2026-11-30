@@ -1,4 +1,4 @@
-import { BarChart3, Bell, BookOpen, Building2, CalendarDays, Database, FileSpreadsheet, FolderKanban, LayoutDashboard, ListChecks, MapPin, Network, Package, ScrollText, ShieldCheck, SlidersHorizontal, Tags, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, MessagesSquare, BookOpen, Building2, CalendarDays, Database, FileSpreadsheet, FolderKanban, LayoutDashboard, ListChecks, MapPin, Network, Package, ScrollText, ShieldCheck, SlidersHorizontal, Tags, Users, type LucideIcon } from "lucide-react";
 
 /**
  * The whole navigation as data. The sidebar, the command palette, the breadcrumbs and the G-then-letter shortcuts all read this.
@@ -53,6 +53,7 @@ export const NAV: NavGroup[] = [
         { href: "/admin/users", label: "Users and access", icon: Users, perm: "users:read", keywords: ["permissions", "roles", "permission sets"] },
         { href: "/admin/hierarchy", label: "Hierarchy", icon: Network, perm: "users:read", keywords: ["escalation", "levels", "org chart", "reporting"] },
         { href: "/admin/flex-fields", label: "Flex fields", icon: SlidersHorizontal, perm: "custom_fields:write", keywords: ["custom fields"] },
+        { href: "/admin/chats", label: "Project chats", icon: MessagesSquare, perm: "audit:read", keywords: ["chat", "messages", "conversations", "team"] },
         { href: "/admin/audit", label: "Audit log", icon: ScrollText, perm: "audit:read", keywords: ["history", "changes"] },
       ],
     }],

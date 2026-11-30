@@ -353,13 +353,12 @@ def test_update_mode_changes_only_what_differs_and_rollback_restores(client, adm
     assert r.status_code == 200, r.text
     s = r.json()["sheets"][0]
     assert (s["created"], s["updated"], s["skipped"]) == (0, 1, 184)
-    with SessionLocal() as db:
-        w = db.scalar(select(WorkItem).where(WorkItem.title.like("Stakeholder Identification%")))
-        assert w.remarks == "Remark changed in newer file"
+    with SessionLocal() as db:  # several tasks share this title: look at which one carries the new remark rather than relying on the order rows come back in
+        assert len(db.scalars(select(WorkItem).where(WorkItem.title.like("Stakeholder Identification%"), WorkItem.remarks == "Remark changed in newer file")).all()) == 1
     assert client.post(f"{API}/imports/{b3['id']}/rollback", headers=admin).json() == {"deleted": 0, "restored": 1}
     with SessionLocal() as db:
-        w = db.scalar(select(WorkItem).where(WorkItem.title.like("Stakeholder Identification%")))
-        assert w.remarks == "Onsite – The Arena, Honduras"  # original value restored
+        assert db.scalars(select(WorkItem).where(WorkItem.remarks == "Remark changed in newer file")).all() == []
+        assert len(db.scalars(select(WorkItem).where(WorkItem.title.like("Stakeholder Identification%"), WorkItem.remarks == "Onsite – The Arena, Honduras")).all()) >= 1  # original value restored
 
 
 def test_rejected_rows_need_explicit_confirmation(client, admin):

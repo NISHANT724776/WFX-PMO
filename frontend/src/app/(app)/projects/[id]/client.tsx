@@ -9,6 +9,7 @@ import ProjectSummary from "@/components/project/ProjectSummary";
 import { Icon, type IconName } from "@/components/icons";
 import DeliveryTab from "@/components/delivery/DeliveryTab";
 import ProjectHierarchyTab from "@/components/hierarchy/ProjectHierarchyTab";
+import ChatTab from "@/components/project/ChatTab";
 import LogPanel, { TabHistory } from "@/components/project/LogPanel";
 import PendingTab from "@/components/project/PendingTab";
 import RegisterTab from "@/components/project/RegisterTab";
@@ -31,11 +32,11 @@ type Project = {
   products: { id: string; go_live_date: string | null; product: { code: string; name: string } }[];
   sites: { id: string; entity_name: string | null; location: { code: string; name: string; country: string | null } }[];
 };
-const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "Register", "Rules", "UAT", "Reports & integrations", "Files", "Log", "Archive"] as const;
+const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "Register", "Rules", "UAT", "Reports & integrations", "Files", "Chat", "Log", "Archive"] as const;
 /** Older links and bookmarks: the tabs that were folded into others. */
 const TAB_ALIAS: Record<string, string> = { Dashboards: "Dashboard", Overview: "Dashboard", Trackers: "Dashboard", RACI: "Dashboard" };
 type Tab = (typeof TABS)[number];
-const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Log: "audit", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
+const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Chat: "users", Log: "audit", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
 
 /** What each tab's own log shows (the Log tab shows all of it). */
 const HISTORY: Partial<Record<Tab, { label: string; areas?: string[]; actions?: string[] }>> = {
@@ -53,7 +54,7 @@ function tabAllowed(t: Tab, can: (p: string) => boolean, customer: boolean): boo
     case "Pending": return can("pending.view") || can("projects:read");
     case "UAT": return can("uat.view") || can("projects:read");
     case "Reports & integrations": return can("reports.view") || can("projects:read");
-    case "Register": case "Rules": case "Files": case "Log": return !customer;
+    case "Register": case "Rules": case "Files": case "Log": case "Chat": return !customer;
     case "Archive": return !customer && can("projects:write");
     default: return true;
   }
@@ -68,6 +69,7 @@ export default function ProjectWorkspace() {
   const [p, setP] = useState<Project | null>(null);
   const [tab, setTab] = useState<Tab>("Summary");
   const [hier, setHier] = useState(false); // the Hierarchy screen, opened from the button beside Edit project
+  const [chatUnread, setChatUnread] = useState({ unread: 0, mentions: 0 });
   const [planSub, setPlanSub] = useState<"plan" | "weekly">("plan");
   const [initialKind, setInitialKind] = useState<string | undefined>();
   useEffect(() => {
@@ -95,6 +97,14 @@ export default function ProjectWorkspace() {
   const loadKpi = useCallback(async () => { await load(); }, [load]); // something changed on a tab: redraw the project header
   useEffect(() => { void load(); void loadKpi(); }, [load, loadKpi]);
   useQuickContext(id);
+  useEffect(() => {  // the Chat tab's unread badge: asked every 20 seconds while another tab is open
+    if (customer) return;
+    if (tab === "Chat") { setChatUnread({ unread: 0, mentions: 0 }); return; }
+    const ask = () => { if (document.visibilityState === "visible") api<{ unread: number; mentions: number }>(`/projects/${id}/chat/unread`).then(setChatUnread).catch(() => {}); };
+    ask();
+    const t = setInterval(ask, 20000);
+    return () => clearInterval(t);
+  }, [id, tab, customer]);
   const { version } = useQuickAdd();
   const unsaved = useUnsaved();
   const toast = useToast();
@@ -115,7 +125,7 @@ export default function ProjectWorkspace() {
       <ErrorBox message={error} />
       <div hidden={hier} className="relative mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line" role="tablist">
         <span aria-hidden="true" className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-primary transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ left: ind.left, width: ind.width, opacity: ind.width ? 1 : 0 }} />
-        {TABS.filter((t) => tabAllowed(t, can, customer)).map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) setTab(t); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold text-primary" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`}><Icon name={TAB_ICON[t]} size={15} />{t}</button>)}
+        {TABS.filter((t) => tabAllowed(t, can, customer)).map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) setTab(t); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold text-primary" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`}><Icon name={TAB_ICON[t]} size={15} />{t}{t === "Chat" && tab !== "Chat" && chatUnread.unread > 0 && <span className={`ml-1 grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${chatUnread.mentions ? "bg-danger-solid text-white" : "bg-primary text-brand-on"}`} aria-label={`${chatUnread.unread} unread message${chatUnread.unread === 1 ? "" : "s"}${chatUnread.mentions ? `, ${chatUnread.mentions} tag you` : ""}`}>{chatUnread.unread > 99 ? "99+" : chatUnread.unread}</span>}</button>)}
       </div>
       <div key={shown} className="wfx-enter">
       {hier && (
@@ -125,6 +135,7 @@ export default function ProjectWorkspace() {
         </div>
       )}
       {!hier && !tabAllowed(tab, can, customer) && <PermissionDenied title="This tab is not part of your access" description="Your account does not include this part of the project." />}
+      {!hier && tabAllowed(tab, can, customer) && tab === "Chat" && <ChatTab projectId={id} />}
       {!hier && tabAllowed(tab, can, customer) && tab === "Log" && <LogPanel projectId={id} full />}
       {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) setTab(t as Tab); }} />}
       {!hier && tab === "Files" && <FilesTab projectId={id} />}

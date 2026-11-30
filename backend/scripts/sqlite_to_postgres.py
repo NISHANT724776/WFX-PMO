@@ -1,10 +1,11 @@
 """Copy every row from one database into another with the same schema: the SQLite dev database -> PostgreSQL.
 
     1. Create the empty schema on PostgreSQL:   DATABASE_URL=postgresql://...  alembic upgrade head
-    2. Copy the data:                           python -m scripts.sqlite_to_postgres --source sqlite:///./dev.db --target postgresql://user:pw@host/db
+    2. Copy the data:                           python -m scripts.sqlite_to_postgres --source sqlite:///./dev.db --target postgresql://user:pw@host/db --truncate
     3. Compare the row counts:                  add --check-only to any run (it copies nothing and exits 1 when a table differs)
 
-Safe to re-run with --truncate (empties each target table first). Source rows are only read. Tables are copied parents first; a table that points at itself
+A target made by `alembic upgrade head` is not empty (the migrations add built-in roles, statuses, the default calendar), so the first copy needs --truncate, which empties each
+target table before copying. Without it the tool refuses when the target holds rows. Source rows are only read. Tables are copied parents first; a table that points at itself
 (tasks and their sub-tasks) is copied level by level so every parent exists before its children.
 """
 import argparse
@@ -67,6 +68,12 @@ def copy_database(source: str, target: str, truncate: bool = False, only: list[s
     missing = [t.name for t in tables if t.name not in d_have]
     if missing:
         raise SystemExit("The target has no table(s): " + ", ".join(missing) + ". Run `alembic upgrade head` against it first.")
+    if not truncate:
+        have_rows = {t.name: n for t in tables if (n := counts(dst).get(t.name, 0))}
+        if have_rows:
+            shown = ", ".join(f"{k} ({v})" for k, v in list(have_rows.items())[:8])
+            raise SystemExit("The target already holds rows: " + shown + ". A database made with `alembic upgrade head` is not empty (the migrations add the built-in roles, statuses and the default calendar). "
+                             "Run again with --truncate to replace everything in the target with the source's rows. Never do that on a database that holds data you want to keep.")
     copied: dict[str, int] = {}
     with dst.begin() as out:
         if truncate:

@@ -556,3 +556,55 @@ def uuid_of(s):
     import uuid
 
     return uuid.UUID(s)
+
+
+def test_project_chat_for_the_team_with_mentions_and_an_admin_view_of_every_chat(client, admin):
+    w = world(client, admin)
+    pid = w["pid"]
+    chat = f"{API}/projects/{pid}/chat"
+    # the team talks; tagging someone notifies only them
+    people = client.get(f"{chat}/people", headers=w["n"]).json()["items"]
+    assert {p["name"] for p in people} >= {"Nishant", "Vaibhav"}
+    r = client.post(chat, json={"body": "@Vaibhav please look at the totals", "mentions": [w["vid"]]}, headers=w["n"])
+    assert r.status_code == 201, r.text
+    assert r.json()["mentions"] == [{"id": w["vid"], "name": "Vaibhav"}] and r.json()["mine"] is True
+    assert client.post(chat, json={"body": "On it", "mentions": [w["nid"]]}, headers=w["v"]).status_code == 201
+    assert client.post(chat, json={"body": "No tag here"}, headers=w["n"]).status_code == 201
+    nv = [n for n in notes(client, w["v"]) if n["kind"] == "mention" and "chat" in n["title"]]
+    assert len(nv) == 1 and "Nishant mentioned you in the" in nv[0]["title"] and nv[0]["link"].endswith("tab=Chat")
+    assert not any("chat" in n["title"] for n in notes(client, w["g"]))
+    # reading: oldest first, polling returns only what is new
+    msgs = client.get(chat, headers=w["v"]).json()
+    assert [m["body"] for m in msgs["items"]] == ["@Vaibhav please look at the totals", "On it", "No tag here"] and not msgs["has_more"]
+    last = msgs["items"][-1]["at"]
+    client.post(chat, json={"body": "Newest"}, headers=w["n"])
+    assert [m["body"] for m in client.get(chat, params={"after": last}, headers=w["v"]).json()["items"]] == ["Newest"]
+    # unread: Vaibhav has 3 from others that he has not read (1 tags him) until he opens the chat
+    u = client.get(f"{chat}/unread", headers=w["v"]).json()
+    assert u == {"unread": 2, "mentions": 0}  # his own message marked everything before it as read; "No tag here" and "Newest" came after
+    client.post(chat, json={"body": "@Vaibhav once more", "mentions": [w["vid"]]}, headers=w["n"])
+    assert client.get(f"{chat}/unread", headers=w["v"]).json() == {"unread": 3, "mentions": 1}
+    client.post(f"{chat}/read", headers=w["v"])
+    assert client.get(f"{chat}/unread", headers=w["v"]).json() == {"unread": 0, "mentions": 0}
+    # rules: only people who can open the project (and not customers) can tag or take part
+    outsider = _make(client, admin, "chat.out@x.example", "Outsider", "internal", "team_member")
+    out_h = _login(client, "chat.out@x.example")
+    assert client.get(chat, headers=out_h).status_code == 404 and client.post(chat, json={"body": "hi"}, headers=out_h).status_code == 404
+    assert client.post(chat, json={"body": "tag a stranger", "mentions": [outsider]}, headers=w["n"]).status_code == 422
+    cid = client.get(f"{API}/projects/{pid}", headers=w["g"]).json()["customer_id"]
+    client.post(f"{API}/users", json={"email": "chat.cust@x.example", "full_name": "Cust", "password": PW, "account_type": "customer", "customer_id": cid, "is_customer_admin": True}, headers=w["g"])
+    assert client.get(chat, headers=_login(client, "chat.cust@x.example")).status_code == 403
+    assert client.post(chat, json={"body": "   "}, headers=w["n"]).status_code == 422
+    # removing: your own only (an Admin may remove any); the team no longer sees the text, an Admin does
+    mine = next(m for m in client.get(chat, headers=w["n"]).json()["items"] if m["body"] == "No tag here")
+    assert client.delete(f"{chat}/{mine['id']}", headers=w["v"]).status_code == 403
+    assert client.delete(f"{chat}/{mine['id']}", headers=w["n"]).status_code == 204
+    gone = next(m for m in client.get(chat, headers=w["v"]).json()["items"] if m["id"] == mine["id"])
+    assert gone["deleted"] and gone["body"] == ""
+    # the Admin's view: every project's chat, search, and the full thread including what was removed
+    allc = client.get(f"{API}/chats", headers=w["g"]).json()["items"]
+    assert [c["project"]["code"] for c in allc] == [client.get(f"{API}/projects/{pid}", headers=w["g"]).json()["code"]] and allc[0]["messages"] == 5 and allc[0]["people"] == 2
+    thread = client.get(f"{API}/chats/{pid}", headers=w["g"]).json()
+    assert any(m["deleted"] and m["body"] == "No tag here" for m in thread["items"])
+    assert [m["body"] for m in client.get(f"{API}/chats/search?q=totals", headers=w["g"]).json()["items"]] == ["@Vaibhav please look at the totals"]
+    assert client.get(f"{API}/chats", headers=w["n"]).status_code == 403 and client.get(f"{API}/chats/{pid}", headers=w["n"]).status_code == 403

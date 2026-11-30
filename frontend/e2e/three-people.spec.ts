@@ -174,3 +174,39 @@ test("the project Log tab lists who changed what, and the Plan tab has its own h
   await page.getByRole("button", { name: /Show the log of the plan/ }).click();
   await expect(page.getByText(/created the task/).first()).toBeVisible({ timeout: 20_000 });
 });
+
+test("project chat: tag a teammate with @, they see it with an unread badge, and the admin can read it", async ({ browser }) => {
+  const n = await browser.newContext();
+  const np = await n.newPage();
+  await signIn(np, "nishant@wfx.test");
+  await np.goto(`/projects/${project()}?tab=Chat`);
+  const box = np.getByLabel("Write a message");
+  await box.click();
+  await box.pressSequentially("@Vaib");
+  await expect(np.getByRole("option", { name: /Vaibhav/ })).toBeVisible();
+  await box.press("Enter"); // picks him from the list
+  await box.pressSequentially("please check the totals");
+  await box.press("Enter"); // sends
+  await expect(np.getByRole("log").getByText("please check the totals")).toBeVisible();
+  await expect(np.getByRole("log").getByText("@Vaibhav Singh").or(np.getByRole("log").getByText("@Vaibhav"))).toBeVisible();
+
+  const v = await browser.newContext();
+  const vp = await v.newPage();
+  await signIn(vp, "vaibhav@wfx.test");
+  await vp.goto(`/projects/${project()}`);
+  await expect(vp.getByRole("tab", { name: /Chat.*unread/ })).toBeVisible({ timeout: 30_000 });
+  await vp.getByRole("tab", { name: /^Chat/ }).click();
+  await expect(vp.getByRole("log").getByText("please check the totals")).toBeVisible();
+  await vp.getByLabel("Write a message").fill("Done, thanks");
+  await vp.getByRole("button", { name: "Send" }).click();
+  await expect(vp.getByRole("log").getByText("Done, thanks")).toBeVisible();
+
+  const g = await browser.newContext();
+  const gp = await g.newPage();
+  await signIn(gp, "gaurav@wfx.test");
+  await gp.goto("/admin/chats");
+  await expect(gp.getByText("E2E-1").first()).toBeVisible({ timeout: 30_000 });
+  await expect(gp.getByText("please check the totals").first()).toBeVisible();
+  await expect(gp.getByText("Done, thanks").first()).toBeVisible();
+  await n.close(); await v.close(); await g.close();
+});
