@@ -163,3 +163,14 @@ test("Smart Import: convert a tracker workbook, then upload the result", async (
   await page.getByRole("button", { name: "Create everything" }).click();
   await expect(page.getByText(/MARLOWE-FULL/)).toBeVisible({ timeout: 60_000 });
 });
+
+test("the project Log tab lists who changed what, and the Plan tab has its own history", async ({ page }) => {
+  await signIn(page, "gaurav@wfx.test");
+  await page.goto(`/projects/${project()}`);
+  await page.getByRole("tab", { name: /^Log/ }).click();
+  await expect(page.getByText(/created the task/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("group", { name: "Area" })).toBeVisible();
+  await page.getByRole("tab", { name: /^Plan/ }).click();
+  await page.getByRole("button", { name: /Show the log of the plan/ }).click();
+  await expect(page.getByText(/created the task/).first()).toBeVisible({ timeout: 20_000 });
+});

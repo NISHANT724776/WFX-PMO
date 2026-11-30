@@ -9,6 +9,7 @@ import ProjectSummary from "@/components/project/ProjectSummary";
 import { Icon, type IconName } from "@/components/icons";
 import DeliveryTab from "@/components/delivery/DeliveryTab";
 import ProjectHierarchyTab from "@/components/hierarchy/ProjectHierarchyTab";
+import LogPanel, { TabHistory } from "@/components/project/LogPanel";
 import PendingTab from "@/components/project/PendingTab";
 import RegisterTab from "@/components/project/RegisterTab";
 import RulesTab from "@/components/project/RulesTab";
@@ -30,11 +31,18 @@ type Project = {
   products: { id: string; go_live_date: string | null; product: { code: string; name: string } }[];
   sites: { id: string; entity_name: string | null; location: { code: string; name: string; country: string | null } }[];
 };
-const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "Register", "Rules", "UAT", "Reports & integrations", "Files", "Archive"] as const;
+const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "Register", "Rules", "UAT", "Reports & integrations", "Files", "Log", "Archive"] as const;
 /** Older links and bookmarks: the tabs that were folded into others. */
 const TAB_ALIAS: Record<string, string> = { Dashboards: "Dashboard", Overview: "Dashboard", Trackers: "Dashboard", RACI: "Dashboard" };
 type Tab = (typeof TABS)[number];
-const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
+const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Log: "audit", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", Rules: "dashboards", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
+
+/** What each tab's own log shows (the Log tab shows all of it). */
+const HISTORY: Partial<Record<Tab, { label: string; areas?: string[]; actions?: string[] }>> = {
+  Summary: { label: "the project", areas: ["project"] }, Dashboard: { label: "the trackers", areas: ["trackers"] }, Plan: { label: "the plan", areas: ["plan", "details", "approvals", "comments"] },
+  Delivery: { label: "delivery", areas: ["delivery"] }, Pending: { label: "pending items", areas: ["pending"] }, Register: { label: "the register", areas: ["register"] }, Rules: { label: "the rules", areas: ["rules"] },
+  UAT: { label: "UAT", areas: ["uat"] }, "Reports & integrations": { label: "reports and integrations", areas: ["reports"] }, Files: { label: "files", areas: ["files"] }, Archive: { label: "the archive", actions: ["archive", "restore", "delete", "purge"] },
+};
 
 /** A person only sees the tabs that are theirs: customers get the project's progress, not the internal registers, rules and files. */
 function tabAllowed(t: Tab, can: (p: string) => boolean, customer: boolean): boolean {
@@ -45,7 +53,7 @@ function tabAllowed(t: Tab, can: (p: string) => boolean, customer: boolean): boo
     case "Pending": return can("pending.view") || can("projects:read");
     case "UAT": return can("uat.view") || can("projects:read");
     case "Reports & integrations": return can("reports.view") || can("projects:read");
-    case "Register": case "Rules": case "Files": return !customer;
+    case "Register": case "Rules": case "Files": case "Log": return !customer;
     case "Archive": return !customer && can("projects:write");
     default: return true;
   }
@@ -117,6 +125,7 @@ export default function ProjectWorkspace() {
         </div>
       )}
       {!hier && !tabAllowed(tab, can, customer) && <PermissionDenied title="This tab is not part of your access" description="Your account does not include this part of the project." />}
+      {!hier && tabAllowed(tab, can, customer) && tab === "Log" && <LogPanel projectId={id} full />}
       {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) setTab(t as Tab); }} />}
       {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
@@ -128,6 +137,7 @@ export default function ProjectWorkspace() {
       {!hier && tab === "UAT" && <UatTab projectId={id} onChanged={loadKpi} />}
       {!hier && tab === "Reports & integrations" && <DeliverablesTab projectId={id} onChanged={loadKpi} />}
       {!hier && tab === "Archive" && <ArchiveTab projectId={id} onChanged={loadKpi} />}
+      {!hier && !customer && HISTORY[tab] && <TabHistory projectId={id} label={HISTORY[tab]!.label} areas={HISTORY[tab]!.areas} actions={HISTORY[tab]!.actions} />}
       </div>
     </>
   );

@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Download, GripVertical, Maximize2, Minimize2, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, GripVertical, History, Maximize2, Minimize2, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import LogPanel from "./LogPanel";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
@@ -105,6 +106,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   const dragRef = useRef<string | null>(null);
   const base = `/projects/${projectId}/work-items/${task.id}/details`;
   const { me } = useAuth();
+  const [showHist, setShowHist] = useState(false); // the log of this grid: who changed which line, and when
   const mineRow = (r: DRow) => !!me && !!sheet && sheet.columns.some((c) => c.type === "person" && r.data[c.key] === me.id); // a line that names me: I can fill it in even without edit rights
   const rowBase = canWrite ? `${base}/rows` : `/projects/${projectId}/my-work/${task.id}/rows`;
   useEffect(() => { try { setFull(localStorage.getItem("wfx.details.full") === "1"); } catch { /* the size is only a convenience */ } }, []);
@@ -188,6 +190,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
     return total ? { label: c.label, total, parts: [...counts].map(([k, n]) => ({ k, n, t: tone(k) })) } : null;
   }, [sheet]);
 
+  const customerView = me?.account_type === "customer";
   const dis = !canWrite;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -199,6 +202,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
             <span className="text-small text-fg-muted">{sheet ? `${rows.length}${filtering ? ` of ${sheet.rows.length}` : ""} row${sheet.rows.length === 1 ? "" : "s"}` : ""}</span>
             <span className="ml-auto flex items-center gap-1">
               {canWrite && <Button variant="secondary" size="sm" onClick={() => setDesign((d) => !d)}><Settings2 className="size-4" />Columns</Button>}
+              {!customerView && <Button variant="secondary" size="sm" onClick={() => setShowHist((h) => !h)} aria-pressed={showHist}><History className="size-4" />{showHist ? "Back to the grid" : "History"}</Button>}
               <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!sheet?.rows.length}><Download className="size-4" />Export</Button>
               <button type="button" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} className="grid size-8 place-items-center rounded-md text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">{full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
             </span>
@@ -226,7 +230,8 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
             </div>
           )}
           {design && sheet && <Designer sheet={sheet} onCancel={() => setDesign(false)} onSave={saveColumns} />}
-          <div className="min-h-0 flex-1 overflow-auto rounded-card border border-line">
+          {showHist && <div className="min-h-0 flex-1 overflow-auto"><LogPanel projectId={projectId} areas={["details"]} entityId={task.id} size={30} empty="Nothing has been changed in this grid yet." /></div>}
+          <div className={cn("min-h-0 flex-1 overflow-auto rounded-card border border-line", showHist && "hidden")}>
             {!sheet ? <p className="p-6 text-small text-fg-muted">Loading…</p> : (
               <table className="w-full min-w-max border-separate border-spacing-0 text-small">
                 <thead className="sticky top-0 z-[4] bg-surface-2 text-[11px] uppercase tracking-wider text-fg-muted shadow-[0_1px_0_var(--line)]">

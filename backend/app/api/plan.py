@@ -110,6 +110,11 @@ def set_people(db: Session, w: WorkItem, kind: str, ids: list[uuid.UUID], notify
         w.responsible_user_id = first  # the older column mirrors the first person
     else:
         w.notification_user_id = first
+    proj = project or db.get(Project, w.project_id)
+    if proj is not None and ids:  # being given work means being able to open the project it is in
+        from app.api.hierarchy import grant_access
+
+        grant_access(db, proj, list(dict.fromkeys(ids)), notify_by, f"given the task '{w.title}'")
     if notify_by is not None and project is not None:
         _tell_assigned(db, w, kind, [u for u in dict.fromkeys(ids) if u not in before and u != notify_by.id], notify_by, project)
         _tell_removed(db, w, kind, [u for u in before if u not in set(ids) and u != notify_by.id], notify_by, project)

@@ -188,13 +188,23 @@ def setup_health(project_id: uuid.UUID, db: Session = Depends(get_db), user: Use
     undated = [w for w in open_ if not (w.planned_finish or w.revised_finish)]
     cust = db.get(Customer, p.customer_id)
     email_ok = bool(cust and cust.contact_email and not cust.contact_email.endswith("@placeholder.invalid") and "needs-email" not in cust.contact_email)
+    from app.api.hierarchy import team_users
+    from app.core.deps import accessible_project_ids
+
+    on_team = {u.id: u for u in team_users(db, p)}
+    for pid_, in db.execute(select(WorkItemPerson.user_id).join(WorkItem, WorkItem.id == WorkItemPerson.work_item_id).where(WorkItem.project_id == project_id).distinct()):
+        if pid_ not in on_team and (uu := db.get(User, pid_)) is not None and uu.status == "ACTIVE":
+            on_team[pid_] = uu
+    blind = [u for u in on_team.values() if u.account_type not in ("admin", "customer") and (a := accessible_project_ids(db, u)) is not None and project_id not in a]
     checks = [
+        {"key": "access", "ok": not blind, "label": "People who cannot open the project", "detail": (", ".join(u.full_name for u in blind[:5]) + (f" and {len(blind) - 5} more" if len(blind) > 5 else "") + ": they are on the team or have tasks here but the project does not appear for them.") if blind else "Everyone on the team can open it", "fix": "access", "count": len(blind)},
         {"key": "owner", "ok": p.manager_id is not None, "label": "Project owner", "detail": "Delay notices and date approvals go to the owner." if p.manager_id is None else "Set", "fix": "edit"},
         {"key": "team", "ok": p.team_id is not None, "label": "Project team", "detail": "Pick the hierarchy team so people get access and escalations know who is above whom." if p.team_id is None else "Linked", "fix": "edit"},
         {"key": "assigned", "ok": not unassigned, "label": "People on tasks", "detail": f"{len(unassigned)} of {len(open_)} open tasks have nobody responsible, so nobody is told about them." if unassigned else "Every open task has someone responsible", "fix": "assign", "count": len(unassigned)},
         {"key": "dated", "ok": not undated, "label": "Dates on tasks", "detail": f"{len(undated)} open tasks have no finish date, so they can never be late." if undated else "Every open task has a finish date", "fix": "plan", "count": len(undated)},
         {"key": "email", "ok": email_ok, "label": "Customer e-mail", "detail": "The customer has no real contact e-mail, so customer notices cannot be sent." if not email_ok else "Set", "fix": "customer"},
     ]
+    checks = [c for c in checks if c["key"] != "access" or not c["ok"]]  # shown only when there is something to fix
     return {"checks": checks, "done": sum(1 for c in checks if c["ok"]), "total": len(checks)}
 
 
@@ -313,3 +323,17 @@ def plan_export(project_id: uuid.UUID, as_of: date | None = None, db: Session = 
     buf = io.BytesIO()
     wb.save(buf)
     return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="{p.code}-plan-{today.isoformat()}.xlsx"'})
+
+
+@router.post("/{project_id}/sync-access")
+def sync_access(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+    """Gives access to everyone who is on the project's team or has a task here but cannot open it yet."""
+    from app.api.hierarchy import grant_access, team_users
+    from app.models import WorkItemPerson
+
+    p = project_or_404(db, user, project_id)
+    ids = {u.id for u in team_users(db, p)}
+    ids |= set(db.scalars(select(WorkItemPerson.user_id).join(WorkItem, WorkItem.id == WorkItemPerson.work_item_id).where(WorkItem.project_id == project_id)))
+    names = grant_access(db, p, list(ids), user, "access repaired: on the team or given tasks")
+    db.commit()
+    return {"granted": names}

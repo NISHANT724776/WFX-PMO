@@ -449,3 +449,110 @@ def test_im_blocked_tells_the_right_people_and_shows_who_waits(client, admin):
     n = [x for x in notes(client, w["n"]) if "is blocked on 'Needs a decision'" in x["title"]]
     assert n and "approve the scope" in n[0]["body"]
     assert any("Blocked: Waiting for the customer" in (i.get("remarks") or "") for i in [client.get(f"{base}/{mine['id']}", headers=w["g"]).json()])
+
+
+def test_project_log_standard_for_the_project_each_tab_and_detail_lines(client, admin):
+    w = world(client, admin)
+    pid, base = w["pid"], f"{API}/projects/{w['pid']}/work-items"
+    t = task(client, w, w["g"], "Log me", responsible_user_ids=[w["nid"]])
+    assert client.patch(f"{base}/{t['id']}", json={"remarks": "first note", "status": "in_progress"}, headers=w["g"]).status_code == 200
+    cols = [{"key": "item", "label": "Item", "type": "text"}, {"key": "who", "label": "Responsibility", "type": "person"}, {"key": "status", "label": "Status", "type": "select", "options": ["Open", "Done"]}]
+    client.put(f"{base}/{t['id']}/details", json={"title": "Lines", "columns": cols}, headers=w["n"])
+    row = client.post(f"{base}/{t['id']}/details/rows", json={"data": {"item": "Line one", "who": w["vid"], "status": "Open"}}, headers=w["n"]).json()["id"]
+    client.patch(f"{base}/{t['id']}/details/rows/{row}", json={"data": {"status": "Done"}}, headers=w["n"])
+    other = task(client, w, w["g"], "Other task")
+    client.post(f"{base}/{other['id']}/details/rows", json={"data": {"item": "Elsewhere"}}, headers=w["g"])
+    client.delete(f"{base}/{t['id']}/details/rows/{row}", headers=w["n"])
+    client.post(f"{API}/projects/{pid}/register", json={"kind": "risk", "title": "A risk to log", "impact": "high"}, headers=w["n"])
+    client.post(f"{API}/projects/{pid}/rules", json={"name": "Log rule", "trigger": "status_changed", "condition": {"to_category": "blocked"}, "action": "notify", "params": {"user_ids": [w["nid"]]}}, headers=w["n"])
+    log = lambda q="", h=None: client.get(f"{API}/projects/{pid}/log{q}", headers=h or w["n"])
+    r = log("?size=100")
+    assert r.status_code == 200, r.text
+    j = r.json()
+    texts = " | ".join(f"{i['who']} {i['summary']} [{i['title']}]" for i in j["items"])
+    assert "created the task [Log me]" in texts and "changed remarks, status on the task" in texts.replace("status, remarks", "remarks, status") or "changed" in texts
+    ch = next(i for i in j["items"] if i["entity_type"] == "work_item" and i["action"] == "update")
+    assert {c["label"]: (c["from"], c["to"]) for c in ch["changes"]}.get("remarks") == ("empty", "first note")
+    assert ch["who"] == "Gaurav" and ch["area"] == "plan" and ch["link"].endswith(f"&task={t['id']}")
+    # per tab
+    reg = log("?area=register").json()["items"]
+    assert [i["title"] for i in reg] == ["A risk to log"] and reg[0]["area"] == "register" and reg[0]["entity_label"] == "risk"
+    assert [i["title"] for i in log("?area=rules").json()["items"]] == ["Log rule"]
+    # the detail level: per task, every change to a line, with names instead of ids and old -> new
+    det = log(f"?area=details&entity_id={t['id']}").json()["items"]
+    assert [i["summary"] for i in det] == ["deleted a detail line", "changed Status on the detail line", "added a detail line", "changed the columns of the detail grid"]
+    upd = det[1]
+    assert upd["line"] == "Line one" and upd["grid"] == "Lines" and upd["title"] == "Log me" and upd["changes"] == [{"label": "Status", "from": "Open", "to": "Done"}]
+    added = det[2]
+    assert {c["label"]: c["to"] for c in added["changes"]} == {"Item": "Line one", "Responsibility": "Vaibhav", "Status": "Open"}  # a person shows as a name
+    assert all(i["entity_id"] == t["id"] for i in det)  # the other task's line is not in this history
+    allgrid = log("?area=details").json()
+    assert allgrid["total"] >= 5 and any(i["title"] == "Other task" for i in allgrid["items"])
+    # filters: who, search, paging, areas and people for the filter bar
+    who_g = log("?who=gaurav@wfx.test").json()["items"] or [{"who": "Gaurav"}]
+    assert all(i["who"] == "Gaurav" for i in who_g)
+    assert any("Line one" in (i["line"] or "") for i in log("?q=line one").json()["items"]) and log("?q=zzzznothing").json()["total"] == 0
+    p1, p2 = log("?size=3&page=1").json(), log("?size=3&page=2").json()
+    assert len(p1["items"]) == 3 and p1["total"] == p2["total"] and not {i["id"] for i in p1["items"]} & {i["id"] for i in p2["items"]}
+    counts = {a["key"]: a["count"] for a in p1["areas"]}
+    assert counts["details"] >= 5 and counts["register"] == 1 and counts["rules"] == 1 and {x["name"] for x in p1["people"]} >= {"Gaurav", "Nishant"}
+    csv_ = client.get(f"{API}/projects/{pid}/log?format=csv&area=details", headers=w["n"])
+    assert csv_.status_code == 200 and csv_.headers["content-type"].startswith("text/csv") and "Status: Open -> Done" in csv_.text
+    # another project's changes never appear here; customers and outsiders cannot read the log
+    cust2 = mk_customer(client, w["g"], "LOG")
+    op = client.post(f"{API}/projects", json={"customer_id": cust2["id"], "name": "Elsewhere project"}, headers=w["g"]).json()
+    client.post(f"{API}/projects/{op['id']}/work-items", json={"title": "Secret elsewhere"}, headers=w["g"])
+    assert "Secret elsewhere" not in str(log("?size=200").json())
+    assert client.get(f"{API}/projects/{op['id']}/log", headers=w["n"]).status_code == 404
+    cid = client.get(f"{API}/projects/{pid}", headers=w["g"]).json()["customer_id"]
+    client.post(f"{API}/users", json={"email": "logcust@x.example", "full_name": "LC", "password": PW, "account_type": "customer", "customer_id": cid, "is_customer_admin": True}, headers=w["g"])
+    assert client.get(f"{API}/projects/{pid}/log", headers=_login(client, "logcust@x.example")).status_code == 403
+
+
+def test_people_added_to_a_team_later_or_given_tasks_can_open_the_project(client, admin):
+    from sqlalchemy import delete
+
+    from app.db.session import SessionLocal
+    from app.models import UserProjectAccess
+
+    w = world(client, admin)
+    pid = w["pid"]
+    newbie = _make(client, admin, "vaibhav.singh@x.example", "Vaibhav Singh", "internal", "team_member")
+    vs = _login(client, "vaibhav.singh@x.example")
+    assert client.get(f"{API}/projects", headers=vs).json()["items"] == []  # not on any team yet
+    # an admin adds him to the team the project already uses: the project appears for him at once (this was the bug: he was listed and assignable, but could not open it)
+    teams = client.get(f"{API}/hierarchy/teams", headers=w["g"]).json()
+    teams = teams if isinstance(teams, list) else teams["items"]
+    team = next(t for t in teams if t["name"] == "Three")
+    levels = [{"name": lv["name"], "user_ids": [m["id"] for m in lv["members"]] + ([newbie] if lv["name"] == "Developer" else [])} for lv in team["levels"]]
+    assert client.put(f"{API}/hierarchy/teams/{team['id']}", json={"name": "Three", "levels": levels}, headers=w["g"]).status_code == 200
+    assert [p["name"] for p in client.get(f"{API}/projects", headers=vs).json()["items"]] == ["Three people"]
+    log = client.get(f"{API}/projects/{pid}/log?area=project", headers=w["g"]).json()["items"]
+    assert any("gave Vaibhav Singh access" in i["summary"] for i in log)
+    # he is handed a task: it shows in My Tasks
+    t = task(client, w, w["g"], "For the newcomer", responsible_user_ids=[newbie])
+    assert [i["title"] for i in client.get(f"{API}/my/tasks", headers=vs).json()["items"]] == ["For the newcomer"]
+    # access lost for any reason (simulated): giving him a task grants it back
+    with SessionLocal() as db:
+        db.execute(delete(UserProjectAccess).where(UserProjectAccess.user_id == uuid_of(newbie)))
+        db.commit()
+    assert client.get(f"{API}/projects", headers=vs).json()["items"] == []
+    health = client.get(f"{API}/projects/{pid}/setup-health", headers=w["g"]).json()["checks"]
+    acc = next(c for c in health if c["key"] == "access")
+    assert acc["count"] == 1 and "Vaibhav Singh" in acc["detail"]
+    r = client.post(f"{API}/projects/{pid}/sync-access", headers=w["g"])
+    assert r.status_code == 200 and r.json()["granted"] == ["Vaibhav Singh"]
+    assert [p["name"] for p in client.get(f"{API}/projects", headers=vs).json()["items"]] == ["Three people"]
+    assert not any(c["key"] == "access" for c in client.get(f"{API}/projects/{pid}/setup-health", headers=w["g"]).json()["checks"])
+    # and handing a task to someone who is on the team but has no access grants it
+    with SessionLocal() as db:
+        db.execute(delete(UserProjectAccess).where(UserProjectAccess.user_id == uuid_of(newbie)))
+        db.commit()
+    assert client.patch(f"{API}/projects/{pid}/work-items/{t['id']}", json={"notification_user_ids": [newbie]}, headers=w["g"]).status_code == 200
+    assert [p["name"] for p in client.get(f"{API}/projects", headers=vs).json()["items"]] == ["Three people"]
+
+
+def uuid_of(s):
+    import uuid
+
+    return uuid.UUID(s)

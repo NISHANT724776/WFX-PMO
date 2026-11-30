@@ -38,7 +38,7 @@ function Tile({ icon: I, label, value, hint, tone, onClick }: { icon: typeof Fla
   return onClick ? <button type="button" onClick={onClick} className={cn(cls, "transition-transform hover:-translate-y-0.5")}>{inner}</button> : <div className={cls}>{inner}</div>;
 }
 
-type Check = { key: string; ok: boolean; label: string; detail: string; fix: "edit" | "assign" | "plan" | "customer"; count?: number };
+type Check = { key: string; ok: boolean; label: string; detail: string; fix: "edit" | "assign" | "plan" | "customer" | "access"; count?: number };
 
 /** Is the project set up so that people are actually reached? Shows only what is missing, with the fix one click away. */
 function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: string) => void }) {
@@ -56,12 +56,17 @@ function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: strin
     setAssign(true);
     try { setTeam((await api<{ items: { id: string; full_name: string }[] }>(`/projects/${projectId}/team`)).items); } catch { setTeam([]); }
   }
+  async function giveAccess() {
+    setBusy(true);
+    try { const r = await api<{ granted: string[] }>(`/projects/${projectId}/sync-access`, { method: "POST" }); toast.success(r.granted.length ? `${r.granted.join(", ")} can now open the project.` : "Everyone already has access."); load(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not give access"); } finally { setBusy(false); }
+  }
   async function doAssign() {
     setBusy(true);
     try { const r = await api<{ assigned: number }>(`/projects/${projectId}/bulk-assign`, { method: "POST", body: { user_id: who } }); toast.success(`${r.assigned} task${r.assigned === 1 ? "" : "s"} assigned. They were told once.`); setAssign(false); load(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not assign"); } finally { setBusy(false); }
   }
-  const fix = (c: Check) => c.fix === "assign" ? <Button size="sm" onClick={() => void openAssign()}>Assign all to one person</Button>
+  const fix = (c: Check) => c.fix === "access" ? <Button size="sm" disabled={busy} onClick={() => void giveAccess()}>Give them access</Button> : c.fix === "assign" ? <Button size="sm" onClick={() => void openAssign()}>Assign all to one person</Button>
     : c.fix === "edit" ? <Link className="text-small font-medium text-primary hover:underline" href={`/projects/${projectId}/edit`}>Edit project</Link>
     : c.fix === "plan" ? <button type="button" className="text-small font-medium text-primary hover:underline" onClick={() => onTab("Plan")}>Open the plan</button>
     : <Link className="text-small font-medium text-primary hover:underline" href="/masters">Open customers</Link>;

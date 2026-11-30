@@ -122,6 +122,20 @@ def _grant_if_missing(db: Session, project: Project, u: User) -> bool:
     return True
 
 
+def grant_access(db: Session, project: Project, user_ids, actor: User | None = None, why: str = "") -> list[str]:
+    """Anyone given a place on a project (put on its team, handed a task, a detail line) must be able to OPEN it: grant access when they have none.
+    Returns the names of the people who were given access. Each grant is written to the project log."""
+    names: list[str] = []
+    for uid in dict.fromkeys(user_ids):
+        u = db.get(User, uid)
+        if u is not None and u.status == "ACTIVE" and _grant_if_missing(db, project, u):
+            names.append(u.full_name)
+            write_audit(db, actor, "grant", "user_project_access", project.id, after={"project_id": str(project.id), "person": u.full_name, "reason": why or "added to the project"}, project_id=project.id)
+    if names:
+        db.flush()
+    return names
+
+
 def autofill_matrix(db: Session, project: Project, replace: bool = False) -> None:
     """Puts the project's team on the escalation steps by rung. Existing entries stay unless `replace`."""
     steps = list(db.scalars(select(EscalationLevel).order_by(EscalationLevel.rank)))
@@ -372,7 +386,7 @@ def _team_or_404(db: Session, tid: uuid.UUID) -> HierarchyTeam:
     return t
 
 
-def _write_team(db: Session, t: HierarchyTeam, body: TeamIn) -> None:
+def _write_team(db: Session, t: HierarchyTeam, body: TeamIn, actor: User | None = None) -> None:
     names = [x.name.strip().lower() for x in body.levels]
     if len(set(names)) != len(names):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Two levels have the same name")
@@ -403,6 +417,8 @@ def _write_team(db: Session, t: HierarchyTeam, body: TeamIn) -> None:
                 boss = None
             db.add(HierarchyTeamMember(team_id=t.id, level_id=row.id, user_id=uid, position=j, reports_to_user_id=boss))
     db.flush()
+    for p in db.scalars(select(Project).where(Project.team_id == t.id)):  # everyone on a team can open every project that uses it, also people added to the team later
+        grant_access(db, p, list(seen), actor, f"added to the team {t.name}")
 
 
 def _team_name_free(db: Session, name: str, ignore: uuid.UUID | None = None) -> None:
@@ -424,7 +440,7 @@ def create_team(body: TeamIn, db: Session = Depends(get_db), actor: User = Depen
     t = HierarchyTeam(name=body.name.strip(), description=body.description)
     db.add(t)
     db.flush()
-    _write_team(db, t, body)
+    _write_team(db, t, body, actor)
     write_audit(db, actor, "create", "hierarchy_team", t.id, after=_team_out(db, t))
     db.commit()
     return _team_out(db, t)
@@ -436,7 +452,7 @@ def update_team(team_id: uuid.UUID, body: TeamIn, db: Session = Depends(get_db),
     _team_name_free(db, body.name, t.id)
     before = _team_out(db, t)
     t.name, t.description = body.name.strip(), body.description
-    _write_team(db, t, body)
+    _write_team(db, t, body, actor)
     write_audit(db, actor, "update", "hierarchy_team", t.id, before=before, after=_team_out(db, t))
     db.commit()
     return _team_out(db, t)
@@ -634,6 +650,7 @@ def put_assignees(project_id: uuid.UUID, wid: uuid.UUID, body: AssigneesIn, db: 
     for h in helpers:
         db.add(WorkItemAssignee(work_item_id=w.id, user_id=h, role="helper"))
     db.flush()
+    grant_access(db, project, wanted, actor, f"given the task '{w.title}'")
     write_audit(db, actor, "update", "work_item_assignees", w.id, before={"assignees": before},
                 after={"assignees": [{"user_id": str(body.owner_user_id), "role": "owner"}] * bool(body.owner_user_id) + [{"user_id": str(h), "role": "helper"} for h in helpers]})
     db.commit()

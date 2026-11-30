@@ -4,7 +4,7 @@ import tempfile
 _tmp = tempfile.mkdtemp(prefix="wfx_test_")
 os.environ.update(
     ENVIRONMENT="test",
-    DATABASE_URL=f"sqlite:///{_tmp}/test.db",
+    DATABASE_URL=os.environ.get("WFX_TEST_DATABASE_URL") or f"sqlite:///{_tmp}/test.db",  # set WFX_TEST_DATABASE_URL to run the whole suite on PostgreSQL
     SECRET_KEY="test-secret-test-secret-test-secret-123",
     ADMIN_EMAIL="admin@example.com",
     ADMIN_PASSWORD="Admin-Test-Pass-1",

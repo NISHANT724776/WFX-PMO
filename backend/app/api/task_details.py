@@ -130,10 +130,12 @@ def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session 
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown column type '{c.type}'")
         cols.append({"key": c.key, "label": c.label.strip(), "type": c.type, **({"options": [o.strip() for o in c.options if o.strip()]} if c.type == "select" and c.options else {})})
     s = _ensure(db, project_id, w)
+    old_title, old_labels = s.title, [c["label"] for c in (s.columns or [])]
     s.title, s.columns = body.title.strip(), cols
     for r in _rows(db, s):
         r.data = {k: v for k, v in (r.data or {}).items() if k in set(keys)}
-    write_audit(db, user, "update", "task_detail_sheet", s.id, after={"title": s.title, "columns": keys})
+    write_audit(db, user, "update", "task_detail_sheet", w.id, before={"project_id": str(project_id), "work_item_id": str(w.id), "task": w.title, "grid": old_title, "columns": ", ".join(old_labels)},
+                after={"project_id": str(project_id), "work_item_id": str(w.id), "task": w.title, "grid": s.title, "columns": ", ".join(c["label"] for c in cols)}, project_id=project_id)
     db.commit()
     return _sheet_out(s, _rows(db, s))
 
@@ -179,6 +181,9 @@ def _check_row_people(db: Session, user: User, project, cols: list[dict], before
     if ids:
         check_on_team(db, project, ids)
         check_assignable(db, project, user, ids)
+        from app.api.hierarchy import grant_access
+
+        grant_access(db, project, ids, user, "given a detail line")
 
 
 def _tell_progress(db: Session, user: User, project, w: WorkItem, headline: str, body: str) -> None:
@@ -201,8 +206,40 @@ def _tell_progress(db: Session, user: User, project, w: WorkItem, headline: str,
             notify(db, u, "progress", headline, body, f"/projects/{project.id}?tab=Plan&task={w.id}", project.id, w.id)
 
 
-def _after_row_change(db: Session, user: User, project, w: WorkItem, s: TaskDetailSheet, before: dict, after: dict) -> dict | None:
+def _shown(db: Session, cols: list[dict], data: dict) -> dict:
+    """A row's values keyed by the column's label, with people as names, so the log reads like the screen."""
+    import uuid as _u
+
+    out: dict = {}
+    for c in cols:
+        v = (data or {}).get(c["key"])
+        if v in (None, ""):
+            continue
+        if c.get("type") == "person":
+            try:
+                u = db.get(User, _u.UUID(str(v)))
+                v = u.full_name if u else str(v)
+            except ValueError:
+                v = str(v)
+        out[c["label"]] = v if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+    return out
+
+
+def audit_row(db: Session, user: User, project, w: WorkItem, s: TaskDetailSheet, action: str, before: dict | None, after: dict | None, row_id) -> None:
+    """One log line per change to a detail line. Filed under the TASK (entity_id), so a task's detail history is a single lookup."""
+    cols = s.columns or []
+    meta = {"project_id": str(project.id), "work_item_id": str(w.id), "task": w.title, "grid": s.title, "row_id": str(row_id)}
+    b = None if before is None else {**meta, "line": _label(cols, before), **_shown(db, cols, before)}
+    a = None if after is None else {**meta, "line": _label(cols, after), **_shown(db, cols, after)}
+    write_audit(db, user, action, "task_detail_row", w.id, before=b, after=a, project_id=project.id)
+
+
+def _after_row_change(db: Session, user: User, project, w: WorkItem, s: TaskDetailSheet, before: dict, after: dict, row_id=None) -> dict | None:
     _check_row_people(db, user, project, s.columns or [], before, after)
+    if not before:
+        audit_row(db, user, project, w, s, "create", None, after, row_id)
+    elif before != after:
+        audit_row(db, user, project, w, s, "update", before, after, row_id)
     for sid in _people(s.columns or [], before) - _people(s.columns or [], after):  # taken off a line
         try:
             u = db.get(User, uuid.UUID(sid))
@@ -236,7 +273,7 @@ def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = De
     r = TaskDetailRow(sheet_id=s.id, sort_order=order, data=_clean(s.columns, body.data))
     db.add(r)
     db.flush()
-    impact = _after_row_change(db, user, project, w, s, {}, r.data or {})
+    impact = _after_row_change(db, user, project, w, s, {}, r.data or {}, r.id)
     db.commit()
     return {"id": str(r.id), "data": r.data, "impact": impact}
 
@@ -251,18 +288,19 @@ def patch_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, body: RowPa
     before = dict(r.data or {})
     r.data = {**before, **_clean(s.columns, body.data)}
     db.flush()
-    impact = _after_row_change(db, user, project, w, s, before, r.data)
+    impact = _after_row_change(db, user, project, w, s, before, r.data, r.id)
     db.commit()
     return {"id": str(r.id), "data": r.data, "impact": impact}
 
 
 @router.delete("/{project_id}/work-items/{wid}/details/rows/{rid}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
-    _guard(db, user, project_id, wid, True)
+    project, w = _guard(db, user, project_id, wid, True)
     s = _get_sheet(db, wid)
     r = db.get(TaskDetailRow, rid)
     if s is None or r is None or r.sheet_id != s.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Row not found")
+    audit_row(db, user, project, w, s, "delete", dict(r.data or {}), None, r.id)
     db.delete(r)
     db.commit()
 
@@ -539,6 +577,6 @@ def update_my_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, body: R
     before = dict(r.data or {})
     r.data = {**before, **_clean(s.columns, body.data)}
     db.flush()
-    impact = _after_row_change(db, user, project, w, s, before, r.data)
+    impact = _after_row_change(db, user, project, w, s, before, r.data, r.id)
     db.commit()
     return {"id": str(r.id), "data": r.data, "impact": impact}

@@ -23,8 +23,12 @@ def write_audit(
     before: dict | None = None,
     after: dict | None = None,
     email: str | None = None,
+    project_id: Any = None,
 ) -> None:
     """Adds to the caller's session so the audit row commits atomically with the change."""
+    from app.core.audit_project import project_of
+
+    pid = project_id if project_id is not None else project_of(db, entity_type, entity_id, before, after)
     db.add(
         AuditLog(
             user_id=user.id if user else None,
@@ -34,5 +38,6 @@ def write_audit(
             entity_id=str(entity_id) if entity_id is not None else None,
             before=before,
             after=after,
+            project_id=pid,
         )
     )

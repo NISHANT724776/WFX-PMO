@@ -60,7 +60,7 @@ class AuditLog(IdMixin, Base):
     """Append-only. Never updated or deleted by application code."""
 
     __tablename__ = "audit_logs"
-    __table_args__ = (Index("ix_audit_entity", "entity_type", "entity_id"),)
+    __table_args__ = (Index("ix_audit_entity", "entity_type", "entity_id"), Index("ix_audit_project_at", "project_id", "at"))
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
     user_email: Mapped[str | None] = mapped_column(String(255))
@@ -69,3 +69,4 @@ class AuditLog(IdMixin, Base):
     entity_id: Mapped[str | None] = mapped_column(String(64))
     before: Mapped[dict | None] = mapped_column(JSON)
     after: Mapped[dict | None] = mapped_column(JSON)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)  # the project this change belongs to (filled in when written); the project log reads by it
