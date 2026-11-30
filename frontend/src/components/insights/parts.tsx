@@ -42,7 +42,7 @@ export function HealthPill({ light, title }: { light: Light; title?: string }) {
 }
 
 /** Horizontal bars; every bar is a link when `href` is given (drill-down). */
-export function Bars({ rows, max, unit = "" }: { rows: { label: string; value: number; color?: string; href?: string }[]; max?: number; unit?: string }) {
+export function Bars({ rows, max, unit = "" }: { rows: { label: string; value: number; color?: string; href?: string; onPick?: () => void }[]; max?: number; unit?: string }) {
   const top = max ?? Math.max(1, ...rows.map((r) => r.value));
   if (!rows.length || rows.every((r) => r.value === 0)) return <p className="py-6 text-center text-xs text-slate-400">Nothing to show yet</p>;
   return (
@@ -54,7 +54,7 @@ export function Bars({ rows, max, unit = "" }: { rows: { label: string; value: n
             <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100"><div className="wfx-grow h-full rounded-full" style={{ width: `${Math.max(3, (r.value / top) * 100)}%`, background: r.color ?? "#1e3a8a" }} /></div>
           </>
         );
-        return <li key={r.label}>{r.href ? <Link href={r.href} className="block rounded-md p-0.5 transition-colors hover:bg-slate-50">{body}</Link> : body}</li>;
+        return <li key={r.label}>{r.href ? <Link href={r.href} className="block rounded-md p-0.5 transition-colors hover:bg-slate-50">{body}</Link> : r.onPick ? <button type="button" onClick={r.onPick} title="Show where this comes from" className="block w-full rounded-md p-0.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1">{body}</button> : body}</li>;
       })}
     </ul>
   );
@@ -63,7 +63,7 @@ export function Bars({ rows, max, unit = "" }: { rows: { label: string; value: n
 const STATE_COLOR: Record<string, string> = { done: "#16a34a", in_progress: "#2563eb", overdue: "#dc2626", upcoming: "#94a3b8" };
 const STATE_LABEL: Record<string, string> = { done: "Done", in_progress: "In progress", overdue: "Overdue", upcoming: "Planned" };
 
-export function Donut({ data, centre }: { data: Record<string, number>; centre: string }) {
+export function Donut({ data, centre, onPick }: { data: Record<string, number>; centre: string; onPick?: (key: string) => void }) {
   const keys = ["done", "in_progress", "overdue", "upcoming"];
   const total = keys.reduce((n, k) => n + (data[k] ?? 0), 0);
   const R = 42, C = 2 * Math.PI * R;
@@ -81,19 +81,19 @@ export function Donut({ data, centre }: { data: Record<string, number>; centre: 
         <text x="50" y="50" textAnchor="middle" dominantBaseline="central" transform="rotate(90 50 50)" className="fill-blue-950 text-[15px] font-semibold">{centre}</text>
       </svg>
       <ul className="space-y-1.5 text-xs">
-        {keys.map((k) => <li key={k} className="flex items-center gap-2 text-slate-600"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: STATE_COLOR[k] }} /><span className="w-20">{STATE_LABEL[k]}</span><b className="tabular-nums text-slate-800">{data[k] ?? 0}</b></li>)}
+        {keys.map((k) => { const inner = <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: STATE_COLOR[k] }} /><span className="w-20 text-left">{STATE_LABEL[k]}</span><b className="tabular-nums text-slate-800">{data[k] ?? 0}</b></>; return <li key={k} className="text-slate-600">{onPick ? <button type="button" onClick={() => onPick(k)} title="Show which projects" className="flex items-center gap-2 rounded px-1 py-0.5 hover:bg-slate-100">{inner}</button> : <span className="flex items-center gap-2">{inner}</span>}</li>; })}
       </ul>
     </div>
   );
 }
 
-export function Columns({ rows }: { rows: { label: string; value: number }[] }) {
+export function Columns({ rows, onPick }: { rows: { label: string; value: number }[]; onPick?: (label: string) => void }) {
   const top = Math.max(1, ...rows.map((r) => r.value));
   if (rows.every((r) => r.value === 0)) return <p className="py-6 text-center text-xs text-slate-400">Nothing late</p>;
   return (
     <div className="flex h-32 items-end gap-3">
       {rows.map((r) => (
-        <div key={r.label} className="flex flex-1 flex-col items-center gap-1">
+        <div key={r.label} role={onPick ? "button" : undefined} tabIndex={onPick ? 0 : undefined} title={onPick ? "Show which projects" : undefined} onClick={onPick ? () => onPick(r.label) : undefined} onKeyDown={onPick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(r.label); } } : undefined} className={`flex flex-1 flex-col items-center gap-1 ${onPick ? "cursor-pointer rounded-md hover:bg-slate-50" : ""}`}>
           <span className="text-xs font-medium tabular-nums text-slate-700">{r.value}</span>
           <div className="wfx-hatch flex w-8 items-end rounded-full" style={{ height: 88 }}><div className="wfx-grow-y w-full rounded-full border-[3px] border-white bg-gradient-to-t from-red-600 to-red-400 shadow-[0_6px_14px_rgba(80,90,130,.25)]" style={{ height: `${Math.max(10, (r.value / top) * 88)}px`, opacity: r.value ? 1 : 0.35 }} /></div>
           <span className="text-[11px] text-slate-500">{r.label}d</span>

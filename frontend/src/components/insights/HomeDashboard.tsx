@@ -6,8 +6,9 @@ import { CountUp, Skeleton } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { api, qs } from "@/lib/api";
 import { fmt } from "@/lib/plan";
+import { Dialog, DialogContent } from "@/components/ui/overlays";
 import PresentMode from "./PresentMode";
-import { Bars, Columns, Donut, HealthPill, MiniTimeline, PARTY_COLOR, RadarList, type Portfolio } from "./parts";
+import { Bars, Columns, Donut, HealthPill, MiniTimeline, PARTY_COLOR, RadarList, type Insight, type Portfolio } from "./parts";
 
 function Card({ title, hint, children, className = "" }: { title: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -18,15 +19,19 @@ function Card({ title, hint, children, className = "" }: { title: string; hint?:
   );
 }
 
-function Kpi({ label, value, sub, tone, suffix = "" }: { label: string; value: number | null; sub?: string; tone?: "bad" | "good"; suffix?: string }) {
+function Kpi({ label, value, sub, tone, suffix = "", onClick }: { label: string; value: number | null; sub?: string; tone?: "bad" | "good"; suffix?: string; onClick?: () => void }) {
+  const Tag = onClick ? "button" : "div";
   return (
-    <div className="wfx-enter rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+    <Tag type={onClick ? "button" : undefined} onClick={onClick} title={onClick ? "Click to see which projects" : undefined} className={`wfx-enter rounded-xl border border-slate-200 bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${onClick ? "cursor-pointer transition-[border-color,box-shadow] hover:border-blue-300 hover:shadow-md focus-visible:outline focus-visible:outline-2" : ""}`}>
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`mt-1 text-3xl font-semibold tabular-nums tracking-tight ${tone === "bad" ? "text-red-700" : tone === "good" ? "text-green-700" : "text-blue-950"}`}>{value === null ? "–" : <><CountUp value={value} />{suffix}</>}</div>
       {sub && <div className="mt-0.5 text-[11px] text-slate-500">{sub}</div>}
-    </div>
+    </Tag>
   );
 }
+
+type DrillRow = { p: Insight; n: number; note: string; kind: string };
+const KIND_FOR_STATE: Record<string, string> = { done: "completed", in_progress: "in_progress", overdue: "overdue", upcoming: "phases" };
 
 /** The Power BI-style view of every project the signed-in user can see. Each number links to the project screen that explains it. */
 export default function HomeDashboard() {
@@ -35,6 +40,7 @@ export default function HomeDashboard() {
   const [customer, setCustomer] = useState("");
   const [light, setLight] = useState("");
   const [present, setPresent] = useState(false);
+  const [drill, setDrill] = useState<{ title: string; rows: DrillRow[] } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -50,6 +56,11 @@ export default function HomeDashboard() {
   if (!t.projects && !customer) return <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600">No projects yet. Create masters and a project, then upload a workbook: the dashboard fills itself.<div className="mt-3"><Link href="/excel-intelligence" className="font-medium text-blue-900 underline">Open Smart Import</Link></div></div>;
   const rows = data.projects.filter((p) => !light || p.health.light === light);
   const days = data.charts.delay_days_by_party;
+  const all = data.projects;
+  const openDrill = (title: string, rows: DrillRow[]) => setDrill({ title, rows: rows.sort((a, b) => b.n - a.n) });
+  const lateRows = (pick: (p: Insight) => number, note: (p: Insight, n: number) => string, kind = "delays"): DrillRow[] => all.map((p) => ({ p, n: pick(p), note: note(p, pick(p)), kind })).filter((r) => r.n > 0);
+  const lateNote = (p: Insight, n: number) => `${n} late of ${p.health.open} open items`;
+  const toTable = () => document.getElementById("home-projects")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <>
@@ -70,30 +81,31 @@ export default function HomeDashboard() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi label="Projects" value={t.projects} sub={`${t.green} on track · ${t.amber} at risk · ${t.red} off track`} />
-        <Kpi label="Overall progress" value={t.progress_pct} suffix="%" sub="Plan tasks and tracker events done" />
-        <Kpi label="Late items" value={t.delayed} tone={t.delayed ? "bad" : "good"} sub={`of ${t.open} open items`} />
-        <Kpi label="Milestones done" value={t.milestones_done} sub={`of ${t.milestones_total} · ${t.milestones_overdue} overdue`} tone={t.milestones_overdue ? "bad" : undefined} />
+        <Kpi onClick={toTable} label="Projects" value={t.projects} sub={`${t.green} on track · ${t.amber} at risk · ${t.red} off track`} />
+        <Kpi onClick={toTable} label="Overall progress" value={t.progress_pct} suffix="%" sub="Plan tasks and tracker events done" />
+        <Kpi onClick={() => openDrill("Late items, by project", lateRows((p) => p.health.delayed, lateNote))} label="Late items" value={t.delayed} tone={t.delayed ? "bad" : "good"} sub={`of ${t.open} open items`} />
+        <Kpi onClick={() => openDrill("Milestones, by project", lateRows((p) => p.milestones.total, (p) => `${p.milestones.done} of ${p.milestones.total} done · ${p.milestones.overdue} overdue`, "upcoming_milestones"))} label="Milestones done" value={t.milestones_done} sub={`of ${t.milestones_total} · ${t.milestones_overdue} overdue`} tone={t.milestones_overdue ? "bad" : undefined} />
         <div className="wfx-enter col-span-2 rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] lg:col-span-1">
           <div className="text-xs text-slate-500">Health</div>
           <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`${t.green} on track, ${t.amber} at risk, ${t.red} off track`}>
-            {[["green", t.green, "bg-green-500"], ["amber", t.amber, "bg-amber-500"], ["red", t.red, "bg-red-500"], ["none", t.none, "bg-slate-300"]].map(([k, n, c]) => Number(n) > 0 && <div key={String(k)} className={`${c} wfx-grow`} style={{ width: `${(Number(n) / Math.max(1, t.projects)) * 100}%` }} />)}
+            {[["green", t.green, "bg-green-500"], ["amber", t.amber, "bg-amber-500"], ["red", t.red, "bg-red-500"], ["none", t.none, "bg-slate-300"]].map(([k, n, c]) => Number(n) > 0 && <button type="button" key={String(k)} onClick={() => { setLight(String(k)); toTable(); }} title="Show these projects" className={`${c} wfx-grow hover:brightness-110`} style={{ width: `${(Number(n) / Math.max(1, t.projects)) * 100}%` }} />)}
           </div>
           <div className="mt-2 text-[11px] text-slate-500">Green: no late items. Amber: some. Red: over 25% late or past go-live.</div>
         </div>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card title="Phases by state"><Donut data={data.charts.phase_states} centre={`${t.progress_pct ?? 0}%`} /></Card>
+        <Card title="Phases by state" hint="click a state"><Donut data={data.charts.phase_states} centre={`${t.progress_pct ?? 0}%`} onPick={(k) => openDrill(`Phases ${k.replace("_", " ")}, by project`, lateRows((p) => p.phases[k as keyof Insight["phases"]] ?? 0, (p, n) => `${n} phase${n === 1 ? "" : "s"}`, KIND_FOR_STATE[k]))} /></Card>
         <Card title="Delay-days by who holds the item" hint="Customer delays are reported apart from WFX">
-          <Bars unit=" d" rows={days.map((d) => ({ label: `${d.label} (${d.count})`, value: d.days, color: PARTY_COLOR[d.party] }))} />
+          <Bars unit=" d" rows={days.map((d) => ({ label: `${d.label} (${d.count})`, value: d.days, color: PARTY_COLOR[d.party], onPick: () => openDrill(`Delays held by ${d.label}, by project`, lateRows((p) => p.delay.by_party.find((x) => x.party === d.party)?.days ?? 0, (p, n) => `${n} delay-day${n === 1 ? "" : "s"}`)) }))} />
         </Card>
-        <Card title="Late items by age" hint="days past due"><Columns rows={data.charts.ageing.map((a) => ({ label: a.bucket, value: a.count }))} /></Card>
-        <Card title="Where the delays are" className="lg:col-span-1"><Bars rows={data.charts.delay_by_source.slice(0, 7).map((s) => ({ label: s.label, value: s.count, color: "#dc2626" }))} /></Card>
+        <Card title="Late items by age" hint="days past due"><Columns rows={data.charts.ageing.map((a) => ({ label: a.bucket, value: a.count }))} onPick={(b) => openDrill(`Late ${b} days, by project`, lateRows((p) => p.delay.ageing.find((x) => x.bucket === b)?.count ?? 0, (p, n) => `${n} item${n === 1 ? "" : "s"}`))} /></Card>
+        <Card title="Where the delays are" className="lg:col-span-1"><Bars rows={data.charts.delay_by_source.slice(0, 7).map((s) => ({ label: s.label, value: s.count, color: "#dc2626", onPick: () => openDrill(`${s.label}, by project`, lateRows((p) => p.delay.by_source.find((x) => x.key === s.key)?.count ?? 0, (p, n) => `${n} late item${n === 1 ? "" : "s"}`)) }))} /></Card>
         <Card title="Needs attention" hint={`${data.radar.length} signal(s)`} className="lg:col-span-2"><RadarList items={data.radar} limit={5} empty="No risks found. Every project is on plan." /></Card>
       </div>
 
-      <Card title="Projects" hint="Open a project to drill into its dashboards" className="mt-4 !p-0">
+      <div id="home-projects" className="scroll-mt-20" />
+      <Card title="Projects" hint={light ? "Filtered by health. Pick All above to clear" : "Open a project to drill into its dashboards"} className="mt-4 !p-0">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead><tr className="border-y border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><th className="px-4 py-2 font-medium">Project</th><th className="px-3 py-2 font-medium">Health</th><th className="px-3 py-2 font-medium">Progress</th><th className="px-3 py-2 font-medium">Late</th><th className="px-3 py-2 font-medium">Next milestone</th><th className="w-[24%] px-3 py-2 font-medium">Timeline</th></tr></thead>
@@ -114,6 +126,24 @@ export default function HomeDashboard() {
         </div>
       </Card>
       {present && <PresentMode data={data} onClose={() => setPresent(false)} />}
+      {drill && (
+        <Dialog open onOpenChange={(o) => { if (!o) setDrill(null); }}>
+          <DialogContent title={drill.title} description="Pick a project to open the screen that explains the number." className="max-h-[85vh] max-w-xl overflow-y-auto">
+            {drill.rows.length === 0 ? <p className="text-sm text-slate-500">Nothing here.</p> : (
+              <ul className="divide-y divide-slate-100">
+                {drill.rows.map((r) => (
+                  <li key={r.p.project.id}>
+                    <Link href={`/projects/${r.p.project.id}?tab=Dashboard&kind=${encodeURIComponent(r.kind)}`} className="flex items-center justify-between gap-3 rounded-md px-1 py-2.5 hover:bg-blue-50/50">
+                      <span className="min-w-0"><span className="block truncate font-medium text-blue-950">{r.p.project.code} · {r.p.project.name}</span><span className="block text-xs text-slate-500">{r.p.project.customer} · {r.note}</span></span>
+                      <span className="shrink-0 text-lg font-semibold tabular-nums text-blue-950">{r.n}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 }

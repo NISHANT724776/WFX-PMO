@@ -29,7 +29,7 @@ const KINDS: { key: Kind; label: string }[] = [{ key: "overall", label: "My Dash
 const DASHBOARD_KINDS: Kind[] = ["overall", "detailed", "devplan", "product", "delays", "coverage", "gates"];
 const REPORT_KINDS: Kind[] = ["overall", "product", "next-week", "delays"];
 
-export default function Dashboards({ projectId, products, onChanged, initialKind, kinds }: { projectId: string; products: Row[]; onChanged: () => void; initialKind?: string; kinds?: Kind[] }) {
+export default function Dashboards({ projectId, products, onChanged, initialKind, kinds, onTab }: { projectId: string; products: Row[]; onChanged: () => void; initialKind?: string; kinds?: Kind[]; onTab?: (tab: string) => void }) {
   const { can } = useAuth();
   const shown = KINDS.filter((k) => (kinds ?? DASHBOARD_KINDS).includes(k.key));
   const [kind, setKind] = useState<Kind>(shown.some((k) => k.key === initialKind) ? (initialKind as Kind) : shown[0].key);
@@ -41,7 +41,8 @@ export default function Dashboards({ projectId, products, onChanged, initialKind
   const [phases, setPhases] = useState<Row[]>([]);
   const [rowOpen, setRowOpen] = useState<DashRow | null>(null);
   const [itemOpen, setItemOpen] = useState<string | null>(null);
-  const [drill, setDrill] = useState<string | null>(null);
+  // a link from the Home dashboard can open a drill-down list straight away (delays = the overdue list)
+  const [drill, setDrill] = useState<string | null>(initialKind ? ({ delays: "overdue", phases: "phases", completed: "completed", in_progress: "in_progress", overdue: "overdue", upcoming_milestones: "upcoming_milestones" } as Record<string, string>)[initialKind] ?? null : null);
   const [recOpen, setRecOpen] = useState<OpenRecord | null>(null);
   const unsaved = useUnsaved();
   const [tick, setTick] = useState(0);
@@ -104,7 +105,7 @@ export default function Dashboards({ projectId, products, onChanged, initialKind
           {kind === "overall" && <p className="mb-2 mt-4 text-sm text-fg-muted">This project has no plan tasks yet. See its <button className="text-primary underline" onClick={() => setKind("devplan")}>Dev plan timeline</button> built from the imported records{can("projects:write") ? ", or build the plan here:" : "."}</p>}
           {kind === "overall" && can("projects:write") && <PlanTab projectId={projectId} products={products} initialView="Gantt" onChanged={() => { setEditing(true); refresh(); }} />}
         </>
-      ) : kind === "overall" ? <MyDashboard d={data as Overall} onRow={setRowOpen} onDrill={setDrill} onItem={setItemOpen} projectId={projectId} products={products} canEdit={can("projects:write")} onChanged={refresh} editing={editing} setEditing={setEditing} tick={tick} />
+      ) : kind === "overall" ? <MyDashboard onTab={onTab} d={data as Overall} onRow={setRowOpen} onDrill={setDrill} onItem={setItemOpen} projectId={projectId} products={products} canEdit={can("projects:write")} onChanged={refresh} editing={editing} setEditing={setEditing} tick={tick} />
         : kind === "product" ? <ProductDashboard d={data as ProductDash} projectId={projectId} onRow={setRowOpen} onItem={setItemOpen} onRecord={setRecOpen} onChanged={refresh} />
         : kind === "next-week" ? <WeekPlan d={data as WeekDash} projectId={projectId} onItem={setItemOpen} onRecord={setRecOpen} onChanged={refresh} />
         : <DelayView d={data as DelayDash} onItem={setItemOpen} />}

@@ -50,9 +50,9 @@ function WidgetCard({ projectId, type, config = {}, title, hint, asOf, tick, onD
 }
 
 /** My Dashboard: the project Summary, the old Overview (stage, health, risks, delay rule) and your own widgets, as one page whose cards talk to each other. */
-export default function MyDashboard({ d, projectId, products, canEdit, onRow, onDrill, onItem, onChanged, editing, setEditing, tick }: {
+export default function MyDashboard({ d, projectId, products, canEdit, onRow, onDrill, onItem, onChanged, editing, setEditing, tick, onTab }: {
   d: Overall; projectId: string; products: Row[]; canEdit: boolean; onRow: (r: DashRow) => void; onDrill: (metric: string) => void; onItem: (id: string) => void;
-  onChanged: () => void; editing: boolean; setEditing: (e: boolean) => void; tick: number;
+  onChanged: () => void; editing: boolean; setEditing: (e: boolean) => void; tick: number; onTab?: (tab: string) => void;
 }) {
   const { can } = useAuth();
   const [state, setState] = useState<RowState | null>(null);
@@ -121,7 +121,7 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
       <div className="grid gap-x-5 gap-y-4 lg:grid-cols-2 2xl:grid-cols-[1fr_1fr_0.42fr]">
         <div><p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">Phases</p>
           <div className="grid grid-cols-5 gap-2">
-            <Kpi value={k.overall.pct_display === null ? "n/a" : `${k.overall.pct_display}%`} label="OVERALL" sub={`${k.overall.done}/${k.overall.total} items`} />
+            <Kpi value={k.overall.pct_display === null ? "n/a" : `${k.overall.pct_display}%`} label="OVERALL" sub={`${k.overall.done}/${k.overall.total} items`} onClick={() => onDrill("phases")} />
             <Kpi value={k.completed.value} label="DONE" color={STATE_COLOR.done} onClick={() => tog("done")} active={state === "done"} />
             <Kpi value={k.in_progress.value} label="ACTIVE" color={STATE_COLOR.in_progress} onClick={() => tog("in_progress")} active={state === "in_progress"} />
             <Kpi value={k.overdue.value} label="OVERDUE" color={STATE_COLOR.overdue} onClick={() => tog("overdue")} active={state === "overdue"} />
@@ -136,7 +136,7 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
             <Kpi value={act.upcoming_milestones} label="MILESTONES" color="#b45309" onClick={() => onDrill("upcoming_milestones")} />
           </div></div>
         <div><p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">Pending</p>
-          <div className="grid grid-cols-2 gap-2"><Kpi value={pend?.open ?? "–"} label="OPEN" /><Kpi value={pend?.overdue ?? "–"} label="OVERDUE" color={pend?.overdue ? STATE_COLOR.overdue : STATE_COLOR.done} /></div></div>
+          <div className="grid grid-cols-2 gap-2"><Kpi value={pend?.open ?? "–"} label="OPEN" onClick={onTab ? () => onTab("Pending") : undefined} /><Kpi value={pend?.overdue ?? "–"} label="OVERDUE" color={pend?.overdue ? STATE_COLOR.overdue : STATE_COLOR.done} onClick={onTab ? () => onTab("Pending") : undefined} /></div></div>
       </div>
 
 
@@ -187,7 +187,7 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
             <>
               <Card title="Risk radar" hint="What needs attention first"><RadarList items={ins.radar} limit={5} empty="No risks found for this project." /></Card>
               <Card title="Delay-days by who holds the item" hint="Days past each due date (plus grace days), added up">
-                <Bars unit=" d" rows={ins.delay.by_party.map((p) => ({ label: `${p.label} (${p.count})`, value: p.days, color: PARTY_COLOR[p.party] }))} />
+                <Bars unit=" d" rows={ins.delay.by_party.map((p) => ({ label: `${p.label} (${p.count})`, value: p.days, color: PARTY_COLOR[p.party], onPick: () => onDrill("overdue") }))} />
               </Card>
             </>
           )}
