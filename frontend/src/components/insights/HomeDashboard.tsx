@@ -10,10 +10,10 @@ import { Dialog, DialogContent } from "@/components/ui/overlays";
 import PresentMode from "./PresentMode";
 import { Bars, Columns, Donut, HealthPill, MiniTimeline, PARTY_COLOR, RadarList, type Insight, type Portfolio } from "./parts";
 
-function Card({ title, hint, children, className = "" }: { title: string; hint?: string; children: React.ReactNode; className?: string }) {
+function Card({ title, hint, children, className = "", flush = false }: { title: string; hint?: string; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
     <section className={`wfx-enter rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${className}`}>
-      <div className="mb-3 flex items-baseline justify-between gap-2"><h3 className="text-sm font-semibold text-blue-950">{title}</h3>{hint && <span className="text-[11px] text-slate-400">{hint}</span>}</div>
+      <div className={`mb-3 flex items-baseline justify-between gap-2 ${flush ? "px-4 pt-4" : ""}`}><h3 className="text-sm font-semibold text-blue-950">{title}</h3>{hint && <span className="text-[11px] text-slate-400">{hint}</span>}</div>
       {children}
     </section>
   );
@@ -105,7 +105,7 @@ export default function HomeDashboard() {
       </div>
 
       <div id="home-projects" className="scroll-mt-20" />
-      <Card title="Projects" hint={light ? "Filtered by health. Pick All above to clear" : "Open a project to drill into its dashboards"} className="mt-4 !p-0">
+      <Card title="Projects" hint={light ? "Filtered by health. Pick All above to clear" : "Open a project to drill into its dashboards"} className="mt-4 !p-0" flush>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead><tr className="border-y border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><th className="px-4 py-2 font-medium">Project</th><th className="px-3 py-2 font-medium">Health</th><th className="px-3 py-2 font-medium">Progress</th><th className="px-3 py-2 font-medium">Late</th><th className="px-3 py-2 font-medium">Next milestone</th><th className="w-[24%] px-3 py-2 font-medium">Timeline</th></tr></thead>

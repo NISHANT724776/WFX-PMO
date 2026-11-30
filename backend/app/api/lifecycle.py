@@ -54,6 +54,25 @@ RESET = {"action_item": {"status": "open", "escalation_level": 0, "escalated_to"
 SKIP = {"id", "created_at", "updated_at", "archived_at", "archived_by", "deleted_at", "deleted_by", "import_batch_id", "match_key", "raw_values"}
 
 
+TRASH_DAYS = 30  # a record stays in the trash this many days after it was deleted, then it is removed for good
+
+
+def purge_expired_trash(db: Session, now=None, days: int = TRASH_DAYS) -> dict[str, int]:
+    """Permanently removes every record that has been in the trash for more than `days` days. Runs once a day from the scheduler. Returns the count per type."""
+    from datetime import timedelta
+
+    cutoff = (now or utcnow()) - timedelta(days=days)
+    out: dict[str, int] = {}
+    for type_name, spec in MANAGED.items():
+        rows = list(db.scalars(select(spec.model).where(spec.model.deleted_at.is_not(None), spec.model.deleted_at < cutoff).execution_options(lifecycle="all")))
+        for o in rows:
+            if o in db.deleted:  # a sub-task that went with its parent
+                continue
+            purge(db, None, type_name, o)
+            out[type_name] = out.get(type_name, 0) + 1
+    return out
+
+
 def spec_for(type_name: str) -> Spec:
     s = MANAGED.get(type_name)
     if s is None:

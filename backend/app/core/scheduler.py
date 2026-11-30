@@ -38,6 +38,14 @@ def tick(now: datetime | None = None) -> dict:
         with SessionLocal() as db:
             did["delay_notices"] = len(send_delay_notices(db, today)["sent"])
             db.commit()
+    if _claim("trash_purge_last_run", today):  # records stay in the trash for 30 days, then go for good
+        from app.api.lifecycle import purge_expired_trash
+
+        with SessionLocal() as db:
+            gone = purge_expired_trash(db)
+            db.commit()
+            if gone:
+                did["trash_purged"] = gone
     if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("weekly_team_last_run", today):
         with SessionLocal() as db:
             did["weekly_mail"] = len(send_weekly_team_mail(db, today)["mails"])

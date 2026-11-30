@@ -25,9 +25,9 @@ type Sum = {
   register: Record<string, number>; approvals_waiting: number; attachments: { count: number; bytes: number }; uat: { scenarios: number; defects: number };
 };
 const HEALTH = {
-  green: { label: "On track", box: "bg-success-soft", text: "text-success", tone: "success" as const },
-  amber: { label: "At risk", box: "bg-warning-soft", text: "text-warning", tone: "warning" as const },
-  red: { label: "Late", box: "bg-danger-soft", text: "text-danger", tone: "danger" as const },
+  green: { label: "On track", box: "bg-surface border-l-[6px] border-l-success", text: "text-success", tone: "success" as const },
+  amber: { label: "At risk", box: "bg-surface border-l-[6px] border-l-warning", text: "text-warning", tone: "warning" as const },
+  red: { label: "Late", box: "bg-surface border-l-[6px] border-l-danger", text: "text-danger", tone: "danger" as const },
 };
 const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n > 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
 
@@ -71,7 +71,7 @@ function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: strin
     : c.fix === "plan" ? <button type="button" className="text-small font-medium text-primary hover:underline" onClick={() => onTab("Plan")}>Open the plan</button>
     : <Link className="text-small font-medium text-primary hover:underline" href="/masters">Open customers</Link>;
   return (
-    <section aria-label="Project setup" className="rounded-card border-[1.5px] border-card-edge bg-peach-soft p-5 shadow-card">
+    <section aria-label="Project setup" className="rounded-card border-[1.5px] border-l-[6px] border-card-edge border-l-warning bg-surface p-5 shadow-card">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-h3 font-semibold text-primary">Finish setting this project up</h3><span className="text-small text-fg-muted">{h.done} of {h.total} done</span></div>
       <p className="text-small text-fg-muted">Until these are done, some people will not hear about their work.</p>
       <ul className="mt-2 divide-y divide-primary/10">

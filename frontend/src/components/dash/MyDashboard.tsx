@@ -13,6 +13,7 @@ import { fmt, type WorkItem } from "@/lib/plan";
 import { DashFooter, Kpi, PhaseTimeline } from "./parts";
 import { WidgetBody, useWidgetData } from "@/components/builder/widgets";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
+import DragBoard from "./DragBoard";
 
 type MineFilter = "overdue" | "week" | "open";
 const STATE_LABEL: Record<RowState, string> = { done: "Completed", in_progress: "In progress", overdue: "Overdue", upcoming: "Upcoming" } as Record<RowState, string>;
@@ -151,8 +152,8 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
 
 
       <SectionTitle n={1} title="Task insights" hint="What is yours, what needs attention and what is due this week" />
-      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
-          <Card title="My work" hint="Tasks you own, are responsible for, are assigned to or are told about">
+      <DragBoard id={`${projectId}:insights`} cols="lg:columns-2 xl:columns-3">
+          <Card key="mywork" title="My work" hint="Tasks you own, are responsible for, are assigned to or are told about">
             <div className="mb-2 inline-flex rounded-lg bg-surface-2 p-0.5 text-xs" role="tablist" aria-label="My work filter">
               {([["overdue", "Overdue"], ["week", "Due this week"], ["open", "All open"]] as const).map(([key, label]) => (
                 <button key={key} role="tab" aria-selected={mineTab === key} onClick={() => setMineTab(key)} className={`rounded-ctl px-2.5 py-1 transition-colors ${mineTab === key ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{label} <span className={key === "overdue" && counts.overdue ? "font-semibold text-danger" : "text-fg-subtle"}>{counts[key]}</span></button>
@@ -169,14 +170,14 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
               </ul>
             )}
           </Card>
-        <WidgetCard projectId={projectId} type="needs_attention" title="Needs attention" hint="Overdue or waiting, with the action and owner" asOf={d.as_of} tick={tick} onDrill={onDrill} />
-        <WidgetCard projectId={projectId} type="week_plan" title="Due this week" hint="Planned and carried-over work, by workstream" asOf={d.as_of} tick={tick} onDrill={onDrill} />
-      </div>
+        <WidgetCard key="attention" projectId={projectId} type="needs_attention" title="Needs attention" hint="Overdue or waiting, with the action and owner" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+        <WidgetCard key="week" projectId={projectId} type="week_plan" title="Due this week" hint="Planned and carried-over work, by workstream" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+      </DragBoard>
 
 
       <SectionTitle n={2} title="Team and escalation" hint="Who holds delayed work. Delays go up the hierarchy chart" />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-          <Card title="Escalations" hint="Delayed tasks moved up the hierarchy. Click one to open it">
+      <DragBoard id={`${projectId}:team`} cols="lg:columns-2">
+          <Card key="escalations" title="Escalations" hint="Delayed tasks moved up the hierarchy. Click one to open it">
             {esc === null ? <p className="text-sm text-fg-muted">Loading…</p> : esc.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-3 text-sm text-fg-muted">No task is escalated. A delayed task moves up a level each day at 18:00 once its grace days have passed.</p> : (
               <ul className="max-h-60 divide-y divide-line overflow-y-auto text-sm">
                 {esc.map((e) => <li key={e.id}><button type="button" onClick={() => onItem(e.id)} className="flex w-full items-start justify-between gap-2 py-1.5 text-left hover:bg-info-soft"><span className="min-w-0"><span className="block truncate font-medium text-fg">{e.title}</span><span className="block truncate text-xs text-fg-muted">With {e.owner ?? "nobody"} ({e.level ?? "?"}){e.since ? ` since ${fmt(e.since)}` : ""}</span></span><span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">step {e.step}</span></button></li>)}
@@ -184,24 +185,24 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
             )}
           </Card>
           {ins && (
-            <>
-              <Card title="Risk radar" hint="What needs attention first"><RadarList items={ins.radar} limit={5} empty="No risks found for this project." /></Card>
-              <Card title="Delay-days by who holds the item" hint="Days past each due date (plus grace days), added up">
+              <Card key="risk" title="Risk radar" hint="What needs attention first"><RadarList items={ins.radar} limit={5} empty="No risks found for this project." /></Card>
+          )}
+          {ins && (
+              <Card key="delay" title="Delay-days by who holds the item" hint="Days past each due date (plus grace days), added up">
                 <Bars unit=" d" rows={ins.delay.by_party.map((p) => ({ label: `${p.label} (${p.count})`, value: p.days, color: PARTY_COLOR[p.party], onPick: () => onDrill("overdue") }))} />
               </Card>
-            </>
           )}
-      </div>
+      </DragBoard>
 
 
       <SectionTitle n={3} title="Milestones and sign-offs" hint="Where the project is, gates, approvals and coverage" />
       {/* where the project is: click a stage to focus the page on it */}
       {can("projects:read") && <StagePanel projectId={projectId} onChanged={() => { onChanged(); reload(); }} picked={stage} onPick={setStage} />}
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <WidgetCard projectId={projectId} type="gate_tracker" title="Sign-off gates" hint="Planned and actual dates, and approvals so far" asOf={d.as_of} tick={tick} onDrill={onDrill} />
-        <WidgetCard projectId={projectId} type="coverage" config={{ view: "locations", chart_type: "bar" }} title="Department and location coverage" hint="Completed against planned activities" asOf={d.as_of} tick={tick} onDrill={onDrill} />
-      </div>
+      <DragBoard id={`${projectId}:signoff`} cols="lg:columns-2">
+        <WidgetCard key="gates" projectId={projectId} type="gate_tracker" title="Sign-off gates" hint="Planned and actual dates, and approvals so far" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+        <WidgetCard key="coverage" projectId={projectId} type="coverage" config={{ view: "locations", chart_type: "bar" }} title="Department and location coverage" hint="Completed against planned activities" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+      </DragBoard>
 
 
       {ins && (

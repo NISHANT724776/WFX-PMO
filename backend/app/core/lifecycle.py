@@ -56,7 +56,7 @@ def move(db: Session, user: User, type_name: str, o: Any, action: str) -> None:
     write_audit(db, user, action, type_name, o.id, before=before, after={"state": state_of(o), "with_children": len(touched) - 1})
 
 
-def purge(db: Session, user: User, type_name: str, o: Any) -> None:
+def purge(db: Session, user: User | None, type_name: str, o: Any) -> None:
     """Permanent removal. Only records already in the trash get here (the API checks)."""
     for x in _children(db, o):
         db.delete(x)
