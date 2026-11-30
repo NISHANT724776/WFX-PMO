@@ -25,6 +25,7 @@ import { useUnsaved } from "@/components/Unsaved";
 import { api, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt } from "@/lib/plan";
+import { projectColor } from "@/lib/project-color";
 
 type Project = {
   id: string; code: string; name: string; status: string; start_date: string | null; target_go_live: string | null; delay_grace_days: number; current_stage: string | null; customer_id: string;
@@ -135,13 +136,15 @@ export default function ProjectWorkspace() {
   if (!p) return <><ErrorBox message={error} />{!error && <Loading />}<Link className="text-sm text-blue-900 underline" href="/projects">Back to projects</Link></>;
   const scoped = products.filter((x) => p.products.some((pp) => pp.product.code === x.code));
 
+  const hue = projectColor(p.id);
   return (
     <>
+      <div aria-hidden="true" className="mb-4 h-1.5 w-full rounded-full" style={{ background: `linear-gradient(90deg, ${hue}, color-mix(in srgb, ${hue} 12%, transparent))` }} />
       <PageHeader title={`${p.code} · ${p.name}`} subtitle={`${p.status}${p.current_stage ? ` · Stage: ${p.current_stage}` : ""} · ${fmt(p.start_date)} → ${fmt(p.target_go_live)}`} actions={<><Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href="/projects">← Projects</Link>{can("projects:write") && <Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href={`/projects/${p.id}/edit`}>Edit project</Link>}{can("projects:read") && !customer && <button type="button" onClick={() => go({ hier: true })} className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2"><Icon name="users" size={15} />Hierarchy</button>}</>} />
       <ErrorBox message={error} />
       <div hidden={hier} className="relative mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line" role="tablist">
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-primary transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ left: ind.left, width: ind.width, opacity: ind.width ? 1 : 0 }} />
-        {TABS.filter((t) => tabAllowed(t, can, customer)).map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) go({ tab: t }); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold text-primary" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`}><Icon name={TAB_ICON[t]} size={15} />{t}{t === "Chat" && tab !== "Chat" && chatUnread.unread > 0 && <span className={`ml-1 grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${chatUnread.mentions ? "bg-danger-solid text-white" : "bg-primary text-brand-on"}`} aria-label={`${chatUnread.unread} unread message${chatUnread.unread === 1 ? "" : "s"}${chatUnread.mentions ? `, ${chatUnread.mentions} tag you` : ""}`}>{chatUnread.unread > 99 ? "99+" : chatUnread.unread}</span>}</button>)}
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 h-0.5 rounded-full transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ left: ind.left, width: ind.width, opacity: ind.width ? 1 : 0, background: hue }} />
+        {TABS.filter((t) => tabAllowed(t, can, customer)).map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) go({ tab: t }); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`} style={tab === t ? { color: hue } : undefined}><Icon name={TAB_ICON[t]} size={15} />{t}{t === "Chat" && tab !== "Chat" && chatUnread.unread > 0 && <span className={`ml-1 grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${chatUnread.mentions ? "bg-danger-solid text-white" : "bg-primary text-brand-on"}`} aria-label={`${chatUnread.unread} unread message${chatUnread.unread === 1 ? "" : "s"}${chatUnread.mentions ? `, ${chatUnread.mentions} tag you` : ""}`}>{chatUnread.unread > 99 ? "99+" : chatUnread.unread}</span>}</button>)}
       </div>
       <div key={shown} className="wfx-enter">
       {hier && (

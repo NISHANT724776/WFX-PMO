@@ -13,15 +13,13 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { projectColor } from "@/lib/project-color";
 import { STATUS_LABEL, STATUS_TONE, type OwnerOpt, type ProjectRow } from "@/lib/planning";
 
 type Filters = { q: string; customer_id: string; owner_id: string; status: string; go_live_from: string; go_live_to: string; needs_review: boolean };
 const NONE: Filters = { q: "", customer_id: "", owner_id: "", status: "", go_live_from: "", go_live_to: "", needs_review: false };
 const store = (k: string, v?: string): string | null => { try { if (v === undefined) return window.localStorage.getItem(k); window.localStorage.setItem(k, v); } catch { /* a convenience only */ } return null; };
 
-/** A project keeps one colour for good: it comes from the project's id, so it never changes between visits or screens. */
-const HUES = ["#4f46e5", "#0891b2", "#059669", "#b45309", "#db2777", "#7c3aed", "#0d9488", "#2563eb", "#c2410c", "#4d7c0f", "#be123c", "#0369a1"];
-export const projectColor = (id: string) => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
 
 function DaysBadge({ p }: { p: ProjectRow }) {
   if (p.days_to_go_live === undefined || p.days_to_go_live === null) return null;
