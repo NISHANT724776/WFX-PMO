@@ -212,3 +212,15 @@ def test_screen_flow_name_typed_people_must_exist_unknown_left_unassigned(client
     assert r.json()["project"]["name"] == "Typed name project"
     with SessionLocal() as db:
         assert db.scalar(select(User.id).where(User.email == "nishant@setup.example")) is None
+
+
+def test_one_tasks_sheet_creates_the_project_and_its_missing_masters(client, admin):
+    sheets = {"Customers": GOOD["Customers"], "Tasks": [["Milestone", "Task", "Product", "Location"], ["Plan", "Kick off", "Brand New Product", "Brand New Site"], ["Plan", "Next", "Brand New Product", ""]]}
+    cfg = '{"project_name": "One sheet project", "customer": "ACME"}'
+    r = client.post(f"{API}/setup-workbook/commit", files={"file": ("s.xlsx", _wb(sheets), "application/octet-stream")}, data={"config": cfg}, headers=admin)
+    assert r.status_code == 200, r.text
+    from app.models import Location, Product
+
+    with SessionLocal() as db:
+        assert db.scalar(select(Product.id).where(Product.name == "Brand New Product")) is not None
+        assert db.scalar(select(Location.id).where(Location.name == "Brand New Site")) is not None

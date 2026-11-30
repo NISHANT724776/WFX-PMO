@@ -123,6 +123,67 @@ def _get(d: dict, col: str) -> Any:
     return d.get(_n(col))
 
 
+def _slug(name: str, used: set[str]) -> str:
+    base = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").upper()[:30] or "NEW"
+    code, i = base, 2
+    while code.lower() in used:
+        code, i = f"{base[:27]}-{i}", i + 1
+    used.add(code.lower())
+    return code
+
+
+def prepare(db: Session, filename: str, data: bytes, cfg: dict | None) -> bytes:
+    """When the project is set up from the screen (a project name was typed), products and locations named on the Tasks sheet that are not masters
+    yet are added to the workbook as Products / Locations rows, so ONE sheet is enough to build the project with its masters."""
+    if not _s((cfg or {}).get("project_name")) or not filename.lower().endswith(".xlsx"):
+        return data
+    import openpyxl
+
+    grids = masters.load_grids(filename, data)
+    tasks, found = table(grids, "Tasks")
+    if not found:
+        return data
+    add_rows: dict[str, list[list[str]]] = {}
+    for sheet, model, col in (("Products", Product, "Product"), ("Locations", Location, "Location")):
+        wanted: dict[str, str] = {}
+        for r in tasks:
+            for x in (_list(_get(r, col)) if col == "Product" else [_s(_get(r, col))]):
+                if x:
+                    wanted.setdefault(x.lower(), x)
+        known: set[str] = set()
+        for c, n in db.execute(select(model.code, model.name)).all():
+            known |= {str(c).lower(), str(n).lower()}
+        g = next((g for g in grids if _n(g.name) == _n(sheet)), None)
+        if g is not None:
+            for row in table([g], sheet)[0]:
+                known |= {_s(_get(row, "Code")).lower(), _s(_get(row, "Name")).lower()}
+        used = {str(c).lower() for (c,) in db.execute(select(model.code)).all()}
+        new = [v for k, v in wanted.items() if k not in known]
+        if new:
+            add_rows[sheet] = [[_slug(v, used), v] for v in new]
+    if not add_rows:
+        return data
+    wb = openpyxl.load_workbook(io.BytesIO(data))
+    for sheet, rows in add_rows.items():
+        ws = next((w for w in wb.worksheets if _n(w.title) == _n(sheet)), None)
+        if ws is None:
+            ws = wb.create_sheet(sheet)
+            ws.append(["Code", "Name"])
+            for r in rows:
+                ws.append(r)
+        else:
+            head = [_n(c.value) for c in ws[1]]
+            if "code" not in head or "name" not in head:
+                continue
+            for code, nm in rows:
+                line = [None] * len(head)
+                line[head.index("code")], line[head.index("name")] = code, nm
+                ws.append(line)
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
 # ------------------------------------------------------------------------------------------------ parse and check
 def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) -> dict:
     """Reads every sheet, checks it against the database and against this same file, and returns what would be created plus the issues."""
@@ -254,6 +315,11 @@ def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) 
             rows = [{"_row": 0}]
             P["found"]["Project"] = True
         rows[0]["name"] = pname
+        tk, _tf = table(grids, "Tasks")
+        if not _s(rows[0].get("products")):
+            rows[0]["products"] = ", ".join(dict.fromkeys(x for r in tk for x in _list(_get(r, "Product"))))
+        if not _s(rows[0].get("sites")):
+            rows[0]["sites"] = ", ".join(dict.fromkeys(_s(_get(r, "Location")) for r in tk if _s(_get(r, "Location"))))
         if pcust:
             rows[0]["customer"] = pcust
         if not _s(rows[0].get("code")):
@@ -746,6 +812,7 @@ def _mcfg(cfg: dict, grids: list | None = None) -> dict:
 
 def analyze(db: Session, user: User, filename: str, data: bytes, cfg: dict | None = None) -> dict[str, Any]:
     cfg = cfg or {}
+    data = prepare(db, filename, data, cfg)
     grids = masters.load_grids(filename, data)
     mrep = masters.public(masters.analyze(db, filename, data, _mcfg(cfg, grids)))
     entity_sheets = [s for s in mrep["sheets"] if s["entity"]]
@@ -790,6 +857,7 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
     from app.db.base import utcnow
 
     cfg = cfg or {}
+    data = prepare(db, filename, data, cfg)
     grids = masters.load_grids(filename, data)
     rep = analyze(db, user, filename, data, cfg)
     if not rep["can_commit"]:
