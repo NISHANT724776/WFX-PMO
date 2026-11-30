@@ -19,7 +19,8 @@ def test_rules_fire_on_status_and_date_changes_and_never_break_the_edit(client, 
     assert client.post(f"{base}/rules", json={"name": "x1", "trigger": "never", "action": "notify", "params": {"user_ids": [b]}}, headers=admin).status_code == 422
     assert client.post(f"{base}/rules", json={"name": "Tell nobody", "trigger": "status_changed", "action": "notify", "params": {"user_ids": []}}, headers=admin).status_code == 422
     other, (a2, *_), _ = _project(client, admin, "ru2", with_locations=False)
-    assert client.post(f"{base}/rules", json={"name": "Outsider", "trigger": "status_changed", "action": "notify", "params": {"user_ids": [a2]}}, headers=admin).status_code == 422
+    r = client.post(f"{base}/rules", json={"name": "Outsider", "trigger": "status_changed", "action": "notify", "params": {"user_ids": [a2]}}, headers=admin)
+    assert r.status_code == 422 and "not on this project" in r.text  # says who and why
     assert client.post(f"{base}/rules", json={"name": "Bad days", "trigger": "finish_moved_later", "condition": {"min_days": 0}, "action": "flag_risk"}, headers=admin).status_code == 422
     assert other
 

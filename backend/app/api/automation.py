@@ -37,7 +37,7 @@ def _bad(msg: str) -> HTTPException:
     return HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, msg)
 
 
-def _clean(db: Session, project_id: uuid.UUID, trigger: str, action: str, condition: dict, params: dict) -> tuple[dict, dict]:
+def _clean(db: Session, project_id: uuid.UUID, trigger: str, action: str, condition: dict, params: dict, project=None, actor=None) -> tuple[dict, dict]:
     cond = {}
     if trigger == "status_changed" and condition.get("to_category"):
         if condition["to_category"] not in CATEGORIES:
@@ -66,9 +66,18 @@ def _clean(db: Session, project_id: uuid.UUID, trigger: str, action: str, condit
             except ValueError as e:
                 raise _bad("A person is not valid") from e
             u = db.get(User, uid)
-            allowed = accessible_project_ids(db, u) if u is not None else set()
-            if u is None or u.status != "ACTIVE" or (allowed is not None and project_id not in allowed):
-                raise _bad("Only active people who can open this project can be told")
+            if u is None:
+                raise _bad("One of the people you chose no longer exists. Remove them and choose again.")
+            if u.status != "ACTIVE":
+                raise _bad(f"{u.full_name} is not an active user, so cannot be told. Remove them or choose someone else.")
+            allowed = accessible_project_ids(db, u)
+            if allowed is not None and project_id not in allowed:
+                from app.api.hierarchy import grant_access, team_users
+
+                if project is not None and u.id in {x.id for x in team_users(db, project)}:
+                    grant_access(db, project, [u.id], actor, "so an automation rule can tell them")  # on the project's team: give them access instead of refusing
+                else:
+                    raise _bad(f"{u.full_name} is not on this project and cannot open it, so cannot be told. Add them to the project's team first.")
             good.append(str(uid))
         out["user_ids"] = good
         out["message"] = str(params.get("message") or "")[:500]
@@ -91,10 +100,10 @@ def list_rules(project_id: uuid.UUID, db: Session = Depends(get_db), user: User 
 
 @router.post("/{project_id}/rules", status_code=status.HTTP_201_CREATED)
 def add_rule(project_id: uuid.UUID, body: RuleIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
-    project_or_404(db, user, project_id)
+    project = project_or_404(db, user, project_id)
     if body.trigger not in TRIGGERS or body.action not in ACTIONS:
         raise _bad("Unknown trigger or action")
-    cond, params = _clean(db, project_id, body.trigger, body.action, body.condition, body.params)
+    cond, params = _clean(db, project_id, body.trigger, body.action, body.condition, body.params, project, user)
     r = AutomationRule(project_id=project_id, name=body.name.strip(), trigger=body.trigger, condition=cond, action=body.action, params=params, enabled=1 if body.enabled else 0, created_by=user.id)
     db.add(r)
     db.flush()
@@ -105,7 +114,7 @@ def add_rule(project_id: uuid.UUID, body: RuleIn, db: Session = Depends(get_db),
 
 @router.patch("/{project_id}/rules/{rid}")
 def change_rule(project_id: uuid.UUID, rid: uuid.UUID, body: RulePatch, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
-    project_or_404(db, user, project_id)
+    project = project_or_404(db, user, project_id)
     r = db.get(AutomationRule, rid)
     if r is None or r.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Rule not found")
@@ -115,7 +124,7 @@ def change_rule(project_id: uuid.UUID, rid: uuid.UUID, body: RulePatch, db: Sess
     if body.enabled is not None:
         r.enabled = 1 if body.enabled else 0
     if body.condition is not None or body.params is not None:
-        r.condition, r.params = _clean(db, project_id, r.trigger, r.action, body.condition if body.condition is not None else (r.condition or {}), body.params if body.params is not None else (r.params or {}))
+        r.condition, r.params = _clean(db, project_id, r.trigger, r.action, body.condition if body.condition is not None else (r.condition or {}), body.params if body.params is not None else (r.params or {}), project, user)
     write_audit(db, user, "update", "automation_rule", r.id, before=before, after=row_to_dict(r))
     db.commit()
     return _out(r)
