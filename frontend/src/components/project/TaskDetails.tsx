@@ -11,7 +11,7 @@ import LogPanel from "./LogPanel";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
-type Col = { key: string; label: string; type: "text" | "longtext" | "date" | "number" | "select" | "person"; options?: string[] };
+type Col = { key: string; label: string; type: "text" | "longtext" | "date" | "number" | "select" | "person"; options?: string[]; done_date?: boolean };
 type Person = { id: string; name: string };
 type Val = string | number | null | undefined;
 type DRow = { id: string; data: Record<string, Val> };
@@ -24,6 +24,7 @@ const MID = /^(in progress|in dev|in development|in qa|pending|review|under|awai
 const tone = (v: string) => (BAD.test(v) ? "bad" : GOOD.test(v) ? "good" : MID.test(v) ? "mid" : "none") as "good" | "bad" | "mid" | "none";
 const PILL = { good: "bg-success-soft text-success", bad: "bg-danger-soft text-danger", mid: "bg-warning-soft text-warning-fg", none: "bg-surface-2 text-fg" };
 const WIDTH: Record<Col["type"], string> = { text: "min-w-44", longtext: "min-w-[26rem] w-[26rem]", date: "min-w-36 w-36", number: "min-w-28 w-28", select: "min-w-40", person: "min-w-48" };
+const DONE_COL: Col = { key: "_done_on", label: "Actual date", type: "date" }; // shown when the grid has no actual-date column of its own: ticking a line fills it with today
 const BAR = { good: "bg-success", bad: "bg-danger", mid: "bg-warning", none: "bg-line-strong" };
 
 /* ------------------------------------------------------------------------------------------------ one cell, edited in place */
@@ -78,6 +79,7 @@ function Designer({ sheet, onCancel, onSave }: { sheet: Sheet; onCancel: () => v
             <span className="flex"><button type="button" aria-label="Move up" onClick={() => move(i, -1)} className="grid size-7 place-items-center rounded text-fg-muted hover:bg-surface-2"><ArrowUp className="size-3.5" /></button><button type="button" aria-label="Move down" onClick={() => move(i, 1)} className="grid size-7 place-items-center rounded text-fg-muted hover:bg-surface-2"><ArrowDown className="size-3.5" /></button></span>
             <input value={c.label} aria-label="Column name" onChange={(e) => upd(i, { label: e.target.value })} className={cn(field, "w-52")} />
             <select value={c.type} aria-label="Column type" onChange={(e) => upd(i, { type: e.target.value as Col["type"] })} className={field}>{TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select>
+            {c.type === "date" && <label className="flex items-center gap-1 text-caption text-fg-muted" title="When a line is ticked done, this column is filled with today's date"><input type="radio" name="done_date" checked={!!c.done_date} onChange={() => setCols((cs) => cs.map((x, j) => ({ ...x, done_date: j === i })))} className="accent-[var(--brand)]" />Filled on completion</label>}
             {c.type === "select" && <input aria-label="Choices, separated by commas" placeholder="Choices, separated by commas" value={(c.options ?? []).join(", ")} onChange={(e) => upd(i, { options: e.target.value.split(",").map((x) => x.trimStart()) })} className={cn(field, "min-w-64 flex-1")} />}
             <button type="button" aria-label={`Remove ${c.label}`} onClick={() => setCols((cs) => cs.filter((_, j) => j !== i))} disabled={cols.length === 1} className="grid size-7 place-items-center rounded text-danger hover:bg-danger-soft disabled:opacity-30"><Trash2 className="size-4" /></button>
           </li>
@@ -150,7 +152,10 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   const flow = useMemo(() => {
     const cols = sheet?.columns ?? [];
     const status = cols.find((c) => c.type === "select" && /status/i.test(`${c.key} ${c.label}`)) ?? cols.find((c) => c.type === "select");
-    const actual = cols.find((c) => c.type === "date" && /actual/i.test(`${c.key} ${c.label}`)) ?? cols.find((c) => c.type === "date" && /complet|closed|done|finish/i.test(`${c.key} ${c.label}`));
+    // the date a tick fills: the column the grid names for it (Columns > "Filled on completion"), else the first date column whose name says it is the finishing date, whatever it is called
+    const dates = cols.filter((c) => c.type === "date");
+    const name = (c: Col) => `${c.key} ${c.label}`;
+    const actual = dates.find((c) => c.done_date) ?? dates.find((c) => /actual/i.test(name(c))) ?? dates.find((c) => !/plan|target|due|expect|start|begin|raise|creat|report|log|open|schedul/i.test(name(c)) && /complet|clos|done|finish|deliver|resolv|go.?live|end|signed|approv|fixed|release|handover/i.test(name(c)));
     const doneOpt = status?.options?.find((o) => GOOD.test(o));
     const openOpt = status?.options?.find((o) => !GOOD.test(o) && !BAD.test(o) && !MID.test(o)) ?? status?.options?.find((o) => !GOOD.test(o));
     return { status, actual, doneOpt, openOpt };
@@ -161,6 +166,11 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
     const out: Record<string, Val> = { [key]: v };
     const { status, actual, doneOpt, openOpt } = flow;
     if (key === "_done") { out._done_on = v ? today() : null; return out; }
+    if (key === "_done_on") {
+      out._done = v ? 1 : null;
+      if (status) { const sd = GOOD.test(String(r.data[status.key] ?? "")); if (v && !sd && doneOpt) out[status.key] = doneOpt; else if (!v && sd && openOpt) out[status.key] = openOpt; }
+      return out;
+    }
     if (status && key === status.key) {
       const good = GOOD.test(String(v ?? ""));
       out._done = good ? 1 : null; out._done_on = good ? today() : null;
@@ -277,6 +287,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                 <thead className="sticky top-0 z-[4] bg-surface-2 text-[11px] uppercase tracking-wider text-fg-muted shadow-[0_1px_0_var(--line)]">
                   <tr><th className="sticky left-0 z-[5] w-14 min-w-14 border-b border-r border-line bg-surface-2 py-3 pl-3 text-left font-semibold">#</th>
                     {sheet.columns.map((c, ci) => <th key={c.key} className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH[c.type], ci === 0 && "sticky left-14 z-[5] shadow-[1px_0_0_var(--line)]", c.type === "number" && "text-right")}>{c.label}</th>)}
+                    {!flow.actual && <th className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH.date)}>Actual date</th>}
                     <th className="w-10 border-b border-line bg-surface-2" /></tr>
                 </thead>
                 <tbody>
@@ -290,15 +301,16 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                           {i + 1}</span>
                       </td>
                       {sheet.columns.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis && !(mineRow(r) && c.type !== "person")} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}
+                      {!flow.actual && <td className="border-b border-r border-line/50 px-2 py-1.5"><Cell col={DONE_COL} people={people} value={r.data._done_on} disabled={dis && !mineRow(r)} onSave={(v) => void save(r, "_done_on", v)} /></td>}
                       <td className="border-b border-line/60 pr-2 text-right">{canWrite && <button type="button" onClick={() => void remove(r)} aria-label="Delete this row" className="grid size-7 place-items-center rounded-md text-fg-muted opacity-0 transition-opacity hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"><Trash2 className="size-4" /></button>}</td>
                     </tr>
                   ))}
                   {canWrite && (
-                    <tr><td colSpan={sheet.columns.length + 2} className="py-1 pl-3">
+                    <tr><td colSpan={sheet.columns.length + 3} className="py-1 pl-3">
                       <button type="button" onClick={() => void add()} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add row…</button>
                     </td></tr>
                   )}
-                  {sheet.rows.length === 0 && !canWrite && <tr><td colSpan={sheet.columns.length + 2} className="p-8 text-center text-fg-muted">Nothing here yet.</td></tr>}
+                  {sheet.rows.length === 0 && !canWrite && <tr><td colSpan={sheet.columns.length + 3} className="p-8 text-center text-fg-muted">Nothing here yet.</td></tr>}
                 </tbody>
               </table>
             )}

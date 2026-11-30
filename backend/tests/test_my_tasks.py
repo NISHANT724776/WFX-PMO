@@ -114,3 +114,14 @@ def test_every_detail_line_can_be_ticked_done_even_without_a_status_column(clien
     assert tick(ids[1], False).status_code == 200 and get()["status_category"] == "in_progress"
     rows = client.get(f"{base}/work-items/{t['id']}/details", headers=admin).json()["rows"]
     assert [bool(x["data"].get("_done")) for x in rows] == [True, False]
+
+
+def test_a_grid_can_name_any_date_column_as_the_completion_date(client, admin):
+    p, _, _ = _project(client, admin, "dd1", with_locations=False)
+    base = f"{API}/projects/{p['id']}"
+    t = _task(client, admin, p, "Named dates")
+    cols = [{"key": "item", "label": "Item", "type": "text"}, {"key": "d1", "label": "Planned", "type": "date"}, {"key": "d2", "label": "Handed to customer", "type": "date", "done_date": True}, {"key": "d3", "label": "Other", "type": "date", "done_date": True}]
+    r = client.put(f"{base}/work-items/{t['id']}/details", json={"title": "G", "columns": cols}, headers=admin)
+    assert r.status_code == 200
+    got = client.get(f"{base}/work-items/{t['id']}/details", headers=admin).json()["columns"]
+    assert [c["key"] for c in got if c.get("done_date")] == ["d2"]  # only one, the first named

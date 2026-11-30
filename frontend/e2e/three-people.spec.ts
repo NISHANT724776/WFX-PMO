@@ -258,6 +258,8 @@ test("every detail line has a tick: it counts as done, and can be reopened", asy
   await dlg.getByRole("button", { name: /Add row/ }).click();
   await dlg.getByRole("button", { name: "Mark line 1 as done" }).click();
   await expect(dlg.getByText("1 of 1 done")).toBeVisible({ timeout: 15_000 });
+  const todayText = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" }).replace(/\./g, "");
+  await expect(dlg.getByText(todayText).first()).toBeVisible(); // the actual date was filled with today
   await dlg.getByRole("button", { name: "Mark line 1 as not done" }).click();
   await expect(dlg.getByText("0 of 1 done")).toBeVisible({ timeout: 15_000 });
 });

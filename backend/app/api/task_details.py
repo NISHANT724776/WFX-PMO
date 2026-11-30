@@ -34,6 +34,7 @@ class ColumnIn(BaseModel):
     label: str = Field(min_length=1, max_length=80)
     type: str = "text"
     options: Optional[list[str]] = Field(None, max_length=40)
+    done_date: Optional[bool] = None  # a date column that is filled with today when a line is ticked done (any name will do)
 
 
 class SheetIn(BaseModel):
@@ -131,7 +132,8 @@ def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session 
     for c in body.columns:
         if c.type not in TYPES:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown column type '{c.type}'")
-        cols.append({"key": c.key, "label": c.label.strip(), "type": c.type, **({"options": [o.strip() for o in c.options if o.strip()]} if c.type == "select" and c.options else {})})
+        cols.append({"key": c.key, "label": c.label.strip(), "type": c.type, **({"options": [o.strip() for o in c.options if o.strip()]} if c.type == "select" and c.options else {}),
+                     **({"done_date": True} if c.done_date and c.type == "date" and not any(x.get("done_date") for x in cols) else {})})
     s = _ensure(db, project_id, w)
     old_title, old_labels = s.title, [c["label"] for c in (s.columns or [])]
     s.title, s.columns = body.title.strip(), cols
