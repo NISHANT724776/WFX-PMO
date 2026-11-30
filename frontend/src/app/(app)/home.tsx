@@ -42,11 +42,11 @@ export default function Home() {
   const first = (me?.full_name ?? "").split(" ")[0];
   return (
     <>
-      <PageHeader title={first ? `Welcome back, ${first}` : "Home"} subtitle={`Signed in as ${me?.email}`} />
+      {!(view === "Overview" && can("projects:read")) && <PageHeader title={first ? `Welcome back, ${first}` : "Home"} subtitle={`Signed in as ${me?.email}`} />}
       {can("projects:read") && (
-        <div className="mb-5 inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Home views">
+        <div className="mx-auto mb-5 flex w-full max-w-[1400px]"><div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Home views">
           {(["Workspace", "Overview", "Dashboard"] as const).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => setView(t)} className={`rounded-md px-3 py-1 text-sm transition-colors duration-150 ${view === t ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{t}</button>)}
-        </div>
+        </div></div>
       )}
       {view === "Workspace" && can("projects:read") ? <Workspace /> : view === "Dashboard" && can("projects:read") ? <HomeDashboard /> : view === "Overview" && can("projects:read") ? <ProjectsList /> : <>
       <div className="wfx-enter mb-6 flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950 via-blue-950 to-blue-800 px-6 py-5 text-white shadow-sm">
