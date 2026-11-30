@@ -69,7 +69,7 @@ def test_gaurav_to_nishant_to_vaibhav_everyone_hears_only_what_concerns_them(cli
     mine_n = client.get(f"{API}/my/tasks", headers=w["n"]).json()["items"]
     mine_v = client.get(f"{API}/my/tasks", headers=w["v"]).json()["items"]
     assert [i["roles"] for i in mine_n if i["title"] == "Build the report"] == [["responsible"]]
-    assert [i["roles"] for i in mine_v if i["title"] == "Build the report"] == [["notification"]]
+    assert not any(i["title"] == "Build the report" for i in mine_v)  # he only follows it: not in his My tasks
     # 3. Nishant adds a sub-task for Vaibhav (Responsible) and keeps himself informed: Vaibhav is told, Nishant is not told about himself
     sub = task(client, w, w["n"], "Write the totals", parent_id=t["id"], responsible_user_ids=[w["vid"]], notification_user_ids=[w["nid"]])
     assert any(n["title"] == "Task assigned to you: Write the totals" for n in notes(client, w["v"]))
@@ -121,14 +121,14 @@ def test_reassigning_and_swapping_roles(client, admin):
     # Nishant is added as a notification user: he hears once, as a notification user, and sees it again in My Tasks
     assert client.patch(f"{base}/{t['id']}", json={"notification_user_ids": [w["nid"]]}, headers=w["g"]).status_code == 200
     assert any(n["title"] == "You will be notified about: Swap me" for n in notes(client, w["n"]))
-    assert [i["roles"] for i in client.get(f"{API}/my/tasks", headers=w["n"]).json()["items"] if i["title"] == "Swap me"] == [["notification"]]
+    assert not any(i["title"] == "Swap me" for i in client.get(f"{API}/my/tasks", headers=w["n"]).json()["items"])  # following is not owning
     # saving the same people again changes nothing and tells nobody
     count = (len(notes(client, w["n"])), len(notes(client, w["v"])))
     assert client.patch(f"{base}/{t['id']}", json={"responsible_user_ids": [w["vid"]], "notification_user_ids": [w["nid"]]}, headers=w["g"]).status_code == 200
     assert (len(notes(client, w["n"])), len(notes(client, w["v"]))) == count
     # one person in both roles: Responsible and Notification at once
     assert client.patch(f"{base}/{t['id']}", json={"notification_user_ids": [w["vid"], w["nid"]]}, headers=w["g"]).status_code == 200
-    assert sorted(client.get(f"{API}/my/tasks", headers=w["v"]).json()["items"][0]["roles"]) == ["notification", "responsible"]
+    assert client.get(f"{API}/my/tasks", headers=w["v"]).json()["items"][0]["roles"] == ["responsible"]
     # Nishant (manager) can hand work down to Vaibhav; Vaibhav's own work cannot go back up
     t2 = task(client, w, w["n"], "From the manager", responsible_user_ids=[w["vid"]])
     assert t2["id"]

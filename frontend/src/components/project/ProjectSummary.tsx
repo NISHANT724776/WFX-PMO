@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Flag, Hourglass, ListChecks, ShieldAlert, UserCheck } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Flag, ShieldAlert, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Card } from "@/components/ui/display";
@@ -95,6 +95,7 @@ function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: strin
 export default function ProjectSummary({ projectId, onTab }: { projectId: string; onTab: (t: string) => void }) {
   const [s, setS] = useState<Sum | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [attn, setAttn] = useState<"late" | "soon" | "wait">("late");
   const load = useCallback(async () => { try { setErr(null); setS(await api<Sum>(`/projects/${projectId}/summary`)); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the summary"); } }, [projectId]);
   useEffect(() => { void load(); }, [load]);
 
@@ -126,32 +127,20 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
         <Tile icon={FileText} label="Files" value={s.attachments.count} hint={size(s.attachments.bytes)} tone="bg-blue-soft text-primary" onClick={() => onTab("Files")} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2">
-          <h3 className="flex items-center gap-2 text-h3 font-semibold"><Flag className="size-4" aria-hidden />Milestones</h3>
-          <ul className="mt-3 space-y-3">
-            {s.milestones.map((m) => (
-              <li key={m.id}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="text-body font-medium text-fg">{m.name}</span>
-                  <span className="text-small text-fg-muted">{m.done}/{m.total} done{m.finish ? ` · ends ${fmt(m.finish)}` : ""}{m.late ? <span className="ml-2 font-medium text-danger">{m.late} late</span> : null}</span></div>
-                <ProgressBar value={m.pct} tone={m.late ? "danger" : m.pct === 100 ? "success" : "brand"} />
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        <Card className="p-5">
-          <h3 className="flex items-center gap-2 text-h3 font-semibold"><Hourglass className="size-4" aria-hidden />Waiting on a late task</h3>
-          {s.blocked_by_late.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is held up by a late predecessor.</p> : (
-            <ul className="mt-3 space-y-2.5">{s.blocked_by_late.map((b) => (
-              <li key={b.id + b.waiting_on_id} className="text-small"><Link className="font-medium text-primary hover:underline" href={link(b.id)}>{b.title}</Link><div className="text-fg-muted">waits on <Link className="hover:underline" href={link(b.waiting_on_id)}>{b.waiting_on}</Link> ({b.days_late} d late)</div></li>
-            ))}</ul>
-          )}
-        </Card>
-
-        <Card className="p-5 lg:col-span-2">
-          <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 text-h3 font-semibold text-danger"><AlertTriangle className="size-4" aria-hidden />Late tasks</h3>{s.late.length > 0 && <button type="button" onClick={() => onTab("Dashboard")} className="text-small text-primary hover:underline">See all delays</button>}</div>
-          {s.late.length === 0 ? <p className="mt-3 flex items-center gap-2 text-small text-fg-muted"><CheckCircle2 className="size-4 text-health-green" aria-hidden />Nothing is late.</p> : (
+      <div className="grid gap-5 lg:grid-cols-5">
+        <Card className="p-5 lg:col-span-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-h3 font-semibold"><AlertTriangle className="size-4" aria-hidden />Work that needs attention</h3>
+            <div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Work that needs attention">
+              {([["late", "Late", c.late], ["soon", "Due in 14 days", c.due_soon], ["wait", "Held up", s.blocked_by_late.length]] as const).map(([k, label, n]) => (
+                <button key={k} type="button" role="tab" aria-selected={attn === k} onClick={() => setAttn(k)} className={cn("rounded-ctl px-3 py-1 text-small transition-colors", attn === k ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg")}>{label} <span className="tabular-nums">{n}</span></button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-2 max-h-96 overflow-y-auto">
+            {attn === "late" ? (
+              <>
+                {s.late.length === 0 ? <p className="mt-3 flex items-center gap-2 text-small text-fg-muted"><CheckCircle2 className="size-4 text-health-green" aria-hidden />Nothing is late.</p> : (
             <ul className="mt-2 divide-y divide-line">{s.late.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5">
                 <Link href={link(r.id)} className="min-w-0 flex-1 truncate text-body font-medium text-fg hover:underline">{r.title}</Link>
@@ -160,25 +149,56 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
               </li>
             ))}</ul>
           )}
-        </Card>
-
-        <Card className="p-5">
-          <h3 className="flex items-center gap-2 text-h3 font-semibold"><ListChecks className="size-4" aria-hidden />Next two weeks</h3>
-          {s.due_soon.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is due in the next 14 days.</p> : (
+              </>
+            ) : attn === "soon" ? (
+              <>
+                {s.due_soon.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is due in the next 14 days.</p> : (
             <ul className="mt-2 divide-y divide-line">{s.due_soon.map((r) => (
               <li key={r.id} className="py-2.5"><Link href={link(r.id)} className="block truncate text-body font-medium text-fg hover:underline">{r.title}</Link><div className="text-small text-fg-muted">{fmt(r.finish)} · {r.who ?? "Unassigned"}</div></li>
             ))}</ul>
           )}
-        </Card>
-
-        <Card className="p-5 lg:col-span-3">
-          <h3 className="text-h3 font-semibold">Who has the work</h3>
-          {s.people.length === 0 ? <p className="mt-3 text-small text-fg-muted">No tasks have a responsible person yet. Assign people on the Plan tab.</p> : (
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{s.people.map((p) => (
-              <li key={p.user_id} className="rounded-ctl bg-surface-2 px-3.5 py-3"><div className="truncate text-body font-medium">{p.name}</div>
-                <div className="text-small text-fg-muted">{p.open} open{p.late ? <span className="font-medium text-danger"> · {p.late} late</span> : ""}</div></li>
+              </>
+            ) : (
+              <>
+                {s.blocked_by_late.length === 0 ? <p className="mt-3 text-small text-fg-muted">Nothing is held up by a late predecessor.</p> : (
+            <ul className="mt-3 space-y-2.5">{s.blocked_by_late.map((b) => (
+              <li key={b.id + b.waiting_on_id} className="text-small"><Link className="font-medium text-primary hover:underline" href={link(b.id)}>{b.title}</Link><div className="text-fg-muted">waits on <Link className="hover:underline" href={link(b.waiting_on_id)}>{b.waiting_on}</Link> ({b.days_late} d late)</div></li>
             ))}</ul>
           )}
+              </>
+            )}
+          </div>
+          <div className="mt-2 flex justify-end"><button type="button" onClick={() => onTab("Plan")} className="text-small font-medium text-primary hover:underline">Open the plan</button></div>
+        </Card>
+
+        <Card className="p-5 lg:col-span-2">
+          <h3 className="flex items-center gap-2 text-h3 font-semibold"><UserCheck className="size-4" aria-hidden />Who has the work</h3>
+          {s.people.length === 0 ? <p className="mt-3 text-small text-fg-muted">No tasks have a responsible person yet. Assign people on the Plan tab.</p> : (
+            <ul className="mt-3 space-y-3">{s.people.map((p) => {
+              const top = Math.max(...s.people.map((x) => x.open), 1);
+              return (
+                <li key={p.user_id}>
+                  <div className="flex items-baseline justify-between gap-2 text-small"><span className="truncate font-medium text-fg">{p.name}</span><span className="shrink-0 text-fg-muted">{p.open} open{p.late ? <span className="font-medium text-danger"> · {p.late} late</span> : ""}</span></div>
+                  <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-surface-2" role="img" aria-label={`${p.name}: ${p.open} open, ${p.late} late`}>
+                    <span className="h-full bg-danger" style={{ width: `${(p.late / top) * 100}%` }} /><span className="h-full bg-brand" style={{ width: `${((p.open - p.late) / top) * 100}%` }} />
+                  </div>
+                </li>
+              );
+            })}</ul>
+          )}
+        </Card>
+
+        <Card className="p-5 lg:col-span-5">
+          <h3 className="flex items-center gap-2 text-h3 font-semibold"><Flag className="size-4" aria-hidden />Milestones</h3>
+          <ul className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
+            {s.milestones.map((m) => (
+              <li key={m.id}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="text-body font-medium text-fg">{m.name}</span>
+                  <span className="text-small text-fg-muted">{m.done}/{m.total} done{m.finish ? ` · ends ${fmt(m.finish)}` : ""}{m.late ? <span className="ml-2 font-medium text-danger">{m.late} late</span> : null}</span></div>
+                <ProgressBar value={m.pct} tone={m.late ? "danger" : m.pct === 100 ? "success" : "brand"} />
+              </li>
+            ))}
+          </ul>
         </Card>
       </div>
     </div>

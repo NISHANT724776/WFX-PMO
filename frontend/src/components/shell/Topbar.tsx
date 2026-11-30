@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronsUpDown, FolderKanban, LogOut, Menu, Plus, Search, ShieldCheck, Users } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { ArrowLeft, ArrowRight, ChevronsUpDown, FolderKanban, LogOut, Menu, Plus, Search, ShieldCheck, Users } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import AlertsBell from "@/components/insights/AlertsBell";
 import NotificationsBell from "@/components/notifications/NotificationsBell";
 import { useQuickAdd } from "@/components/QuickAdd";
@@ -59,12 +59,31 @@ function UserMenu() {
   );
 }
 
+/** Back and forward through the pages you have visited, on every page. Alt+Left and Alt+Right do the same. */
+function BackForward() {
+  const router = useRouter();
+  const path = usePathname();
+  const [can, setCan] = useState({ back: true, forward: false });
+  useEffect(() => {
+    const nav = (window as unknown as { navigation?: { canGoBack: boolean; canGoForward: boolean } }).navigation;
+    if (nav) setCan({ back: nav.canGoBack, forward: nav.canGoForward });
+  }, [path]);
+  const btn = "grid size-9 shrink-0 place-items-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:shadow-glow disabled:opacity-35 disabled:hover:bg-transparent";
+  return (
+    <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Page history">
+      <Tooltip content="Back" side="bottom" shortcut="Alt ←"><button type="button" aria-label="Go back" disabled={!can.back} onClick={() => router.back()} className={btn}><ArrowLeft className="size-[18px]" aria-hidden="true" /></button></Tooltip>
+      <Tooltip content="Forward" side="bottom" shortcut="Alt →"><button type="button" aria-label="Go forward" disabled={!can.forward} onClick={() => router.forward()} className={btn}><ArrowRight className="size-[18px]" aria-hidden="true" /></button></Tooltip>
+    </div>
+  );
+}
+
 export function Topbar({ crumbs, onMenu, onSearch }: { crumbs: Crumb[]; onMenu: () => void; onSearch: () => void }) {
   const { can } = useAuth();
   const quick = useQuickAdd();
   return (
     <header className="glass sticky top-3 z-[var(--z-header)] mx-3 mt-3 flex h-16 shrink-0 items-center gap-3 rounded-[60px] px-4 shadow-card lg:mx-6 lg:px-6 print:hidden">
       <button onClick={onMenu} aria-label="Open navigation" className="grid size-9 place-items-center rounded-ctl text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:shadow-glow lg:hidden"><Menu className="size-5" /></button>
+      <BackForward />
       <Breadcrumbs items={crumbs} className="hidden min-w-0 flex-1 sm:block" />
       <button onClick={onSearch} aria-label="Search or open the command palette" className="ml-auto flex h-11 w-11 items-center gap-2 rounded-full bg-surface-2 text-fg-subtle transition-colors hover:bg-brand hover:text-brand-on focus-visible:outline-none focus-visible:shadow-glow sm:ml-0 sm:w-64 sm:px-3 md:w-72">
         <Search className="mx-auto size-4 shrink-0 sm:mx-0" aria-hidden="true" /><span className="hidden flex-1 text-left text-body sm:inline">Search or jump to…</span><kbd className="hidden rounded border border-line px-1.5 py-0.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>

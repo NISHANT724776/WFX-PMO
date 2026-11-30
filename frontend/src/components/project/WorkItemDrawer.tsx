@@ -149,7 +149,16 @@ function EditForm({ d, projectId, phases, products, statuses, canWrite, onSaved,
   const initial = () => ({ title: d.title, parent_id: d.parent_id ?? "", phase_id: d.phase_id ?? "", product_id: d.product_id ?? "", responsible_party: d.responsible_party ?? "", responsible_user_id: d.responsible_user_id ?? "", notification_user_id: d.notification_user_id ?? "", delivery_mode: d.delivery_mode ?? "", actual_start: d.actual_start ?? "", actual_finish: d.actual_finish ?? "", percent_complete: d.percent_complete == null ? "" : String(d.percent_complete), status: statuses.find((s) => s.label === d.status_raw)?.code ?? "", remarks: d.remarks ?? "", location_label: d.location_label ?? "" });
   const [v, setV] = useState(initial);
   useEffect(() => setV(initial()), [d, statuses]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
+  const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+  const doneCode = statuses.find((x) => x.category === "done")?.code;
+  const openCode = statuses.find((x) => x.category === "not_started")?.code ?? statuses.find((x) => x.category === "in_progress")?.code;
+  // Done and the actual finish go together: choosing Done fills today's date; typing a finish date marks it Done; clearing it takes it off Done.
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV((s) => {
+    const val = e.target.value, next = { ...s, [k]: val };
+    if (k === "status") { const cat = statuses.find((x) => x.code === val)?.category; if (cat === "done") { if (!s.actual_finish) next.actual_finish = todayIso(); if (!s.actual_start) next.actual_start = s.actual_start || todayIso(); } else if (val && s.status && statuses.find((x) => x.code === s.status)?.category === "done") next.actual_finish = ""; }
+    if (k === "actual_finish") { if (val && doneCode && statuses.find((x) => x.code === s.status)?.category !== "done") { next.status = doneCode; if (!s.actual_start) next.actual_start = val; } else if (!val && s.status === doneCode && openCode) next.status = openCode; }
+    return next;
+  });
   const toast = useToast();
   useDirtyGuard(canWrite && JSON.stringify(v) !== JSON.stringify(initial()));
   async function save(e: React.FormEvent) {

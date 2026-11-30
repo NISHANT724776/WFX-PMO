@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Builder from "@/components/builder/Builder";
 import StagePanel from "@/components/governance/StagePanel";
-import { Bars, HealthPill, MiniTimeline, PARTY_COLOR, RadarList, type Insight } from "@/components/insights/parts";
+import { Bars, HealthPill, PARTY_COLOR, RadarList, type Insight } from "@/components/insights/parts";
 import PlanTab from "@/components/project/PlanTab";
 import { Button, Input } from "@/components/ui";
 import { api, qs, type Row } from "@/lib/api";
@@ -61,17 +61,17 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
   const [mine, setMine] = useState<WorkItem[] | null>(null);
   const [mineTab, setMineTab] = useState<MineFilter>("overdue");
   const [esc, setEsc] = useState<{ id: string; title: string; step: number; since: string | null; owner: string | null; level: string | null; days_late: number | null }[] | null>(null);
-  const [matrix, setMatrix] = useState<{ steps: { id: string; name: string; response_hours: number | null; members: { id: string; full_name: string }[] }[] } | null>(null);
   const [pend, setPend] = useState<{ open: number; overdue: number } | null>(null);
   const [grace, setGrace] = useState(String(d.grace_days));
   const [graceMsg, setGraceMsg] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
+  const [view, setView] = useState<"Gantt" | "Table" | "Calendar" | "Phases">("Gantt");
+  const pickView = (v: typeof view) => { setView(v); setEditing(v !== "Phases"); };
 
   const reload = useCallback(() => {
     api<Insight>(`/insights/projects/${projectId}${qs({ as_of: d.as_of })}`).then(setIns).catch(() => setIns(null));
     api<{ items: WorkItem[] }>(`/projects/${projectId}/work-items${qs({ mine: true, size: 200, as_of: d.as_of })}`).then((r) => setMine(r.items)).catch(() => setMine([]));
     api<{ items: NonNullable<typeof esc> }>(`/projects/${projectId}/escalations`).then((r) => setEsc(r.items)).catch(() => setEsc([]));
-    api<NonNullable<typeof matrix>>(`/projects/${projectId}/escalation`).then(setMatrix).catch(() => setMatrix(null));
     api<{ by_owner: Record<string, { open: number; overdue: number }> }>(`/projects/${projectId}/pending-summary${qs({ as_of: d.as_of })}`).then((r) => { const o = Object.values(r.by_owner); setPend({ open: o.reduce((n, x) => n + x.open, 0), overdue: o.reduce((n, x) => n + x.overdue, 0) }); }).catch(() => setPend(null));
   }, [projectId, d.as_of]);
   useEffect(() => { reload(); }, [reload, tick]);
@@ -109,22 +109,13 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
         )}
       </div>
 
-      <SectionTitle n={1} title="Project overview" hint="Health, where the project is and the numbers that matter" />
       {/* health, the next milestone and the delay rule */}
       {ins && (
         <Card title="Health" right={ins.milestones.next ? <span className="text-xs text-fg-muted">Next milestone: <b className="text-fg">{ins.milestones.next.title}</b> in {ins.milestones.next.days} d ({fmt(ins.milestones.next.date)})</span> : undefined}>
           <div className="flex flex-wrap items-center gap-3"><HealthPill light={ins.health.light} /><span className="text-sm text-fg">{ins.health.reasons.join(" ")}</span></div>
-          <div className="mt-3"><MiniTimeline ins={ins} /></div>
-          <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3 print:hidden">
-            <label className="text-xs text-fg-muted" htmlFor="grace">Delay rule: an item is late this many days after its due date<Input id="grace" type="number" min={0} max={60} className="mt-0.5 w-24" disabled={!canEdit} value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
-            {canEdit && <Button disabled={grace === String(d.grace_days) || grace === ""} onClick={() => void saveGrace()}>Save</Button>}
-            {graceMsg && <span className="text-xs text-fg-muted">{graceMsg}</span>}
-          </div>
         </Card>
       )}
 
-      {/* where the project is: click a stage to focus the page on it */}
-      {can("projects:read") && <StagePanel projectId={projectId} onChanged={() => { onChanged(); reload(); }} picked={stage} onPick={setStage} />}
 
       {/* one KPI band: click a tile to focus the timeline or open its list */}
       <div className="grid gap-x-5 gap-y-4 lg:grid-cols-2 2xl:grid-cols-[1fr_1fr_0.42fr]">
@@ -148,17 +139,18 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
           <div className="grid grid-cols-2 gap-2"><Kpi value={pend?.open ?? "–"} label="OPEN" /><Kpi value={pend?.overdue ?? "–"} label="OVERDUE" color={pend?.overdue ? STATE_COLOR.overdue : STATE_COLOR.done} /></div></div>
       </div>
 
-      <SectionTitle n={2} title="Project progress" hint="One timeline, two views: phase status, or every task with its dependencies" />
-      <Card title="Timeline" hint={editing ? (canEdit ? "Tasks, milestones, dependencies and progress. Drag a bar to reschedule." : "Tasks, milestones, dependencies and progress.") : `${rows.length} of ${d.rows.length} rows${state || stage ? " (focused)" : ""} · click a row to open its tasks`}
+
+      <Card title="Timeline" hint={view === "Phases" ? `${rows.length} of ${d.rows.length} rows${state || stage ? " (focused)" : ""}. Click a tile above to focus it.` : "Every task and milestone with its dependencies."}
         right={(
-          <div className="inline-flex rounded-lg bg-surface-2 p-0.5 print:hidden">
-            {([false, true] as const).map((e) => <button key={String(e)} onClick={() => setEditing(e)} className={`rounded-ctl px-3 py-1 text-sm transition-colors duration-150 ${editing === e ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{e ? "Task timeline" : "Status view"}</button>)}
+          <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5 print:hidden" role="tablist" aria-label="Timeline view">
+            {(["Gantt", "Table", "Calendar", "Phases"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => pickView(v)} className={`whitespace-nowrap rounded-ctl px-3 py-1 text-sm transition-colors duration-150 ${view === v ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{v === "Phases" ? "Phase status" : v}</button>)}
           </div>
         )}>
-        {editing ? <PlanTab projectId={projectId} products={products} initialView="Gantt" onChanged={onChanged} /> : rows.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-4 text-sm text-fg-muted">Nothing matches that focus. <button className="text-primary underline" onClick={() => { setState(null); setStage(null); }}>Clear it</button>.</p> : <PhaseTimeline rows={rows} asOf={d.as_of} onRow={onRow} />}
+        {view !== "Phases" ? <PlanTab key={view} projectId={projectId} products={products} initialView={view} onChanged={onChanged} hideViews /> : rows.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-4 text-sm text-fg-muted">Nothing matches that focus. <button className="text-primary underline" onClick={() => { setState(null); setStage(null); }}>Clear it</button>.</p> : <PhaseTimeline rows={rows} asOf={d.as_of} onRow={onRow} />}
       </Card>
 
-      <SectionTitle n={3} title="Task insights" hint="What is yours, what needs attention and what is due this week" />
+
+      <SectionTitle n={1} title="Task insights" hint="What is yours, what needs attention and what is due this week" />
       <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
           <Card title="My work" hint="Tasks you own, are responsible for, are assigned to or are told about">
             <div className="mb-2 inline-flex rounded-lg bg-surface-2 p-0.5 text-xs" role="tablist" aria-label="My work filter">
@@ -181,7 +173,8 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
         <WidgetCard projectId={projectId} type="week_plan" title="Due this week" hint="Planned and carried-over work, by workstream" asOf={d.as_of} tick={tick} onDrill={onDrill} />
       </div>
 
-      <SectionTitle n={4} title="Team and escalation" hint="Who holds delayed work and who is called when it slips" />
+
+      <SectionTitle n={2} title="Team and escalation" hint="Who holds delayed work. Delays go up the hierarchy chart" />
       <div className="grid items-start gap-4 lg:grid-cols-2">
           <Card title="Escalations" hint="Delayed tasks moved up the hierarchy. Click one to open it">
             {esc === null ? <p className="text-sm text-fg-muted">Loading…</p> : esc.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-3 text-sm text-fg-muted">No task is escalated. A delayed task moves up a level each day at 18:00 once its grace days have passed.</p> : (
@@ -190,11 +183,6 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
               </ul>
             )}
           </Card>
-          {matrix && matrix.steps.length > 0 && (
-            <Card title="Escalation matrix" hint="Who is called, in order, and how fast they must answer">
-              <ol className="space-y-1.5 text-sm">{matrix.steps.map((s) => <li key={s.id} className="flex gap-2"><span className="w-24 shrink-0 truncate font-medium text-fg" title={s.name}>{s.name.split(" - ")[0]}</span><span className="min-w-0 flex-1 text-fg-muted">{s.members.length ? s.members.map((m) => m.full_name).join(", ") : <span className="text-fg-subtle">nobody</span>}{s.response_hours ? <span className="ml-1 text-xs text-fg-subtle">· {s.response_hours}h</span> : null}</span></li>)}</ol>
-            </Card>
-          )}
           {ins && (
             <>
               <Card title="Risk radar" hint="What needs attention first"><RadarList items={ins.radar} limit={5} empty="No risks found for this project." /></Card>
@@ -205,11 +193,26 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
           )}
       </div>
 
-      <SectionTitle n={5} title="Milestones and sign-offs" hint="Gates, approvals and coverage" />
+
+      <SectionTitle n={3} title="Milestones and sign-offs" hint="Where the project is, gates, approvals and coverage" />
+      {/* where the project is: click a stage to focus the page on it */}
+      {can("projects:read") && <StagePanel projectId={projectId} onChanged={() => { onChanged(); reload(); }} picked={stage} onPick={setStage} />}
+
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <WidgetCard projectId={projectId} type="gate_tracker" title="Sign-off gates" hint="Planned and actual dates, and approvals so far" asOf={d.as_of} tick={tick} onDrill={onDrill} />
         <WidgetCard projectId={projectId} type="coverage" config={{ view: "locations", chart_type: "bar" }} title="Department and location coverage" hint="Completed against planned activities" asOf={d.as_of} tick={tick} onDrill={onDrill} />
       </div>
+
+
+      {ins && (
+        <Card title="Delay rule" hint="How late counts as late">
+          <div className="flex flex-wrap items-end gap-2 print:hidden">
+            <label className="text-xs text-fg-muted" htmlFor="grace">Delay rule: an item is late this many days after its due date<Input id="grace" type="number" min={0} max={60} className="mt-0.5 w-24" disabled={!canEdit} value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
+            {canEdit && <Button disabled={grace === String(d.grace_days) || grace === ""} onClick={() => void saveGrace()}>Save</Button>}
+            {graceMsg && <span className="text-xs text-fg-muted">{graceMsg}</span>}
+          </div>
+        </Card>
+      )}
 
       <DashFooter meta={d} extra={d.notes[0]} />
 

@@ -24,7 +24,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number; can_revise?: boolean };
 const VIEWS = ["Table", "Board", "Gantt", "Calendar", "Workload"] as const;
 
-export default function PlanTab({ projectId, products, onChanged, initialView = "Table" }: { projectId: string; products: Row[]; onChanged: () => void; initialView?: (typeof VIEWS)[number] }) {
+export default function PlanTab({ projectId, products, onChanged, initialView = "Table", hideViews = false }: { projectId: string; products: Row[]; onChanged: () => void; initialView?: (typeof VIEWS)[number]; hideViews?: boolean }) {
   const { can } = useAuth();
   const [view, setView] = useState<(typeof VIEWS)[number]>(initialView);
   const [productId, setProductId] = useState("");
@@ -349,7 +349,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     <>
       <ErrorBox message={error} />
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3">
-        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">{VIEWS.map((v) => <button key={v} onClick={() => setView(v)} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${view === v ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>{v}</button>)}</div>
+        {!hideViews && <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">{VIEWS.map((v) => <button key={v} onClick={() => setView(v)} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${view === v ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>{v}</button>)}</div>}
         <Label text="Product"><Select value={productId} onChange={(e) => setProductId(e.target.value)}><option value="">All products</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
         {productId && <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={onlyTagged} onChange={(e) => setOnlyTagged(e.target.checked)} /> only tasks tagged to this product</label>}
         <Label text="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></Select></Label>

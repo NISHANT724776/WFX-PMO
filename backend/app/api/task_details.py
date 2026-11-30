@@ -251,6 +251,10 @@ def _after_row_change(db: Session, user: User, project, w: WorkItem, s: TaskDeta
     if skey and before.get(skey) != after.get(skey) and str(after.get(skey) or "").lower() in ("done", "complete", "completed", "closed"):
         _tell_progress(db, user, project, w, f"{user.full_name} finished: {_label(s.columns or [], after)}", f"Detail item under '{w.title}' ({project.code}) is now {after.get(skey)}.")
     _tell_row_people(db, user, project, w, s.columns or [], before, after)
+    from app.core.progress import refresh_from_rows
+
+    if skey and before.get(skey) != after.get(skey):
+        refresh_from_rows(db, w)  # the task follows its lines, then its milestone follows the task
     key = planned_key(s.columns or [])
     if key and (before.get(key) != after.get(key)):
         return sync_task_from_rows(db, user, project, w, _label(s.columns or [], after))

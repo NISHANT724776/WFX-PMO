@@ -19,7 +19,8 @@ test("all three people can sign in, each as themselves", async ({ browser }) => 
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await signIn(page, email);
-    await expect(page.locator("body")).toContainText(name);
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("menu")).toContainText(name);
     await ctx.close();
   }
 });
@@ -39,7 +40,7 @@ test("Vaibhav marks his own work done and Nishant is told", async ({ browser }) 
   await signIn(vp, "vaibhav@wfx.test");
   await vp.goto("/my-tasks");
   await expect(vp.getByText("Collect the figures").first()).toBeVisible();
-  await expect(vp.getByText("Prepare the sign-off pack").first()).toBeVisible(); // followed as a notification user
+  await expect(vp.getByText("Prepare the sign-off pack")).toHaveCount(0); // only followed, so not in his own list
   await vp.getByRole("button", { name: /Mark Collect the figures done/i }).click();
   await expect(vp.getByText(/Marked done: Collect the figures/)).toBeVisible();
   const n = await browser.newContext();
@@ -164,15 +165,38 @@ test("Smart Import: convert a tracker workbook, then upload the result", async (
   await expect(page.getByText(/MARLOWE-FULL/)).toBeVisible({ timeout: 60_000 });
 });
 
-test("the project Log tab lists who changed what, and the Plan tab has its own history", async ({ page }) => {
+test("the floating Activity log shows who changed what, on the project and on each tab", async ({ page }) => {
   await signIn(page, "gaurav@wfx.test");
   await page.goto(`/projects/${project()}`);
-  await page.getByRole("tab", { name: /^Log/ }).click();
-  await expect(page.getByText(/created the task/).first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("group", { name: "Area" })).toBeVisible();
+  expect(await page.getByRole("tab", { name: /^Log/ }).count()).toBe(0); // no Log tab any more
+  expect(await page.getByRole("tab", { name: /^Rules/ }).count()).toBe(0); // rules live with the hierarchy
+  await page.getByRole("button", { name: /Activity log of the whole project/ }).click();
+  await expect(page.getByRole("dialog").getByText(/created the task/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("dialog").getByRole("group", { name: "Area" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: /^Plan/ }).click();
-  await page.getByRole("button", { name: /Show the log of the plan/ }).click();
-  await expect(page.getByText(/created the task/).first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: /Activity log of the plan/ }).click();
+  await expect(page.getByRole("dialog").getByText(/created the task/).first()).toBeVisible({ timeout: 20_000 });
+});
+
+test("every page has back and forward buttons", async ({ page }) => {
+  await signIn(page, "nishant@wfx.test");
+  await page.goto("/my-tasks");
+  await page.goto("/notifications");
+  await expect(page.getByRole("button", { name: "Go back" })).toBeEnabled();
+  await page.getByRole("button", { name: "Go back" }).click();
+  await expect(page).toHaveURL(/my-tasks/);
+  await page.getByRole("button", { name: "Go forward" }).click();
+  await expect(page).toHaveURL(/notifications/);
+});
+
+test("the project hierarchy shows one chart, and no separate escalation matrix", async ({ page }) => {
+  await signIn(page, "gaurav@wfx.test");
+  await page.goto(`/projects/${project()}`);
+  await page.getByRole("button", { name: /Hierarchy/ }).first().click();
+  await expect(page.getByRole("heading", { name: "How escalation works" })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole("heading", { name: "Automation rules" })).toBeVisible();
+  await expect(page.getByText("Escalation matrix")).toHaveCount(0);
 });
 
 test("project chat: tag a teammate with @, they see it with an unread badge, and the admin can read it", async ({ browser }) => {
@@ -209,4 +233,19 @@ test("project chat: tag a teammate with @, they see it with an unread badge, and
   await expect(gp.getByText("please check the totals").first()).toBeVisible();
   await expect(gp.getByText("Done, thanks").first()).toBeVisible();
   await n.close(); await v.close(); await g.close();
+});
+
+test("ticking a task in the plan marks it done and fills the actual date; unticking clears it", async ({ page }) => {
+  await signIn(page, "gaurav@wfx.test");
+  await page.goto(`/projects/${project()}?tab=Plan`);
+  const tick = page.getByRole("button", { name: /Mark as done/ }).first();
+  await expect(tick).toBeVisible({ timeout: 25_000 });
+  await tick.click();
+  await expect(page.getByRole("button", { name: /Mark as not started/ }).first()).toBeVisible({ timeout: 15_000 });
+  const row = page.locator("tr", { has: page.getByRole("button", { name: /Mark as not started/ }) }).first();
+  await expect(row.getByRole("button", { name: /^Actual finish: (?!not set)/ })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Mark as not started/ }).first()).toBeVisible({ timeout: 25_000 });
+  await page.getByRole("button", { name: /Mark as not started/ }).first().click();
+  await expect(page.getByRole("button", { name: /Mark as done/ }).first()).toBeVisible({ timeout: 15_000 });
 });

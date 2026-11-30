@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/overlays";
+import { BodyPortal } from "@/components/ui/portal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { api, downloadFile } from "@/lib/api";
@@ -124,6 +126,19 @@ export default function LogPanel({ projectId, areas, entityId, actions, full, si
       )}
       {more && <div className="flex justify-center"><Button variant="secondary" size="sm" onClick={() => setPage((p) => p + 1)}>Show more</Button></div>}
     </div>
+  );
+}
+
+/** The "Activity log" button that floats over every tab. It opens that tab's own log in a side panel, so the log is always one click away and never takes space on the page. */
+export function FloatingLog({ projectId, label, areas, actions }: { projectId: string; label: string; areas?: string[]; actions?: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <BodyPortal><button type="button" onClick={() => setOpen(true)} aria-label={`Activity log of ${label}`} className="brand-gradient fixed bottom-6 right-6 z-[var(--z-header)] inline-flex h-12 items-center gap-2 rounded-full px-5 text-body font-medium text-brand-on shadow-pop transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:shadow-glow print:hidden"><History className="size-[18px]" aria-hidden />Activity log</button></BodyPortal>
+      <Drawer open={open} onOpenChange={setOpen} title="Activity log" description={`Who changed what in ${label}, and when.`} width="max-w-xl">
+        {open && <div className="p-5"><LogPanel projectId={projectId} areas={areas} actions={actions} full empty={`Nothing has been changed in ${label} yet.`} /></div>}
+      </Drawer>
+    </>
   );
 }
 

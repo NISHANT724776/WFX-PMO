@@ -374,6 +374,32 @@ def _apply_status_generic(db: Session, obj: Any, entity: str, code: str) -> None
     obj.status_raw, obj.status_category = sc.label, sc.category
 
 
+def _status_in(db: Session, entity: str, category: str) -> StatusConfig | None:
+    return db.scalar(select(StatusConfig).where(StatusConfig.entity_type == entity, StatusConfig.category == category).order_by(StatusConfig.sort_order).limit(1))
+
+
+def sync_done(db: Session, obj: Any, entity: str, changed_status: bool, finish_sent: bool, was_done: bool, start_floor: date | None = None) -> None:
+    """Done and the actual dates go together. Marking it done fills the actual finish (today) and, if empty, the actual start; reopening clears the finish.
+    Typing an actual finish marks it done; clearing the finish takes it off done. Works for plan tasks and for any item with status_category and actual dates."""
+    today = date.today()
+    if changed_status:
+        if obj.status_category == "done":
+            obj.actual_finish = obj.actual_finish or today
+            obj.actual_start = obj.actual_start or (start_floor if start_floor and start_floor <= today else today)
+        elif was_done and not finish_sent:
+            obj.actual_finish = None
+    elif finish_sent:
+        if obj.actual_finish and obj.status_category != "done":
+            sc = _status_in(db, entity, "done")
+            if sc:
+                obj.status_raw, obj.status_category = sc.label, sc.category
+            obj.actual_start = obj.actual_start or (start_floor if start_floor and start_floor <= today else min(obj.actual_finish, today))
+        elif not obj.actual_finish and obj.status_category == "done":
+            sc = _status_in(db, entity, "in_progress" if obj.actual_start else "not_started")
+            if sc:
+                obj.status_raw, obj.status_category = sc.label, sc.category
+
+
 def _apply_status(db: Session, w: WorkItem, code: str) -> None:
     _apply_status_generic(db, w, "work_item", code)
 
@@ -441,8 +467,15 @@ def patch_work_item(project_id: uuid.UUID, wid: uuid.UUID, body: WorkItemPatch, 
     data.pop("after_id", None)
     for k, v in data.items():
         setattr(w, k, v)
+    was_done, prev_status = w.status_category == "done", w.status_raw
     if code:
         _apply_status(db, w, code)
+    sync_done(db, w, "work_item", bool(code) and w.status_raw != prev_status, "actual_finish" in data, was_done, w.revised_start or w.planned_start)
+    from app.core.progress import check_predecessors, refresh_parents
+
+    if w.status_category == "done" and not was_done:
+        check_predecessors(db, w)  # refused (and nothing saved) while something it waits for is still open
+    refresh_parents(db, w)
     if lists.get("responsible_user_ids") is not None:
         set_people(db, w, "responsible", lists["responsible_user_ids"], user, project)
     if lists.get("notification_user_ids") is not None:

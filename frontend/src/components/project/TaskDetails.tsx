@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Download, GripVertical, History, Maximize2, Minimize2, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Download, GripVertical, History, Maximize2, Minimize2, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
@@ -145,13 +145,37 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
     else toast.info("Sent to the project manager as a date change request. The task keeps its dates until it is approved.");
     void onChanged();
   }
+  // Done and the actual date go together: ticking a line (or choosing a done status) fills today's date; typing the date marks it done; clearing either undoes the other.
+  const flow = useMemo(() => {
+    const cols = sheet?.columns ?? [];
+    const status = cols.find((c) => c.type === "select" && /status/i.test(`${c.key} ${c.label}`)) ?? cols.find((c) => c.type === "select");
+    const actual = cols.find((c) => c.type === "date" && /actual/i.test(`${c.key} ${c.label}`)) ?? cols.find((c) => c.type === "date" && /complet|closed|done|finish/i.test(`${c.key} ${c.label}`));
+    const doneOpt = status?.options?.find((o) => GOOD.test(o));
+    const openOpt = status?.options?.find((o) => !GOOD.test(o) && !BAD.test(o) && !MID.test(o)) ?? status?.options?.find((o) => !GOOD.test(o));
+    return { status, actual, doneOpt, openOpt };
+  }, [sheet]);
+  const isDone = (r: DRow) => !!flow.status && GOOD.test(String(r.data[flow.status.key] ?? ""));
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  function linked(r: DRow, key: string, v: Val): Record<string, Val> {
+    const out: Record<string, Val> = { [key]: v };
+    const { status, actual, doneOpt, openOpt } = flow;
+    if (status && key === status.key && actual) {
+      if (GOOD.test(String(v ?? ""))) { if (!r.data[actual.key]) out[actual.key] = today(); } else if (isDone(r)) out[actual.key] = null;
+    } else if (actual && key === actual.key && status) {
+      if (v && !isDone(r) && doneOpt) out[status.key] = doneOpt;
+      else if (!v && isDone(r) && openOpt) out[status.key] = openOpt;
+    }
+    return out;
+  }
   async function save(r: DRow, key: string, v: Val) {
-    setSheet((s) => (s ? { ...s, rows: s.rows.map((x) => (x.id === r.id ? { ...x, data: { ...x.data, [key]: v } } : x)) } : s));
+    const data = linked(r, key, v);
+    setSheet((s) => (s ? { ...s, rows: s.rows.map((x) => (x.id === r.id ? { ...x, data: { ...x.data, ...data } } : x)) } : s));
     try {
-      const res = await api<{ impact: Impact | null }>(`${rowBase}/${r.id}`, { method: "PATCH", body: { data: { [key]: v } } });
+      const res = await api<{ impact: Impact | null }>(`${rowBase}/${r.id}`, { method: "PATCH", body: { data } });
       tellImpact(res?.impact);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); void load(); }
   }
+  const tick = (r: DRow) => { const st = flow.status; if (st) void save(r, st.key, isDone(r) ? (flow.openOpt ?? null) : (flow.doneOpt ?? null)); };
   async function add(afterId?: string) {
     try {
       const r = await api<DRow>(`${base}/rows`, { method: "POST", body: { data: {}, ...(afterId ? { after_id: afterId } : {}) } });
@@ -246,6 +270,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                       <td className="sticky left-0 z-[2] border-b border-r border-line/60 bg-inherit py-2 pl-2 text-caption tabular-nums text-fg-subtle">
                         <span className="flex items-center gap-0.5">
                           {canWrite && !filtering ? <span draggable aria-label="Drag to reorder" title="Drag to reorder" onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; dragRef.current = r.id; setDrag(r.id); }} onDragEnd={() => { dragRef.current = null; setDrag(null); setOver(null); }} className="grid size-5 cursor-grab place-items-center rounded opacity-0 transition-opacity active:cursor-grabbing group-hover:opacity-100"><GripVertical className="size-4" aria-hidden="true" /></span> : <span className="size-5" />}
+                          {flow.status && flow.doneOpt && (canWrite || mineRow(r)) && <button type="button" onClick={() => tick(r)} aria-pressed={isDone(r)} aria-label={isDone(r) ? `Mark line ${i + 1} as not done` : `Mark line ${i + 1} as done`} title={isDone(r) ? "Done: click to reopen" : "Mark done and fill today's date"} className={cn("grid size-5 shrink-0 place-items-center rounded-full border transition-colors", isDone(r) ? "border-success bg-success text-white" : "border-line-strong text-transparent hover:border-success hover:text-success")}><Check className="size-3" aria-hidden="true" /></button>}
                           {i + 1}</span>
                       </td>
                       {sheet.columns.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis && !(mineRow(r) && c.type !== "person")} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}

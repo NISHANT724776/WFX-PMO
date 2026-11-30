@@ -21,12 +21,11 @@ def test_my_tasks_groups_by_due_date_across_projects_and_respects_access(client,
     assert r.status_code == 200, r.text
     d = r.json()
     by = {i["title"]: i for i in d["items"]}
-    assert set(by) == {"Late one", "Soon one", "Far one", "Undated one"}  # not other people's tasks, not a project I cannot open
+    assert set(by) == {"Late one", "Far one", "Undated one"}  # work he only follows ("Soon one") is not in My tasks;  # not other people's tasks, not a project I cannot open
     assert by["Late one"]["bucket"] == "overdue" and by["Late one"]["days_late"] > 0 and "responsible" in by["Late one"]["roles"]
-    assert by["Soon one"]["bucket"] == "upcoming" and "notification" in by["Soon one"]["roles"]
     assert by["Far one"]["bucket"] == "later" and by["Undated one"]["bucket"] == "nodate"
-    assert d["counts"] == {"overdue": 1, "today": 0, "upcoming": 1, "later": 1, "nodate": 1} and d["total"] == 4
-    assert [i["bucket"] for i in d["items"]] == ["overdue", "upcoming", "later", "nodate"]  # soonest first
+    assert d["counts"] == {"overdue": 1, "today": 0, "upcoming": 0, "later": 1, "nodate": 1} and d["total"] == 3
+    assert [i["bucket"] for i in d["items"]] == ["overdue", "later", "nodate"]  # soonest first
     assert all(i["project"]["code"] for i in d["items"])
     # closing a task takes it off the list unless done tasks are asked for
     client.patch(f"{API}/projects/{p1['id']}/work-items/{late['id']}", json={"status": "done"}, headers=admin)
@@ -46,3 +45,54 @@ def test_email_status_and_test_endpoint_are_admin_only_and_report_the_result(cli
     plain = _login(client, "plain.mt@x.example")
     assert client.get(f"{API}/notifications/email-status", headers=plain).status_code == 403
     assert client.post(f"{API}/notifications/test-email", json={"to": "a@b.example"}, headers=plain).status_code == 403
+
+
+def test_done_and_the_actual_dates_go_together(client, admin):
+    p, _, _ = _project(client, admin, "dn1", with_locations=False)
+    today = date.today().isoformat()
+    t = _task(client, admin, p, "Finish me", planned_start=(date.today() - timedelta(days=5)).isoformat(), planned_finish=today)
+    url = f"{API}/projects/{p['id']}/work-items/{t['id']}"
+    # ticking it done fills the actual finish with today, and the actual start from the plan
+    r = client.patch(url, json={"status": "done"}, headers=admin).json()
+    assert r["status_category"] == "done" and r["actual_finish"] == today and r["actual_start"]
+    # taking it off done clears the finish again
+    r = client.patch(url, json={"status": "not_started"}, headers=admin).json()
+    assert r["status_category"] != "done" and r["actual_finish"] is None
+    # typing an actual finish marks it done
+    r = client.patch(url, json={"actual_finish": today}, headers=admin).json()
+    assert r["status_category"] == "done" and r["actual_start"]
+    # clearing the finish takes it off done
+    r = client.patch(url, json={"actual_finish": None}, headers=admin).json()
+    assert r["status_category"] != "done"
+
+
+def test_progress_flows_up_and_a_task_waits_for_what_it_depends_on(client, admin):
+    p, _, _ = _project(client, admin, "fl1", with_locations=False)
+    base = f"{API}/projects/{p['id']}"
+    ms = _task(client, admin, p, "Milestone A", kind="milestone")
+    t1 = _task(client, admin, p, "Task one", parent_id=ms["id"])
+    t2 = _task(client, admin, p, "Task two", parent_id=ms["id"])
+    get = lambda i: next(x for x in client.get(f"{base}/work-items?size=200", headers=admin).json()["items"] if x["id"] == i["id"])
+    # a task cannot be completed while the task it waits for is open
+    assert client.post(f"{base}/work-items/{t2['id']}/dependencies", json={"predecessor_id": t1["id"]}, headers=admin).status_code == 201
+    r = client.patch(f"{base}/work-items/{t2['id']}", json={"status": "done"}, headers=admin)
+    assert r.status_code == 422 and "Task one" in r.text
+    assert get(t2)["status_category"] != "done"
+    # finishing the first starts its milestone; finishing both completes the milestone, with dates filled
+    assert client.patch(f"{base}/work-items/{t1['id']}", json={"status": "done"}, headers=admin).status_code == 200
+    assert get(ms)["status_category"] == "in_progress"
+    assert client.patch(f"{base}/work-items/{t2['id']}", json={"status": "done"}, headers=admin).status_code == 200
+    m = get(ms)
+    assert m["status_category"] == "done" and m["actual_finish"]
+    # reopening a task reopens the milestone
+    assert client.patch(f"{base}/work-items/{t2['id']}", json={"status": "in_progress"}, headers=admin).status_code == 200
+    assert get(ms)["status_category"] == "in_progress"
+    # detail lines drive the task: all lines done -> task done
+    cols = [{"key": "item", "label": "Item", "type": "text"}, {"key": "status", "label": "Status", "type": "select", "options": ["Open", "Done"]}]
+    assert client.put(f"{base}/work-items/{t1['id']}/details", json={"title": "Lines", "columns": cols}, headers=admin).status_code == 200
+    r1 = client.post(f"{base}/work-items/{t1['id']}/details/rows", json={"data": {"item": "a", "status": "Open"}}, headers=admin).json()
+    r2 = client.post(f"{base}/work-items/{t1['id']}/details/rows", json={"data": {"item": "b", "status": "Open"}}, headers=admin).json()
+    assert client.patch(f"{base}/work-items/{t1['id']}/details/rows/{r1['id']}", json={"data": {"status": "Done"}}, headers=admin).status_code == 200
+    assert get(t1)["status_category"] == "in_progress"
+    assert client.patch(f"{base}/work-items/{t1['id']}/details/rows/{r2['id']}", json={"data": {"status": "Done"}}, headers=admin).status_code == 200
+    assert get(t1)["status_category"] == "done" and get(t1)["actual_finish"]

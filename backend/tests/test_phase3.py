@@ -83,7 +83,7 @@ def test_work_item_lifecycle_and_baseline_is_not_editable(client, admin):
     assert bad.status_code == 422
     # done is a status; the actual finish is a separate fact and is NOT invented
     done = client.patch(f"{API}/projects/{pid}/work-items/{wid}", json={"status": "done"}, headers=admin).json()
-    assert done["status_category"] == "done" and done["actual_finish"] is None and not done["is_overdue"]
+    assert done["status_category"] == "done" and done["actual_finish"] and not done["is_overdue"]
     audit = get(client, admin, f"/audit-logs?entity_type=work_item&entity_id={wid}")["items"]
     assert {"create", "update"} <= {a["action"] for a in audit}
     assert client.delete(f"{API}/projects/{pid}/work-items/{wid}", headers=admin).status_code == 204

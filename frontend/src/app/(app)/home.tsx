@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import HomeDashboard from "@/components/insights/HomeDashboard";
 import ProjectsList from "@/components/projects/ProjectsList";
-import Workspace from "@/components/workspace/Workspace";
 import { ErpFlow } from "@/components/illustrations";
 import { Badge, CountUp, PageHeader } from "@/components/ui";
 import { fmt } from "@/lib/plan";
@@ -24,9 +23,9 @@ export default function Home() {
   const [counts, setCounts] = useState<Record<string, number | null>>({});
   const [projects, setProjects] = useState<Row[]>([]);
   const [customers, setCustomers] = useState<Row[]>([]);
-  type View = "Workspace" | "Overview" | "Dashboard";
-  const [view, setViewState] = useState<View>("Workspace");
-  useEffect(() => { try { const v = window.localStorage.getItem("wfx_home_view"); if (v === "Dashboard" || v === "Overview" || v === "Workspace") setViewState(v); } catch { /* optional */ } }, []);
+  type View = "Overview" | "Dashboard";
+  const [view, setViewState] = useState<View>("Overview");
+  useEffect(() => { try { const v = window.localStorage.getItem("wfx_home_view"); if (v === "Dashboard" || v === "Overview") setViewState(v); } catch { /* optional */ } }, []);
   const setView = (v: View) => { setViewState(v); try { window.localStorage.setItem("wfx_home_view", v); } catch { /* optional */ } };
 
   useEffect(() => {
@@ -45,10 +44,10 @@ export default function Home() {
       {!(view === "Overview" && can("projects:read")) && <PageHeader title={first ? `Welcome back, ${first}` : "Home"} subtitle={`Signed in as ${me?.email}`} />}
       {can("projects:read") && (
         <div className="mx-auto mb-5 flex w-full max-w-[1400px]"><div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Home views">
-          {(["Workspace", "Overview", "Dashboard"] as const).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => setView(t)} className={`rounded-md px-3 py-1 text-sm transition-colors duration-150 ${view === t ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{t}</button>)}
+          {(["Overview", "Dashboard"] as const).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => setView(t)} className={`rounded-md px-3 py-1 text-sm transition-colors duration-150 ${view === t ? "bg-surface font-medium text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{t}</button>)}
         </div></div>
       )}
-      {view === "Workspace" && can("projects:read") ? <Workspace /> : view === "Dashboard" && can("projects:read") ? <HomeDashboard /> : view === "Overview" && can("projects:read") ? <ProjectsList /> : <>
+      {view === "Dashboard" && can("projects:read") ? <HomeDashboard /> : view === "Overview" && can("projects:read") ? <ProjectsList /> : <>
       <div className="wfx-enter mb-6 flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950 via-blue-950 to-blue-800 px-6 py-5 text-white shadow-sm">
         <div className="max-w-md">
           <div className="text-xs font-medium uppercase tracking-wider text-blue-200">ERP implementation tracker</div>

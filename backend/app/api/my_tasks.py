@@ -33,8 +33,9 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
              db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     today = as_of or date.today()
     allowed = accessible_project_ids(db, user)
-    mine = or_(WorkItem.responsible_user_id == user.id, WorkItem.notification_user_id == user.id,
-               WorkItem.id.in_(select(WorkItemPerson.work_item_id).where(WorkItemPerson.user_id == user.id)),
+    # "My tasks" is only what is mine to do: I am the responsible person or an assignee. Work I merely follow (notification user) stays out of it.
+    mine = or_(WorkItem.responsible_user_id == user.id,
+               WorkItem.id.in_(select(WorkItemPerson.work_item_id).where(WorkItemPerson.user_id == user.id, WorkItemPerson.kind == "responsible")),
                WorkItem.id.in_(select(WorkItemAssignee.work_item_id).where(WorkItemAssignee.user_id == user.id)))
     stmt = select(WorkItem, Project).join(Project, Project.id == WorkItem.project_id).where(mine)
     if allowed is not None:
@@ -47,7 +48,7 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
     ids = [w.id for w, _ in rows]
     roles: dict[uuid.UUID, set[str]] = {i: set() for i in ids}
     if ids:
-        for wid, kind in db.execute(select(WorkItemPerson.work_item_id, WorkItemPerson.kind).where(WorkItemPerson.work_item_id.in_(ids), WorkItemPerson.user_id == user.id)):
+        for wid, kind in db.execute(select(WorkItemPerson.work_item_id, WorkItemPerson.kind).where(WorkItemPerson.work_item_id.in_(ids), WorkItemPerson.user_id == user.id, WorkItemPerson.kind == "responsible")):
             roles[wid].add(kind)
         for wid in db.scalars(select(WorkItemAssignee.work_item_id).where(WorkItemAssignee.work_item_id.in_(ids), WorkItemAssignee.user_id == user.id)):
             roles[wid].add("assigned")
@@ -67,7 +68,7 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
         if str(w.id) in hidden[p.id]:
             continue
         a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, p.delay_grace_days or 0)
-        r = roles[w.id] or ({"responsible"} if w.responsible_user_id == user.id else {"notification"})
+        r = roles[w.id] or {"responsible"}
         items.append({
             "id": str(w.id), "title": w.title, "kind": w.kind, "parent_id": str(w.parent_id) if w.parent_id else None,
             "project": {"id": str(p.id), "code": p.code, "name": p.name}, "phase_name": phases.get(w.phase_id),
