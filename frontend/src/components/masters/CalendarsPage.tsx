@@ -90,24 +90,47 @@ function HolidayDrawer({ cal, date, existing, customers, locations, canEdit, onC
   );
 }
 
+/** Reads a Google Calendar export (.ics): every all-day event becomes a holiday row. Nothing leaves the browser. */
+function icsToCsv(ics: string, type: "PUBLIC" | "LOCATION", locationCode: string): string {
+  const text = ics.replace(/\r?\n[ \t]/g, ""); // folded lines are joined
+  const rows: string[] = ["date,name,type,customer_code,location_code"];
+  for (const block of text.split("BEGIN:VEVENT").slice(1)) {
+    const start = /DTSTART[^:\n]*:(\d{4})(\d{2})(\d{2})/.exec(block);
+    const name = /SUMMARY[^:\n]*:(.*)/.exec(block)?.[1]?.trim().replace(/\\,/g, ",").replace(/\\;/g, ";");
+    if (!start || !name) continue;
+    rows.push(`${start[1]}-${start[2]}-${start[3]},"${name.replace(/"/g, '""')}",${type},,${type === "LOCATION" ? locationCode : ""}`);
+  }
+  return rows.join("\n") + "\n";
+}
+
 type Preview = { rows: { line: number; date: string | null; name: string | null; type: string; status: "ok" | "duplicate" | "error"; note: string | null }[]; summary: { ok: number; duplicate: number; error: number } };
-function CsvDialog({ cal, onClose, onSaved }: { cal: CalendarFull; onClose: () => void; onSaved: (c: CalendarFull) => void }) {
+function CsvDialog({ cal, locations, onClose, onSaved }: { cal: CalendarFull; locations: Row[]; onClose: () => void; onSaved: (c: CalendarFull) => void }) {
   const toast = useToast();
   const [text, setText] = useState("date,name,type,customer_code,location_code\n");
   const [prev, setPrev] = useState<Preview | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async (dry: boolean) => {
+  const [gLoc, setGLoc] = useState("");
+  const run = async (dry: boolean, csv = text) => {
     setBusy(true); setErr(null);
     try {
-      const r = await api<Preview & { calendar?: CalendarFull }>(`/calendars/${cal.id}/holidays/import-csv`, { method: "POST", body: { version: cal.version, csv: text, dry_run: dry } });
+      const r = await api<Preview & { calendar?: CalendarFull }>(`/calendars/${cal.id}/holidays/import-csv`, { method: "POST", body: { version: cal.version, csv, dry_run: dry } });
       if (dry) setPrev(r); else { toast.success(`${r.summary.ok} holiday${r.summary.ok === 1 ? "" : "s"} imported`); if (r.calendar) onSaved(r.calendar); onClose(); }
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not read the CSV"); } finally { setBusy(false); }
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Import holidays from CSV" description="Columns: date (YYYY-MM-DD), name, and optionally type, customer_code, location_code. Check the preview before importing." className="max-w-3xl">
+      <DialogContent title="Import holidays (Google Calendar or CSV)" description="Columns: date (YYYY-MM-DD), name, and optionally type, customer_code, location_code. Check the preview before importing." className="max-w-3xl">
         <div className="space-y-3">
+          <div className="rounded-card border border-line bg-surface-2/60 p-3">
+            <p className="text-small font-medium">From Google Calendar, by location</p>
+            <p className="mt-0.5 text-caption text-fg-muted">In Google Calendar open the holiday calendar of the country (or any calendar), choose Settings, then Export or the iCal address, and pick the downloaded .ics file here. Choose which location the holidays belong to.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="w-64"><Combobox value={gLoc} onValueChange={setGLoc} placeholder="Location (or everyone)" searchPlaceholder="Search locations" options={[{ value: "", label: "Everyone (public holidays)" }, ...locations.map((l) => ({ value: String(l.code), label: `${l.name} (${l.code})` }))]} /></div>
+              <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-ctl border border-line-strong bg-surface px-3 text-small font-medium shadow-soft hover:bg-surface-2 focus-within:shadow-glow"><FileUp className="size-4" aria-hidden="true" />Choose a Google Calendar (.ics) file
+                <input type="file" accept=".ics,text/calendar" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; const csv = icsToCsv(await f.text(), gLoc ? "LOCATION" : "PUBLIC", gLoc); setText(csv); setPrev(null); await run(true, csv); }} /></label>
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-ctl border border-line-strong bg-surface px-3 text-small font-medium shadow-soft hover:bg-surface-2 focus-within:shadow-glow"><FileUp className="size-4" aria-hidden="true" />Choose a CSV file
               <input type="file" accept=".csv,text/csv" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setText(await f.text()); setPrev(null); } }} /></label>
@@ -331,7 +354,7 @@ export default function CalendarsPage({ embedded }: { embedded?: boolean } = {})
       </div>
 
       {drawer && cal && <HolidayDrawer cal={cal} date={drawer.date} existing={drawer.existing} customers={customers} locations={locations} canEdit={canEdit} onClose={() => setDrawer(null)} onSaved={applyCal} />}
-      {dialog === "csv" && cal && <CsvDialog cal={cal} onClose={() => setDialog(null)} onSaved={applyCal} />}
+      {dialog === "csv" && cal && <CsvDialog cal={cal} locations={locations} onClose={() => setDialog(null)} onSaved={applyCal} />}
       {dialog === "bulk" && cal && <BulkDialog cal={cal} onClose={() => setDialog(null)} onSaved={applyCal} />}
       {dialog === "new" && <SimpleDialog title="New calendar" description="Starts with Saturday and Sunday off. Change that after creating it." initial={{ name: "" }} confirm="Create" onClose={() => setDialog(null)}
         onSubmit={async (v) => { const c = await api<CalendarFull>("/calendars", { method: "POST", body: { name: v.name, description: v.description || null } }); toast.success("Calendar created"); await loadList(c.id); }} />}
