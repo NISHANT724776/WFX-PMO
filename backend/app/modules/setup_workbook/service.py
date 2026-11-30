@@ -124,7 +124,7 @@ def _get(d: dict, col: str) -> Any:
 
 
 # ------------------------------------------------------------------------------------------------ parse and check
-def parse(db: Session, grids: list, mrep: dict | None) -> dict:
+def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) -> dict:
     """Reads every sheet, checks it against the database and against this same file, and returns what would be created plus the issues."""
     P: dict[str, Any] = {"issues": [], "users": [], "team": None, "calendar": None, "project": None, "milestones": [], "tasks": [], "deps": [], "found": {}, "rules": [], "approvals": [], "grids": []}
     add = lambda sev, sheet, row, col, msg: P["issues"].append({"severity": sev, "sheet": sheet, "row": row, "column": col, "message": msg})  # noqa: E731
@@ -138,8 +138,14 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
                         out |= {_n(r["values"].get("code")), _n(r["values"].get("name"))}
         return out - {""}
 
+    lenient = bool(_s((cfg or {}).get("project_name")))  # set up from the screen: people must already exist, an unknown name is only left unassigned
+    sev_p = "warning" if lenient else "error"
+
     # ---- users
     rows, P["found"]["Users"] = table(grids, "Users")
+    if rows and lenient:
+        add("warning", "Users", rows[0]["_row"], None, "The Users sheet is ignored: people must already be in the system. Add them under Users and access.")
+        rows = []
     emails_in_file: dict[str, dict] = {}
     for r in rows:
         em, nm = _s(_get(r, "E-mail")).lower(), _s(_get(r, "Name"))
@@ -203,13 +209,13 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
                 continue
             em = person(who)
             if em is None:
-                add("error", "Team", r["_row"], "Person", f"'{who}' is not a known user. Add them to the Users sheet, or use an existing user's e-mail.")
+                add(sev_p, "Team", r["_row"], "Person", f"'{who}' is not a user in the system yet, so they are left out of the team. Add them under Users and access, then set the hierarchy from the project.")
                 continue
             if lv not in levels:
                 levels.append(lv)
             members.append({"level": lv, "email": em, "reports_to": person(rep) if rep else None, "reports_text": rep, "_row": r["_row"]})
             if rep and members[-1]["reports_to"] is None:
-                add("error", "Team", r["_row"], "Reports to", f"'{rep}' is not a known user.")
+                add(sev_p, "Team", r["_row"], "Reports to", f"'{rep}' is not a user in the system yet, so it is left unassigned. Add them under Users and access, then assign later.")
         P["team"] = {"name": next(iter(names)) if len(names) == 1 else "", "levels": levels, "members": members}
 
     # ---- calendar
@@ -241,6 +247,21 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
 
     # ---- project
     rows, P["found"]["Project"] = table(grids, "Project")
+    cfg = cfg or {}
+    pname, pcust = _s(cfg.get("project_name")), _s(cfg.get("customer"))
+    if pname:  # typed on the screen: the project is made from this name, the Project sheet becomes optional
+        if not rows:
+            rows = [{"_row": 0}]
+            P["found"]["Project"] = True
+        rows[0]["name"] = pname
+        if pcust:
+            rows[0]["customer"] = pcust
+        if not _s(rows[0].get("code")):
+            old = db.scalar(select(Project).where(func.lower(Project.name) == pname.lower()))
+            if old is not None:
+                rows[0]["code"] = old.code
+                if not _s(rows[0].get("customer")):
+                    rows[0]["customer"] = db.get(Customer, old.customer_id).code
     if len(rows) > 1:
         add("error", "Project", rows[1]["_row"], None, "The Project sheet needs exactly one row: one workbook sets up one project.")
     if rows:
@@ -281,7 +302,8 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
         if pr["status"] not in PROJECT_STATUS:
             add("error", "Project", r["_row"], "Status", f"Status must be one of: {', '.join(PROJECT_STATUS)}.")
         if pr["owner"] and person(pr["owner"]) is None:
-            add("error", "Project", r["_row"], "Owner", f"Owner '{pr['owner']}' is not a known user.")
+            add(sev_p, "Project", r["_row"], "Owner", f"Owner '{pr['owner']}' is not a user in the system yet, so the project starts without an owner.")
+            pr["owner"] = ""
         if pr["team"] and not (P["team"] and _n(P["team"]["name"]) == _n(pr["team"])) and db.scalar(select(HierarchyTeam.id).where(func.lower(HierarchyTeam.name) == pr["team"].lower())) is None:
             add("error", "Project", r["_row"], "Team", f"Team '{pr['team']}' does not exist and is not on the Team sheet.")
         if pr["calendar"] and not (P["calendar"] and _n(P["calendar"]["name"]) == _n(pr["calendar"])) and db.scalar(select(Calendar.id).where(func.lower(Calendar.name) == pr["calendar"].lower())) is None:
@@ -331,7 +353,7 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
             for x in _list(_get(r, col)):
                 em = person(x)
                 if em is None:
-                    add("error", "Tasks", r["_row"], col, f"'{x}' is not a known user.")
+                    add(sev_p, "Tasks", r["_row"], col, f"'{x}' is not a user in the system yet, so it is left unassigned. Add them under Users and access, then assign later.")
                 else:
                     target.append(em)
         s, f = _date(_get(r, "Start")), _date(_get(r, "Finish"))
@@ -454,7 +476,7 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
         who = _s(_get(r, "Responsibility"))
         em = person(who) if who else None
         if who and em is None:
-            add("error", "Details", r["_row"], "Responsibility", f"'{who}' is not a known user.")
+            add(sev_p, "Details", r["_row"], "Responsibility", f"'{who}' is not a user in the system yet, so it is left unassigned. Add them under Users and access, then assign later.")
         pl, ac = _date(_get(r, "Planned date")), _date(_get(r, "Actual date"))
         for col, v, d in (("Planned date", _get(r, "Planned date"), pl), ("Actual date", _get(r, "Actual date"), ac)):
             if v not in (None, "", "-") and d is None:
@@ -567,7 +589,7 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
         own = _s(_get(r, "Owner"))
         em = person(own) if own else None
         if own and em is None:
-            add("error", "Register", r["_row"], "Owner", f"'{own}' is not a known user.")
+            add(sev_p, "Register", r["_row"], "Owner", f"'{own}' is not a user in the system yet, so it is left unassigned. Add them under Users and access, then assign later.")
         lv = {}
         for col in ("Impact", "Likelihood"):
             v = _s(_get(r, col)).lower()
@@ -620,7 +642,7 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
         for x in _list(_get(r, "Tell")):
             em = person(x)
             if em is None:
-                add("error", "Rules", r["_row"], "Tell", f"'{x}' is not a known user.")
+                add(sev_p, "Rules", r["_row"], "Tell", f"'{x}' is not a user in the system yet, so it is left unassigned. Add them under Users and access, then assign later.")
             else:
                 tell.append(em)
         if act == "notify" and not tell:
@@ -636,7 +658,7 @@ def parse(db: Session, grids: list, mrep: dict | None) -> dict:
         if len(hit) != 1:
             add("error", "Approvals", r["_row"], "Task", f"'{tk}' " + ("is not on the Tasks sheet." if not hit else "matches more than one task; give each a unique name."))
         elif em is None:
-            add("error", "Approvals", r["_row"], "Approver", f"'{who}' is not a known user." if who else "Each request needs an approver.")
+            add(sev_p if who else "error", "Approvals", r["_row"], "Approver", f"'{who}' is not a user in the system yet, so no approval is asked." if who else "Each request needs an approver.")
         else:
             P["approvals"].append({"task": hit[0], "approver": em, "note": _s(_get(r, "Note")) or None})
     return P
@@ -727,7 +749,7 @@ def analyze(db: Session, user: User, filename: str, data: bytes, cfg: dict | Non
     grids = masters.load_grids(filename, data)
     mrep = masters.public(masters.analyze(db, filename, data, _mcfg(cfg, grids)))
     entity_sheets = [s for s in mrep["sheets"] if s["entity"]]
-    P = parse(db, grids, mrep)
+    P = parse(db, grids, mrep, cfg)
     blocking: list[str] = []
     if mrep.get("blocking"):
         blocking.append("The master data sheets have problems to fix first: " + "; ".join(mrep["blocking"][:2]))
@@ -776,7 +798,7 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
     if rep["masters"]["needs_commit"]:  # a master sheet whose rows all exist already needs no saving
         result["masters"] = masters.commit(db, user, filename, data, _mcfg(cfg, grids))  # saved on its own; harmless and reusable if the rest fails
     grids = masters.load_grids(filename, data)
-    P = parse(db, grids, None)
+    P = parse(db, grids, None, cfg)
     if any(i["severity"] == "error" for i in P["issues"]):  # references to masters just created now resolve from the database
         raise SetupError("Problems remain: " + "; ".join(i["message"] for i in P["issues"][:3]))
     try:

@@ -2,11 +2,11 @@
 
 import { CheckCircle2, Download, FileSpreadsheet, KeyRound, Upload } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { ApiError, apiForm, downloadFile, rawFetch, saveBlob } from "@/lib/api";
+import { api, ApiError, apiForm, downloadFile, rawFetch, saveBlob } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
 type Issue = { severity: string; sheet: string | null; row: number | null; column: string | null; message: string };
@@ -22,6 +22,11 @@ export default function SetupWorkbook() {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [pname, setPname] = useState("");
+  const [customer, setCustomer] = useState("");
+  const [customers, setCustomers] = useState<{ id: string; code: string; name: string }[]>([]);
+  useEffect(() => { api<{ items: { id: string; code: string; name: string }[] }>("/customers?size=200").then((r) => setCustomers(r.items)).catch(() => {}); }, []);
+  const cfg = () => ({ project_name: pname.trim() || undefined, customer: customer || undefined });
   const [rep, setRep] = useState<Rep | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState<"" | "preview" | "commit">("");
@@ -51,8 +56,8 @@ export default function SetupWorkbook() {
     if (!file) return;
     setBusy(kind); setErr(null);
     try {
-      if (kind === "preview") { setRep(await apiForm<Rep>("/setup-workbook/preview", file, {})); setDone(null); }
-      else { setDone(await apiForm<Done>("/setup-workbook/commit", file, {})); setRep(null); toast.success("Everything was created."); }
+      if (kind === "preview") { setRep(await apiForm<Rep>("/setup-workbook/preview", file, cfg())); setDone(null); }
+      else { setDone(await apiForm<Done>("/setup-workbook/commit", file, cfg())); setRep(null); toast.success("Everything was created."); }
     } catch (e) { setErr(e instanceof Error ? e.message : "Something went wrong"); } finally { setBusy(""); }
   }
   const pick = (f: File | null) => { setFile(f); setRep(null); setDone(null); setErr(null); };
@@ -63,6 +68,18 @@ export default function SetupWorkbook() {
       <section className="rounded-card border-[1.5px] border-card-edge bg-lavender-soft p-5">
         <h2 className="text-h3 font-semibold text-primary">Set up everything from one Excel file</h2>
         <p className="mt-1 text-body text-fg">Masters, users, the team, the working calendar, the project, milestones, tasks with owners and dates, and dependencies. Dates, notices, access and dashboards are calculated for you.</p>
+        <p className="mt-1 text-small text-fg-muted">People must already be in the system. A name or e-mail that is not a user is left unassigned (listed after the check), and the hierarchy and assignments can be set later from the project.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-small font-medium">Project name
+            <input value={pname} onChange={(e) => setPname(e.target.value)} placeholder="e.g. KS Fashion ERP rollout" className="mt-1 h-10 w-full rounded-ctl border-[1.5px] border-line-strong bg-surface px-3 text-body font-normal outline-none focus:border-brand" />
+          </label>
+          <label className="text-small font-medium">Customer <span className="font-normal text-fg-muted">(if the file does not name it)</span>
+            <select value={customer} onChange={(e) => setCustomer(e.target.value)} className="mt-1 h-10 w-full rounded-ctl border-[1.5px] border-line-strong bg-surface px-3 text-body font-normal">
+              <option value="">From the file</option>
+              {customers.map((c) => <option key={c.id} value={c.code}>{c.name} ({c.code})</option>)}
+            </select>
+          </label>
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => void downloadFile("/setup-workbook/template", "WFX_Setup_Workbook_Template.xlsx").catch((e) => toast.error(e instanceof Error ? e.message : "Could not download"))}><Download className="size-4" aria-hidden />Download the template</Button>
           <input ref={input} type="file" accept=".xlsx,.xlsm" className="sr-only" aria-label="Choose the filled workbook" onChange={(e) => pick(e.target.files?.[0] ?? null)} />

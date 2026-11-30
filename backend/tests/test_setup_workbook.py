@@ -191,3 +191,24 @@ def test_rules_approvals_and_updating_an_existing_project(client, admin):
     # a third run changes nothing more (rules, risks and approvals are not duplicated)
     o3 = _post(client, admin, "commit", _wb(upd)).json()
     assert o3["calculated"]["rules"] == 0 and o3["calculated"]["register_items"] == 0 and o3["calculated"]["approvals"] == 0 and o3["calculated"]["tasks_created"] == 0
+
+
+def test_screen_flow_name_typed_people_must_exist_unknown_left_unassigned(client, admin):
+    sheets = {
+        "Customers": GOOD["Customers"],
+        "Users": GOOD["Users"],  # ignored in this flow: nobody is created from it
+        "Milestones": [["Milestone"], ["Blueprint"]],
+        "Tasks": [["Milestone", "Task", "Responsible"], ["Blueprint", "Collect", "ghost@setup.example"], ["Blueprint", "Sign", ""]],
+    }
+    cfg = '{"project_name": "Typed name project", "customer": "ACME"}'
+    r = client.post(f"{API}/setup-workbook/preview", files={"file": ("s.xlsx", _wb(sheets), "application/octet-stream")}, data={"config": cfg}, headers=admin)
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    assert rep["can_commit"], rep["blocking"]
+    msgs = " | ".join(i["message"] for i in rep["issues"] if i["severity"] == "warning")
+    assert "ghost@setup.example" in msgs and "Users sheet is ignored" in msgs
+    r = client.post(f"{API}/setup-workbook/commit", files={"file": ("s.xlsx", _wb(sheets), "application/octet-stream")}, data={"config": cfg}, headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["project"]["name"] == "Typed name project"
+    with SessionLocal() as db:
+        assert db.scalar(select(User.id).where(User.email == "nishant@setup.example")) is None
