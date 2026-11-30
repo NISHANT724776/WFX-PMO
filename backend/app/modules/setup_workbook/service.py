@@ -132,7 +132,39 @@ def _slug(name: str, used: set[str]) -> str:
     return code
 
 
-def prepare(db: Session, filename: str, data: bytes, cfg: dict | None) -> bytes:
+def _as_setup(filename: str, data: bytes, cfg: dict | None) -> tuple[bytes, dict]:
+    """A tracker workbook (a master sheet of events over Planned/Actual date pairs, plus other tabs) is turned into a setup workbook on the spot, so the
+    tracker itself can be uploaded. A file that already has setup sheets is left alone."""
+    cfg = dict(cfg or {})
+    if not filename.lower().endswith(".xlsx"):
+        return data, cfg
+    import openpyxl
+
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True)
+        names = {_n(x) for x in wb.sheetnames}
+        wb.close()
+    except Exception:  # noqa: BLE001 - an unreadable file is reported by the normal reader
+        return data, cfg
+    ours = {_n(x) for x in SHEETS} | {_n(teggra_template.SHEET)}
+    if names & ours or any(x.startswith("grid") for x in names):
+        return data, cfg
+    from app.modules.setup_workbook import tracker
+
+    try:
+        out, _rep = tracker.convert_bytes(data)
+    except tracker.TrackerError:
+        return data, cfg
+    cfg["tracker"] = True  # people named in a tracker are placeholders: only those that already exist are used, the rest are left unassigned
+    return out, cfg
+
+
+def prepare(db: Session, filename: str, data: bytes, cfg: dict | None) -> tuple[bytes, dict]:
+    data, cfg = _as_setup(filename, data, cfg)
+    return _add_masters(db, filename, data, cfg), cfg
+
+
+def _add_masters(db: Session, filename: str, data: bytes, cfg: dict | None) -> bytes:
     """When the project is set up from the screen (a project name was typed), products and locations named on the Tasks sheet that are not masters
     yet are added to the workbook as Products / Locations rows, so ONE sheet is enough to build the project with its masters."""
     if not _s((cfg or {}).get("project_name")) or not filename.lower().endswith(".xlsx"):
@@ -199,7 +231,7 @@ def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) 
                         out |= {_n(r["values"].get("code")), _n(r["values"].get("name"))}
         return out - {""}
 
-    lenient = bool(_s((cfg or {}).get("project_name")))  # set up from the screen: people must already exist, an unknown name is only left unassigned
+    lenient = bool(_s((cfg or {}).get("project_name"))) or bool((cfg or {}).get("tracker"))  # set up from the screen: people must already exist, an unknown name is only left unassigned
     sev_p = "warning" if lenient else "error"
 
     # ---- users
@@ -811,8 +843,7 @@ def _mcfg(cfg: dict, grids: list | None = None) -> dict:
 
 
 def analyze(db: Session, user: User, filename: str, data: bytes, cfg: dict | None = None) -> dict[str, Any]:
-    cfg = cfg or {}
-    data = prepare(db, filename, data, cfg)
+    data, cfg = prepare(db, filename, data, cfg)
     grids = masters.load_grids(filename, data)
     mrep = masters.public(masters.analyze(db, filename, data, _mcfg(cfg, grids)))
     entity_sheets = [s for s in mrep["sheets"] if s["entity"]]
@@ -856,8 +887,7 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
     from app.core.whatsapp import clean_number
     from app.db.base import utcnow
 
-    cfg = cfg or {}
-    data = prepare(db, filename, data, cfg)
+    data, cfg = prepare(db, filename, data, cfg)
     grids = masters.load_grids(filename, data)
     rep = analyze(db, user, filename, data, cfg)
     if not rep["can_commit"]:

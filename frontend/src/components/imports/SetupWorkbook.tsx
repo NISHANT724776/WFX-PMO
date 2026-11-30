@@ -68,7 +68,7 @@ export default function SetupWorkbook() {
       <section className="rounded-card border-[1.5px] border-card-edge bg-lavender-soft p-5">
         <h2 className="text-h3 font-semibold text-primary">Set up everything from one Excel file</h2>
         <p className="mt-1 text-body text-fg">Masters, users, the team, the working calendar, the project, milestones, tasks with owners and dates, and dependencies. Dates, notices, access and dashboards are calculated for you.</p>
-        <p className="mt-1 text-small text-fg-muted">People must already be in the system. A name or e-mail that is not a user is left unassigned (listed after the check), and the hierarchy and assignments can be set later from the project.</p>
+        <p className="mt-1 text-small text-fg-muted">People must already be in the system. A name or e-mail that is not a user is left unassigned (listed after the check), and the hierarchy and assignments can be set later from the project. A tracker workbook (a master sheet with Planned and Actual dates per product, such as the Tegra tracker) can be chosen as it is: it is converted for you.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-small font-medium">Project name
             <input value={pname} onChange={(e) => setPname(e.target.value)} placeholder="e.g. KS Fashion ERP rollout" className="mt-1 h-10 w-full rounded-ctl border-[1.5px] border-line-strong bg-surface px-3 text-body font-normal outline-none focus:border-brand" />

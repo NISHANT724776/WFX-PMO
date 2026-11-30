@@ -43,3 +43,12 @@ def test_tegra_tracker_converts_previews_and_imports(client, admin):
     s = client.get(f"{API}/projects/{pid}/summary", headers=admin).json()
     assert s["counts"]["total"] == 158 and len(s["milestones"]) == 8
     print("\nTEGRA RESULT", {k: o["calculated"][k] for k in ("tasks_created", "snapped", "detail_lines")}, "health", s["health"], "late", s["counts"]["late"], "progress", s["progress"], o.get("setup_health"))
+
+
+@pytest.mark.skipif(not os.path.exists(SRC), reason="the tracker workbook is not on this machine")
+def test_the_tracker_itself_can_be_uploaded(client, admin):
+    """No separate conversion step: the tracker is converted on the way in, and people who are not users yet are left unassigned."""
+    pv = _post(client, admin, "preview", open(SRC, "rb").read()).json()
+    assert pv["can_commit"], (pv["blocking"], pv["issues"][:3])
+    c = pv["counts"]
+    assert c["tasks"] == 158 and c["grids"] == 6 and c["grid_rows"] == 488 and c["milestones"] == 8 and c["unassigned"] == 158 and c["users_new"] == 0
