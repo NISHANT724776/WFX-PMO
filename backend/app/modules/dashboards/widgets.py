@@ -217,7 +217,7 @@ def _products_with_data(snap: metrics.Snapshot) -> list[uuid.UUID]:
 
 
 @widget(type="gate_tracker", title="Sign-off date tracker", description="Sign-off dates and go-live with planned and actual dates, plus how many blueprint approvals are in.", shape="gates",
-        size=(4, 6), min_size=(3, 3), sources=["tracker events", "sign-off dates"], settings=[PRODUCT, Setting("limit", "Show at most", "number", default=12, minimum=1, maximum=40)])
+        size=(4, 6), min_size=(3, 3), sources=["tracker events", "sign-off dates"], settings=[PRODUCT, Setting("limit", "Show at most", "number", default=12, minimum=1, maximum=200)])
 def gate_tracker(ctx: Ctx, cfg: dict) -> dict:
     snap, pid = ctx.snap, ctx.product(cfg)
     gates, approvals, summary = [], {}, {}
@@ -238,7 +238,7 @@ def gate_tracker(ctx: Ctx, cfg: dict) -> dict:
 # ------------------------------------------------------------------ needs attention
 @widget(type="needs_attention", title="Needs attention", description="What is overdue or waiting, with the action and owner where one has been raised.", shape="attention",
         size=(4, 5), min_size=(3, 3), sources=["plan tasks", "pending items", "sign-off dates", "delivery items", "actions"],
-        settings=[PRODUCT, Setting("severity", "Show", "select", [("", "All"), ("high", "High severity only")], ""), Setting("limit", "Show at most", "number", default=8, minimum=1, maximum=30)])
+        settings=[PRODUCT, Setting("severity", "Show", "select", [("", "All"), ("high", "High severity only")], ""), Setting("limit", "Show at most", "number", default=8, minimum=1, maximum=200)])
 def needs_attention(ctx: Ctx, cfg: dict) -> dict:
     snap, pid = ctx.snap, ctx.product(cfg)
     if pid:
@@ -257,7 +257,7 @@ PERIODS = [("this_week", "This week"), ("next_week", "Next week"), ("next_month"
 
 @widget(type="week_plan", title="Week plan", description="What is due or planned in the period, grouped by workstream (weeks run Monday to Sunday).", shape="week",
         size=(8, 6), min_size=(4, 3), sources=["plan tasks", "tracker events", "pending items", "week plan activities"],
-        settings=[Setting("period", "Period", "select", PERIODS, "next_week"), Setting("workstream", "Workstream (empty = all)", "text"), Setting("limit", "Cards per workstream", "number", default=6, minimum=1, maximum=30)])
+        settings=[Setting("period", "Period", "select", PERIODS, "next_week"), Setting("workstream", "Workstream (empty = all)", "text"), Setting("limit", "Cards per workstream", "number", default=6, minimum=1, maximum=200)])
 def week_plan(ctx: Ctx, cfg: dict) -> dict:
     w = metrics.next_week(ctx.snap, cfg.get("period") or "next_week")
     groups = [g for g in w["groups"] if not cfg.get("workstream") or g["name"].lower() == str(cfg["workstream"]).strip().lower()]

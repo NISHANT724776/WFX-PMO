@@ -101,7 +101,7 @@ export default function HomeDashboard() {
         </Card>
         <Card title="Late items by age" hint="days past due"><Columns rows={data.charts.ageing.map((a) => ({ label: a.bucket, value: a.count }))} onPick={(b) => openDrill(`Late ${b} days, by project`, lateRows((p) => p.delay.ageing.find((x) => x.bucket === b)?.count ?? 0, (p, n) => `${n} item${n === 1 ? "" : "s"}`))} /></Card>
         <Card title="Where the delays are" className="lg:col-span-1"><Bars rows={data.charts.delay_by_source.slice(0, 7).map((s) => ({ label: s.label, value: s.count, color: "#dc2626", onPick: () => openDrill(`${s.label}, by project`, lateRows((p) => p.delay.by_source.find((x) => x.key === s.key)?.count ?? 0, (p, n) => `${n} late item${n === 1 ? "" : "s"}`)) }))} /></Card>
-        <Card title="Needs attention" hint={`${data.radar.length} signal(s)`} className="lg:col-span-2"><RadarList items={data.radar} limit={5} empty="No risks found. Every project is on plan." /></Card>
+        <Card title="Needs attention" hint={`${data.radar.length} signal(s)`} className="lg:col-span-2"><RadarList items={data.radar} empty="No risks found. Every project is on plan." /></Card>
       </div>
 
       <div id="home-projects" className="scroll-mt-20" />

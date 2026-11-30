@@ -160,8 +160,8 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
               ))}
             </div>
             {mine === null ? <p className="text-sm text-fg-muted">Loading…</p> : shown.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-3 text-sm text-fg-muted">{open.length === 0 ? "Nothing is assigned to you on this project yet." : mineTab === "overdue" ? "Nothing of yours is overdue." : "Nothing of yours is due this week."}</p> : (
-              <ul className="max-h-72 divide-y divide-line overflow-y-auto text-sm">
-                {shown.slice(0, 30).map((w) => (
+              <ul className="divide-y divide-line text-sm">
+                {shown.map((w) => (
                   <li key={w.id}><button type="button" onClick={() => onItem(w.id)} className="flex w-full items-start justify-between gap-2 py-1.5 text-left hover:bg-info-soft">
                     <span className="min-w-0"><span className="block truncate font-medium text-fg">{w.kind === "milestone" ? "◆ " : ""}{w.title}</span><span className="block truncate text-xs text-fg-muted">{w.phase_name ?? "No phase"}{w.status_raw ? ` · ${w.status_raw}` : ""}</span></span>
                     <span className={`shrink-0 whitespace-nowrap text-xs ${w.is_overdue ? "font-medium text-danger" : "text-fg-muted"}`}>{w.is_overdue ? `${w.days_late}d late` : fmt(w.effective_finish)}</span>
@@ -170,8 +170,8 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
               </ul>
             )}
           </Card>
-        <WidgetCard key="attention" projectId={projectId} type="needs_attention" title="Needs attention" hint="Overdue or waiting, with the action and owner" asOf={d.as_of} tick={tick} onDrill={onDrill} />
-        <WidgetCard key="week" projectId={projectId} type="week_plan" title="Due this week" hint="Planned and carried-over work, by workstream" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+        <WidgetCard key="attention" projectId={projectId} type="needs_attention" config={{ limit: 200 }} title="Needs attention" hint="Overdue or waiting, with the action and owner" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+        <WidgetCard key="week" projectId={projectId} type="week_plan" config={{ limit: 200 }} title="Due this week" hint="Planned and carried-over work, by workstream" asOf={d.as_of} tick={tick} onDrill={onDrill} />
       </DragBoard>
 
 
@@ -179,13 +179,13 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
       <DragBoard id={`${projectId}:team`} cols="lg:columns-2">
           <Card key="escalations" title="Escalations" hint="Delayed tasks moved up the hierarchy. Click one to open it">
             {esc === null ? <p className="text-sm text-fg-muted">Loading…</p> : esc.length === 0 ? <p className="rounded-ctl border border-dashed border-line-strong p-3 text-sm text-fg-muted">No task is escalated. A delayed task moves up a level each day at 18:00 once its grace days have passed.</p> : (
-              <ul className="max-h-60 divide-y divide-line overflow-y-auto text-sm">
+              <ul className="divide-y divide-line text-sm">
                 {esc.map((e) => <li key={e.id}><button type="button" onClick={() => onItem(e.id)} className="flex w-full items-start justify-between gap-2 py-1.5 text-left hover:bg-info-soft"><span className="min-w-0"><span className="block truncate font-medium text-fg">{e.title}</span><span className="block truncate text-xs text-fg-muted">With {e.owner ?? "nobody"} ({e.level ?? "?"}){e.since ? ` since ${fmt(e.since)}` : ""}</span></span><span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">step {e.step}</span></button></li>)}
               </ul>
             )}
           </Card>
           {ins && (
-              <Card key="risk" title="Risk radar" hint="What needs attention first"><RadarList items={ins.radar} limit={5} empty="No risks found for this project." /></Card>
+              <Card key="risk" title="Risk radar" hint="What needs attention first"><RadarList items={ins.radar} empty="No risks found for this project." /></Card>
           )}
           {ins && (
               <Card key="delay" title="Delay-days by who holds the item" hint="Days past each due date (plus grace days), added up">
@@ -200,7 +200,7 @@ export default function MyDashboard({ d, projectId, products, canEdit, onRow, on
       {can("projects:read") && <StagePanel projectId={projectId} onChanged={() => { onChanged(); reload(); }} picked={stage} onPick={setStage} />}
 
       <DragBoard id={`${projectId}:signoff`} cols="lg:columns-2">
-        <WidgetCard key="gates" projectId={projectId} type="gate_tracker" title="Sign-off dates" hint="Planned and actual dates, and approvals so far" asOf={d.as_of} tick={tick} onDrill={onDrill} />
+        <WidgetCard key="gates" projectId={projectId} type="gate_tracker" config={{ limit: 200 }} title="Sign-off dates" hint="Planned and actual dates, and approvals so far" asOf={d.as_of} tick={tick} onDrill={onDrill} />
         <WidgetCard key="coverage" projectId={projectId} type="coverage" config={{ view: "locations", chart_type: "bar" }} title="Department and location coverage" hint="Completed against planned activities" asOf={d.as_of} tick={tick} onDrill={onDrill} />
       </DragBoard>
 

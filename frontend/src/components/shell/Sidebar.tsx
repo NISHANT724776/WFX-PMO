@@ -3,7 +3,7 @@
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { m } from "motion/react";
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Drawer } from "@/components/ui/overlays";
 import { Tooltip } from "@/components/ui/navigation";
 import { cn } from "@/lib/cn";
@@ -13,22 +13,12 @@ import { isActive, NAV, type NavItem } from "./nav-config";
 
 export const RAIL = 72;
 export const WIDE = 248;
-const ROW = 36; // every nav row is 36px tall, so the active pill can slide on a simple Y offset
 
 /** The navigation list, shared by the desktop sidebar and the mobile drawer. */
 function NavList({ path, compact, onNavigate }: { path: string; compact: boolean; onNavigate?: () => void }) {
   const { can } = useAuth();
   const box = useRef<HTMLElement>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [pill, setPill] = useState<{ y: number; show: boolean }>({ y: 0, show: false });
-
-  // slide the highlight pill to the active row (transform only)
-  useLayoutEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>('[data-active="true"]');
-    if (!el || !box.current) { setPill((p) => ({ ...p, show: false })); return; }
-    const top = el.getBoundingClientRect().top - box.current.getBoundingClientRect().top + box.current.scrollTop;
-    setPill({ y: top, show: true });
-  }, [path, compact, open]);
 
   const row = (item: NavItem, depth = 0) => {
     const Icon = item.icon;
@@ -52,7 +42,7 @@ function NavList({ path, compact, onNavigate }: { path: string; compact: boolean
     const link = (
       <Link
         href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} data-active={active || undefined}
-        className={cn(base, depth > 0 && "pl-10 font-normal", active ? "text-brand-on" : parentActive && kids.length ? "text-fg" : "text-fg-muted hover:text-fg", !active && "hover:bg-brand/[0.07]", compact && "justify-center px-0")}
+        className={cn(base, depth > 0 && "pl-10 font-normal", active ? "rounded-full bg-brand text-brand-on shadow-btn" : parentActive && kids.length ? "text-fg" : "text-fg-muted hover:text-fg", !active && "hover:bg-brand/[0.07]", compact && "mx-auto w-10 justify-center px-0")}
       >
         <Icon className={cn("size-[18px] shrink-0", depth > 0 && "hidden")} aria-hidden="true" />
         {!compact && <span className="flex-1 truncate">{item.label}</span>}
@@ -74,7 +64,6 @@ function NavList({ path, compact, onNavigate }: { path: string; compact: boolean
 
   return (
     <nav ref={box} aria-label="Main" className="relative flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 pb-3">
-      <m.span aria-hidden="true" initial={false} animate={{ y: pill.y, opacity: pill.show ? 1 : 0 }} transition={spring.snappy} style={{ height: ROW }} className="pointer-events-none absolute inset-x-3 top-0 z-0 rounded-full bg-brand shadow-btn before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand" />
       {NAV.map((g) => {
         const items = g.items.filter((i) => i.palette !== "only" && (i.soon || !i.perm || can(i.perm)));
         if (!items.length) return null;
