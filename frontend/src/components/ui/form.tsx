@@ -177,10 +177,11 @@ export function Combobox({ value, onValueChange, options, placeholder = "Select�
 }
 
 /** A dropdown that picks several options with checkboxes. It stays open while you tick, has a search box, and shows what is chosen on its button. */
-export function MultiCombobox({ values, onValuesChange, options, placeholder = "Select…", searchPlaceholder = "Search…", emptyText = "No match", disabled, id, className }: { values: string[]; onValuesChange: (v: string[]) => void; options: Option[]; placeholder?: string; searchPlaceholder?: string; emptyText?: string; disabled?: boolean; id?: string; className?: string }) {
+export function MultiCombobox({ values, onValuesChange, options, placeholder = "Select…", searchPlaceholder = "Search…", emptyText = "No match", disabled, id, className, showChips }: { values: string[]; onValuesChange: (v: string[]) => void; options: Option[]; placeholder?: string; searchPlaceholder?: string; emptyText?: string; disabled?: boolean; id?: string; className?: string; showChips?: boolean }) {
   const [open, setOpen] = useState(false);
   const toggle = (v: string) => onValuesChange(values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
   return (
+    <div className={showChips ? "space-y-1.5" : undefined}>
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger id={id} disabled={disabled} role="combobox" aria-expanded={open} className={cn(control, ok, "flex h-9 items-center justify-between gap-2 text-left", !values.length && "text-fg-subtle", className)}>
         <span className="truncate">{values.length ? `${values.length} selected` : placeholder}</span>
@@ -206,6 +207,8 @@ export function MultiCombobox({ values, onValuesChange, options, placeholder = "
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
+    {showChips && values.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Chosen">{values.map((v) => <li key={v} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-caption">{options.find((o) => o.value === v)?.label ?? v}{!disabled && <button type="button" aria-label="Remove" onClick={() => onValuesChange(values.filter((x) => x !== v))} className="rounded-full px-1 text-fg-muted hover:text-danger">×</button>}</li>)}</ul>}
+    </div>
   );
 }
 

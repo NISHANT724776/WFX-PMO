@@ -4,7 +4,7 @@ import { ArrowDown, ArrowRight, ArrowUp, Pencil, Plus, Trash2, Users, X } from "
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/form";
+import { Input, MultiCombobox } from "@/components/ui/form";
 import { ConfirmDialog, Dialog, DialogContent } from "@/components/ui/overlays";
 import { PageContainer } from "@/components/ui/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -192,9 +192,9 @@ function TeamDialog({ draft, people, onClose, onSaved }: { draft: Draft; people:
                         )}
                         <button type="button" aria-label={`Remove ${m.full_name} from ${l.name}`} onClick={() => setLevel(i, { members: l.members.filter((x) => x.id !== m.id) })} className="rounded-full text-fg-muted hover:text-danger"><X className="size-3" /></button></span>
                     ))}
-                    <select aria-label={`Add a person to ${l.name || `level ${i + 1}`}`} value="" onChange={(e) => { const p = people.find((x) => x.id === e.target.value); if (p) setLevel(i, { members: [...l.members, p] }); }} className="h-8 rounded-ctl border border-dashed border-line-strong bg-surface px-2 text-caption text-fg">
-                      <option value="">+ Add person</option>{options.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.designation ? ` (${p.designation})` : ""}</option>)}
-                    </select>
+                    <div className="w-60"><MultiCombobox values={l.members.map((m) => m.id)} placeholder="+ Add people" searchPlaceholder="Search people"
+                      options={people.filter((p) => l.members.some((m) => m.id === p.id) || !d.levels.some((o, j) => j !== i && o.members.some((m) => m.id === p.id))).map((p) => ({ value: p.id, label: `${p.full_name}${p.designation ? ` (${p.designation})` : ""}` }))}
+                      onValuesChange={(ids) => setLevel(i, { members: ids.map((id) => l.members.find((m) => m.id === id) ?? people.find((p) => p.id === id)!).filter(Boolean) })} /></div>
                   </div>
                 </li>
               );

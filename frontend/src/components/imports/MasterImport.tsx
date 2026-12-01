@@ -19,7 +19,7 @@ type Report = {
 };
 type Batch = { id: string; filename: string; mode: string; status: string; created_at: string; summary: { counts?: Record<string, number>; skipped?: number; rejected?: number } | null };
 type SheetCfg = { entity?: string | null; enabled?: boolean; mapping?: Record<string, string> };
-type Cfg = { mode: "masters" | "derive"; duplicates: "skip" | "update"; auto_departments: boolean; confirm_rejected: boolean; sheets: Record<string, SheetCfg>; exclude: Record<string, string[]> };
+type Cfg = { mode: "masters" | "derive"; duplicates: "skip" | "update"; auto_departments: boolean; draft: boolean; confirm_rejected: boolean; sheets: Record<string, SheetCfg>; exclude: Record<string, string[]> };
 
 const ACTION: Record<Row["action"], { tone: "green" | "blue" | "slate" | "red"; label: string }> = {
   create: { tone: "green", label: "create" }, update: { tone: "blue", label: "update" }, skip: { tone: "slate", label: "skip" }, rejected: { tone: "red", label: "rejected" },
@@ -29,7 +29,7 @@ const LEVEL_TONE: Record<string, "green" | "amber" | "slate" | "blue"> = { high:
 /** Create master data (customers, products, locations, departments, people, status words) straight from an Excel file, with preview and validation first. */
 export default function MasterImport() {
   const [file, setFile] = useState<File | null>(null);
-  const [cfg, setCfg] = useState<Cfg>({ mode: "masters", duplicates: "skip", auto_departments: false, confirm_rejected: false, sheets: {}, exclude: {} });
+  const [cfg, setCfg] = useState<Cfg>({ mode: "masters", duplicates: "skip", auto_departments: false, draft: true, confirm_rejected: false, sheets: {}, exclude: {} });
   const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -101,6 +101,7 @@ export default function MasterImport() {
             <h2 className="text-sm font-semibold text-blue-950">Create masters from Excel</h2>
             <p className="max-w-2xl text-xs text-slate-600">Customers, products, locations, departments, people and status words in one file. Nothing is saved until you have seen the preview. Masters created here are the same records as ones typed in Master Data.</p>
           </div>
+          <Button variant="ghost" onClick={() => void downloadFile("/master-import/export", "WFX_PMO_Masters.xlsx").catch((e) => setError(e instanceof Error ? e.message : "Export failed"))}>Export all masters</Button>
           <Button variant="ghost" onClick={() => void downloadFile("/master-import/template", "WFX_PMO_Master_Data_Template.xlsx").catch((e) => setError(e instanceof Error ? e.message : "Download failed"))}>Download template</Button>
         </div>
         <div className="mb-3 inline-flex rounded-lg bg-slate-100 p-0.5 text-sm">
@@ -152,6 +153,7 @@ export default function MasterImport() {
               <label className="flex flex-col gap-0.5 text-slate-600">If a record already exists
                 <Select value={cfg.duplicates} onChange={(e) => setCfg((c) => ({ ...c, duplicates: e.target.value as Cfg["duplicates"] }))}><option value="skip">Skip it</option><option value="update">Update it with the file&apos;s values</option></Select>
               </label>
+              <label className="flex items-center gap-1.5 pb-2 text-slate-700" title="New customers, products, locations and departments wait under Masters, Drafts until someone approves them"><input type="checkbox" checked={cfg.draft} onChange={(e) => setCfg((c) => ({ ...c, draft: e.target.checked }))} /> Save new records as drafts</label>
               <label className="flex items-center gap-1.5 pb-2 text-slate-700"><input type="checkbox" checked={cfg.auto_departments} onChange={(e) => setCfg((c) => ({ ...c, auto_departments: e.target.checked }))} /> Create missing departments</label>
             </div>
           </div>

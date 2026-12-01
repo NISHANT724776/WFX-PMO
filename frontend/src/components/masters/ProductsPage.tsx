@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
+import MasterExportButton from "@/components/imports/MasterExportButton";
 import MasterImportButton from "@/components/imports/MasterImportButton";
 import { PageContainer } from "@/components/ui/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -50,7 +51,7 @@ export default function ProductsPage() {
   );
   return (
     <PageContainer title="Products" description="The global product list. Colors, sizes and the variant grid live inside each product." breadcrumbs={[{ label: "Masters", href: "/masters" }, { label: "Products" }]}
-      actions={<><MasterImportButton />{can("masters.create") && <Button onClick={() => setOpen("new")}><Plus className="size-4" aria-hidden="true" />New product</Button>}</>}>
+      actions={<><MasterExportButton entity="products" /><MasterImportButton />{can("masters.create") && <Button onClick={() => setOpen("new")}><Plus className="size-4" aria-hidden="true" />New product</Button>}</>}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-64"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" /><Input aria-label="Search products" className="pl-9" placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="w-40"><Select aria-label="Status" value={status} onValueChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }, { value: "ALL", label: "All statuses" }]} /></div>

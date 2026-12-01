@@ -1,5 +1,6 @@
 "use client";
 
+import { MultiCombobox } from "@/components/ui/form";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Drilldown from "@/components/dash/Drilldown";
 import { ConfirmDialog } from "@/components/manage/Workspace";
@@ -207,7 +208,7 @@ function SettingsDialog({ t, value, products, locations, onApply, onClose }: { t
         {t.settings.map((s: SettingDef) => (
           <Label key={s.key} text={s.label}>
             {s.kind === "select" ? <Select value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)}>{s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select>
-              : s.kind === "multiselect" ? <div className="space-y-0.5">{s.options.map((o) => { const cur = (v[s.key] as string[] | undefined) ?? (s.default as string[] | null) ?? []; return <label key={o.value} className="flex items-center gap-2 text-sm font-normal"><input type="checkbox" checked={cur.includes(o.value)} onChange={(e) => set(s.key, e.target.checked ? [...cur, o.value] : cur.filter((x) => x !== o.value))} />{o.label}</label>; })}</div>
+              : s.kind === "multiselect" ? <MultiCombobox showChips values={(v[s.key] as string[] | undefined) ?? (s.default as string[] | null) ?? []} onValuesChange={(next) => set(s.key, next)} placeholder="Choose several" options={s.options.map((o) => ({ value: o.value, label: o.label }))} />
               : s.kind === "product" ? <Select value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)}><option value="">Use the dashboard filter / all</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select>
               : s.kind === "location" ? <Select value={String(v[s.key] ?? "")} onChange={(e) => set(s.key, e.target.value)}><option value="">Use the dashboard filter / all</option>{locations.map((l) => <option key={String(l.id)} value={String(l.id)}>{String(l.name)}</option>)}</Select>
               : s.kind === "number" ? <Input type="number" min={s.min ?? undefined} max={s.max ?? undefined} value={String(v[s.key] ?? s.default ?? "")} onChange={(e) => set(s.key, e.target.value === "" ? "" : Number(e.target.value))} />

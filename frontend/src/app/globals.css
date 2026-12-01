@@ -357,7 +357,7 @@ th.col-drop-left { box-shadow: inset 3px 0 0 var(--brand); }
 th.col-drop-right { box-shadow: inset -3px 0 0 var(--brand); }
 
 /* The team tree: nodes joined by lines that draw themselves in */
-.org-tree ul { display: flex; justify-content: center; position: relative; margin: 0; padding: 26px 0 0; list-style: none; }
+.org-tree ul { display: flex; justify-content: center; position: relative; margin-block: 0; padding: 26px 0 0; list-style: none; }
 .org-tree > ul { padding-top: 0; }
 .org-tree li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 26px 10px 0; }
 .org-tree > ul > li { padding-top: 0; }

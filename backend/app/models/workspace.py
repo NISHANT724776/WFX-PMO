@@ -194,6 +194,7 @@ class _Deliverable:
     owner_name: Mapped[str | None] = mapped_column(String(150))
     status_raw: Mapped[str | None] = mapped_column(String(100))
     status_category: Mapped[str | None] = mapped_column(String(20))
+    start_date: Mapped[date | None] = mapped_column(Date)  # when work starts: the left end of its bar on the Gantt chart
     target_date: Mapped[date | None] = mapped_column(Date)  # baseline
     revised_target_date: Mapped[date | None] = mapped_column(Date)  # latest approved revision
     actual_date: Mapped[date | None] = mapped_column(Date)

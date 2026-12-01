@@ -393,6 +393,11 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict) -> di
                 write_audit(db, user, "create", spec.key.rstrip("s") if spec.key != "status_configs" else "status_config", obj.id, after=row_to_dict(obj))
                 created[spec.key].append(str(obj.id))
                 counts[f"{spec.key} created"] += 1
+                if cfg.get("draft") and spec.key in ("customers", "products", "locations", "departments"):  # saved as drafts: reviewed and approved under Masters, Drafts
+                    from app.core.master_rules import set_status
+
+                    set_status(obj, "DRAFT")
+                    counts[f"{spec.key} saved as drafts"] += 1
             else:
                 obj = existing[row["key"]]
                 before = {k: getattr(obj, k) for k in vals}

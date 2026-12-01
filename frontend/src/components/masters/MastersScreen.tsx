@@ -8,6 +8,7 @@ import { Avatar, Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/overlays";
+import MasterExportButton from "@/components/imports/MasterExportButton";
 import MasterImportButton from "@/components/imports/MasterImportButton";
 import { PageContainer } from "@/components/ui/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -90,7 +91,7 @@ export default function MastersScreen() {
   return (
     <PageContainer title="Master management" description="Customers, and the products and locations each one works with."
       breadcrumbs={[{ label: "Masters" }, { label: "Customers" }]}
-      actions={<><MasterImportButton />{canCreate && <Button onClick={() => setForm("new")}><Plus className="size-4" aria-hidden="true" />New customer</Button>}</>}>
+      actions={<><MasterExportButton entity="customers" /><MasterImportButton />{canCreate && <Button onClick={() => setForm("new")}><Plus className="size-4" aria-hidden="true" />New customer</Button>}</>}>
       <div className="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
         {/* ------------------------------------------------------------ left: customers */}
         <aside aria-label="Customers" className="min-w-0 space-y-2">
