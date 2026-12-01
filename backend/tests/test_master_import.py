@@ -142,3 +142,27 @@ def test_a_sheet_called_resources_is_no_longer_a_master(client, admin):
     rep = post(client, admin, "preview", data).json()
     assert sheet(rep, "Project")["entity"] is None and sheet(rep, "Project")["note"]
     assert sheet(rep, "Resources")["entity"] is None  # there is no Resource master any more, so the sheet is left out
+
+
+def test_import_can_save_new_records_as_drafts_and_export_gives_them_back(client, admin):
+    data = book({"Customers": [["Code", "Name", "Country", "Contact email", "Active"], ["DRFT", "Draft Customer Ltd", "UK", "d@draft.example", "Yes"]],
+                 "Products": [["Code", "Name", "Description", "Active"], ["DP1", "Draft product", "", "Yes"]]})
+    c = post(client, admin, "commit", data, cfg={"draft": True})
+    assert c.status_code == 200, c.text
+    assert c.json()["counts"].get("customers saved as drafts") == 1 and c.json()["counts"].get("products saved as drafts") == 1
+    d = client.get(f"{API}/drafts", headers=admin).json()
+    assert any(x["code"] == "DRFT" for x in d["customers"]) and any(x["code"] == "DP1" for x in d["products"])
+    ex = client.get(f"{API}/master-import/export?entities=customers", headers=admin)
+    assert ex.status_code == 200 and ex.content[:2] == b"PK"
+
+
+def test_integration_start_date_is_saved_and_returned(client, admin):
+    from test_phase2 import setup_project
+
+    pid, _ = setup_project(client, admin)
+    r = client.post(f"{API}/projects/{pid}/records/integration-items", json={"name": "EDI 850", "target_date": "2026-12-20"}, headers=admin)
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+    p = client.patch(f"{API}/projects/{pid}/records/integration-items/{rid}", json={"start_date": "2026-12-01"}, headers=admin)
+    assert p.status_code == 200, p.text
+    assert p.json()["start_date"] == "2026-12-01"
