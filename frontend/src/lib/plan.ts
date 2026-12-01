@@ -93,7 +93,7 @@ export type Status = { code: string; label: string; category: string; entity_typ
 
 export const PENDING_LABEL: Record<string, string> = { customer: "Customer", wfx: "WFX", external: "External partner", internal: "Internal team" };
 
-export const COLORS = { done: "#16a34a", in_progress: "#d97706", overdue: "#dc2626", idle: "#94a3b8", blocked: "#7c3aed" };
+export const COLORS = { done: "#3e7a5c", in_progress: "#b0843a", overdue: "#a8403c", idle: "#94a3b8", blocked: "#5d5683" };
 
 export function barColor(w: Pick<WorkItem, "status_category" | "is_overdue" | "is_closed">): string {
   if (w.is_overdue) return COLORS.overdue;

@@ -36,10 +36,10 @@ export default function DeliverablesTab({ projectId, onChanged }: { projectId: s
       {sum && (sum.available ? (
         <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
           <Kpi value={sum.integrations.total} label="Integrations" onClick={() => { setSub("integration-items"); setPreset({}); }} active={sub === "integration-items"} />
-          <Kpi value={sum.integrations.overdue} label="Integrations overdue" color={sum.integrations.overdue ? "#dc2626" : "#16a34a"} sub={sum.integrations.done_pct === null ? undefined : `${sum.integrations.done_pct}% done`} />
+          <Kpi value={sum.integrations.overdue} label="Integrations overdue" color={sum.integrations.overdue ? "#a8403c" : "#3e7a5c"} sub={sum.integrations.done_pct === null ? undefined : `${sum.integrations.done_pct}% done`} />
           <Kpi value={sum.integrations.due_in_14_days} label="Integrations due in 14 days" color="#b45309" />
           <Kpi value={sum.reports.total} label="Reports + prints" sub={sum.reports.reports_count ? `${sum.reports.reports_count} in the inventory` : undefined} onClick={() => { setSub("report-items"); setPreset({}); }} active={sub === "report-items"} />
-          <Kpi value={sum.reports.overdue} label="Reports overdue" color={sum.reports.overdue ? "#dc2626" : "#16a34a"} sub={sum.reports.done_pct === null ? undefined : `${sum.reports.done_pct}% done`} />
+          <Kpi value={sum.reports.overdue} label="Reports overdue" color={sum.reports.overdue ? "#a8403c" : "#3e7a5c"} sub={sum.reports.done_pct === null ? undefined : `${sum.reports.done_pct}% done`} />
           <Kpi value={sum.reports.due_in_14_days} label="Reports due in 14 days" color="#b45309" />
         </div>
       ) : <div className="mb-3"><Empty>No integrations or reports yet. Add them below, or import the integration register / reports inventory sheet under Smart Import.</Empty></div>)}

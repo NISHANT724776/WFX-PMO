@@ -15,7 +15,7 @@ type Summary = {
   scenarios: { total: number; by_result: Record<string, number>; pass_rate: number | null; executed_pct: number | null; to_do: number; overdue: number; by_module: Group[]; by_cycle: Group[] };
   defects: { total: number; open: number; closed: number; open_by_severity: Record<string, number>; overdue: number; oldest_open_days: number | null };
 };
-const RESULTS: [string, string, string][] = [["passed", "Passed", "#16a34a"], ["failed", "Failed", "#dc2626"], ["blocked", "Blocked", "#7c3aed"], ["retest", "Retest", "#d97706"], ["in_progress", "In progress", "#2563eb"], ["not_run", "Not run", "#64748b"]];
+const RESULTS: [string, string, string][] = [["passed", "Passed", "#3e7a5c"], ["failed", "Failed", "#a8403c"], ["blocked", "Blocked", "#5d5683"], ["retest", "Retest", "#b0843a"], ["in_progress", "In progress", "#2f5a7a"], ["not_run", "Not run", "#64748b"]];
 
 /** UAT: the scenarios with their results, and the defects found. The numbers above are counted from the records below, as of today. */
 export default function UatTab({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
@@ -40,8 +40,8 @@ export default function UatTab({ projectId, onChanged }: { projectId: string; on
           <div className="mb-2 grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-9">
             <Kpi value={S.pass_rate === null ? "n/a" : `${S.pass_rate}%`} label="Pass rate" sub={`${S.by_result.passed ?? 0} of ${S.total}`} />
             {RESULTS.map(([k, l, c]) => <Kpi key={k} value={S.by_result[k] ?? 0} label={l} color={c} onClick={() => { setSub("uat-scenarios"); setPreset({ result: k }); }} active={sub === "uat-scenarios" && preset.result === k} />)}
-            <Kpi value={S.overdue} label="Overdue to run" color={S.overdue ? "#dc2626" : "#16a34a"} sub="planned date passed" />
-            <Kpi value={D.open} label="Open defects" color={D.open ? "#dc2626" : "#16a34a"} onClick={() => { setSub("uat-defects"); setPreset({}); }} sub={D.open ? `${D.open_by_severity.critical} critical · ${D.open_by_severity.high} high` : undefined} />
+            <Kpi value={S.overdue} label="Overdue to run" color={S.overdue ? "#a8403c" : "#3e7a5c"} sub="planned date passed" />
+            <Kpi value={D.open} label="Open defects" color={D.open ? "#a8403c" : "#3e7a5c"} onClick={() => { setSub("uat-defects"); setPreset({}); }} sub={D.open ? `${D.open_by_severity.critical} critical · ${D.open_by_severity.high} high` : undefined} />
           </div>
           {S.by_module.length > 0 && (
             <details className="text-xs">

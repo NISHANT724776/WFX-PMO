@@ -2,11 +2,11 @@
 export type PhaseState = "done" | "in_progress" | "pending" | "not_started" | "overdue";
 
 export const PHASE_STATE: Record<PhaseState, { label: string; color: string; chip: string; edge: string }> = {
-  done: { label: "Done", color: "#16a34a", chip: "bg-success-soft text-success", edge: "border-l-success" },
-  in_progress: { label: "In progress", color: "#2563eb", chip: "bg-info-soft text-primary", edge: "border-l-[#2563eb]" },
-  pending: { label: "Pending", color: "#d97706", chip: "bg-warning-soft text-warning", edge: "border-l-warning" },
-  not_started: { label: "Not started", color: "#64748b", chip: "bg-surface-2 text-fg-muted", edge: "border-l-line-strong" },
-  overdue: { label: "Overdue", color: "#dc2626", chip: "bg-danger-soft text-danger", edge: "border-l-danger" },
+  done: { label: "Done", color: "#3e7a5c", chip: "bg-success-soft text-success", edge: "border-l-success" },
+  in_progress: { label: "In progress", color: "#2f5a7a", chip: "bg-info-soft text-primary", edge: "border-l-[#2f5a7a]" },
+  pending: { label: "Pending", color: "#b0843a", chip: "bg-warning-soft text-warning", edge: "border-l-warning" },
+  not_started: { label: "Not started", color: "#7a8090", chip: "bg-surface-2 text-fg-muted", edge: "border-l-line-strong" },
+  overdue: { label: "Overdue", color: "#a8403c", chip: "bg-danger-soft text-danger", edge: "border-l-danger" },
 };
 export const PHASE_ORDER: PhaseState[] = ["done", "in_progress", "pending", "not_started", "overdue"];
 

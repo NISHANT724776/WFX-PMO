@@ -72,7 +72,7 @@ export function PhaseTimeline({ rows, asOf, onRow, labelWidth = 290 }: { rows: D
   if (!axis) return <p className="text-sm text-fg-muted">No dated items to draw.</p>;
   const pos = (s: string) => (daysBetween(axis.lo, toDate(s)!) / axis.total) * 100;
   const todayX = pos(asOf);
-  const status = (r: DashRow) => ({ color: r.state === "overdue" ? "#dc2626" : r.state === "done" ? "#16a34a" : "#475569", bold: r.state === "overdue" });
+  const status = (r: DashRow) => ({ color: r.state === "overdue" ? "#a8403c" : r.state === "done" ? "#3e7a5c" : "#475569", bold: r.state === "overdue" });
 
   return (
     <div className="text-xs">

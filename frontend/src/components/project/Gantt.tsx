@@ -243,7 +243,7 @@ export default function Gantt({ items, phaseList, links, asOf, canEdit, onOpen, 
                       <div data-wid={it.id} className={dim ? "opacity-30" : ""} onPointerEnter={() => setHover(it.id)} onPointerLeave={() => setHover(null)}>
                         {revised && it.planned_start && it.planned_finish && <div className="absolute border-b-2 border-dashed border-slate-400" style={{ left: x(it.planned_start), width: x(it.planned_finish) - x(it.planned_start) + ppd, top: 19 }} title="Baseline" />}
                         {it.kind === "milestone" ? (
-                          <div className={`absolute flex h-5 w-5 items-center justify-center text-[18px] leading-none transition-transform hover:scale-125 ${canEdit ? "cursor-grab" : "cursor-pointer"} ${dragging ? "scale-125" : ""}`} style={{ left: left - 10, top: 2, color: colorOf(it), textShadow: it.is_critical_milestone ? "0 0 0 #b45309, 0 0 4px #f59e0b" : "0 0 1px rgba(15,23,42,.55)" }}
+                          <div className={`absolute flex h-5 w-5 items-center justify-center text-[18px] leading-none transition-transform hover:scale-125 ${canEdit ? "cursor-grab" : "cursor-pointer"} ${dragging ? "scale-125" : ""}`} style={{ left: left - 10, top: 2, color: colorOf(it), textShadow: it.is_critical_milestone ? "0 0 0 #b45309, 0 0 4px #b0843a" : "0 0 1px rgba(15,23,42,.55)" }}
                             title={tip} onPointerDown={(e) => down(e, it, "move")} onPointerMove={move} onPointerUp={() => up(it)} onClick={() => { if (!canEdit) onOpen(it.id); }}>★</div>
                         ) : (
                           <div className={`wfx-grow absolute rounded-sm ${canEdit ? "cursor-grab" : "cursor-pointer"} ${it.is_start_delayed ? "ring-1 ring-red-600" : ""} ${dragging ? "ring-2 ring-blue-600" : ""} ${picked === it.id ? "ring-2 ring-blue-900" : ""}`}
@@ -272,7 +272,7 @@ export default function Gantt({ items, phaseList, links, asOf, canEdit, onOpen, 
           {/* dependency arrows */}
           <svg className="pointer-events-none absolute z-[4]" style={{ left: LABEL_W, top: HEAD }} width={width} height={model.rows.length * ROW}>
             <defs>
-              {["#64748b", "#dc2626", "#ea580c", "#1d4ed8"].map((c) => <marker key={c} id={`arrow${c.slice(1)}`} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill={c} /></marker>)}
+              {["#64748b", "#a8403c", "#a8693a", "#1d4ed8"].map((c) => <marker key={c} id={`arrow${c.slice(1)}`} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill={c} /></marker>)}
             </defs>
             {links.map((l) => {
               const a = byId.get(l.predecessor_id), b = byId.get(l.successor_id);
@@ -284,7 +284,7 @@ export default function Gantt({ items, phaseList, links, asOf, canEdit, onOpen, 
               const mid = Math.max(x1 + 6, Math.min(x2 - 6, x1 + 10));
               const d = x2 >= x1 + 12 ? `M${x1},${y1} H${mid} V${y2} H${x2}` : `M${x1},${y1} H${x1 + 8} V${(y1 + y2) / 2} H${x2 - 8} V${y2} H${x2}`;
               const hot = hover === l.predecessor_id || hover === l.successor_id || picked === l.id;
-              const c = hot ? "#1d4ed8" : l.violated ? "#dc2626" : l.critical ? "#ea580c" : "#64748b";
+              const c = hot ? "#1d4ed8" : l.violated ? "#a8403c" : l.critical ? "#a8693a" : "#64748b";
               return (
                 <g key={l.id}>
                   <path d={d} fill="none" stroke={c} strokeWidth={hot ? 2 : 1} strokeDasharray={l.violated ? "4 2" : undefined} markerEnd={`url(#arrow${c.slice(1)})`} />

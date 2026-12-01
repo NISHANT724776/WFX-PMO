@@ -279,7 +279,7 @@ export function RecordDrawer({ projectId, start, onClose, onChanged, onOpen }: {
 }
 
 function Lifecycle({ stages }: { stages: NonNullable<Rec["stages"]> }) {
-  const color = { done: "#16a34a", late: "#dc2626", upcoming: "#94a3b8", none: "#e2e8f0" } as const;
+  const color = { done: "#3e7a5c", late: "#a8403c", upcoming: "#94a3b8", none: "#e2e8f0" } as const;
   return (
     <div className="mb-4">
       <div className="flex items-start">

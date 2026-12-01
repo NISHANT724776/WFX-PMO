@@ -26,12 +26,12 @@ export type Portfolio = {
 };
 
 export const LIGHT: Record<Light, { label: string; dot: string; chip: string }> = {
-  green: { label: "On track", dot: "bg-green-500", chip: "border-green-200 bg-green-50 text-green-800" },
-  amber: { label: "At risk", dot: "bg-amber-500", chip: "border-amber-200 bg-amber-50 text-amber-800" },
-  red: { label: "Off track", dot: "bg-red-500", chip: "border-red-200 bg-red-50 text-red-800" },
-  none: { label: "No data yet", dot: "bg-slate-300", chip: "border-slate-200 bg-slate-50 text-slate-600" },
+  green: { label: "On track", dot: "bg-[var(--health-green)]", chip: "border-success-line bg-success-soft text-success" },
+  amber: { label: "At risk", dot: "bg-[var(--health-amber)]", chip: "border-warning-line bg-warning-soft text-warning" },
+  red: { label: "Off track", dot: "bg-[var(--health-red)]", chip: "border-danger-line bg-danger-soft text-danger" },
+  none: { label: "No data yet", dot: "bg-[var(--st-not-started)]", chip: "border-line bg-surface-2 text-fg-muted" },
 };
-export const PARTY_COLOR: Record<string, string> = { customer: "#d97706", wfx: "#1e3a8a", joint: "#7c3aed", other: "#64748b", unassigned: "#94a3b8" };
+export const PARTY_COLOR: Record<string, string> = { customer: "#9c7a43", wfx: "#1f2a44", joint: "#5d5683", other: "#6b7280", unassigned: "#a3a8b2" };
 const SEV = { high: "border-red-200 bg-red-50 text-red-800", medium: "border-amber-200 bg-amber-50 text-amber-800", low: "border-blue-200 bg-blue-50 text-blue-800" };
 
 export const radarHref = (r: Radar) => `/projects/${r.project_id}?tab=${encodeURIComponent(r.target.tab)}&kind=${encodeURIComponent(r.target.kind)}`;
@@ -60,7 +60,7 @@ export function Bars({ rows, max, unit = "" }: { rows: { label: string; value: n
   );
 }
 
-const STATE_COLOR: Record<string, string> = { done: "#16a34a", in_progress: "#2563eb", overdue: "#dc2626", upcoming: "#94a3b8" };
+const STATE_COLOR: Record<string, string> = { done: "#3e7a5c", in_progress: "#2f5a7a", overdue: "#a8403c", upcoming: "#94a3b8" };
 const STATE_LABEL: Record<string, string> = { done: "Done", in_progress: "In progress", overdue: "Overdue", upcoming: "Planned" };
 
 export function Donut({ data, centre, onPick }: { data: Record<string, number>; centre: string; onPick?: (key: string) => void }) {
@@ -130,7 +130,7 @@ export function MiniTimeline({ ins }: { ins: Insight }) {
   const a = Date.parse(t.start ?? ""), b = Date.parse(t.end ?? ""), now = Date.parse(ins.as_of);
   if (Number.isNaN(a) || Number.isNaN(b) || b <= a) return <div className="text-[11px] text-slate-400">No dates yet</div>;
   const x = (d: string) => Math.min(100, Math.max(0, ((Date.parse(d) - a) / (b - a)) * 100));
-  const col = { done: "#16a34a", in_progress: "#2563eb", overdue: "#dc2626", upcoming: "#cbd5e1" } as Record<string, string>;
+  const col = { done: "#3e7a5c", in_progress: "#2f5a7a", overdue: "#a8403c", upcoming: "#cbd5e1" } as Record<string, string>;
   return (
     <div className="relative h-5 w-full min-w-[140px] rounded bg-slate-100" role="img" aria-label="Project timeline">
       {t.phases.map((p, i) => <span key={i} title={`${p.label} · ${p.pct}%`} className="absolute top-1.5 h-2 rounded-sm" style={{ left: `${x(p.start)}%`, width: `${Math.max(1.5, x(p.end) - x(p.start))}%`, background: col[p.state] ?? "#cbd5e1" }} />)}

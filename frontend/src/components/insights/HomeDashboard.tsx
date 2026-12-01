@@ -12,7 +12,7 @@ type P = Insight & { products?: { id: string; name: string }[]; people?: { id: s
 type GroupBy = "customer" | "product" | "user";
 // grouping levels, lowest first: 1 customer / project, 2 product, 3 user (the top-most)
 const GROUPS: { key: GroupBy; label: string; level: number }[] = [{ key: "customer", label: "Customer / project", level: 1 }, { key: "product", label: "Product", level: 2 }, { key: "user", label: "User", level: 3 }];
-const STATE = { done: { c: "#16a34a", l: "Done" }, in_progress: { c: "#2563eb", l: "In progress" }, overdue: { c: "#dc2626", l: "Overdue" }, upcoming: { c: "#cbd5e1", l: "Not started" } } as Record<string, { c: string; l: string }>;
+const STATE = { done: { c: "#3e7a5c", l: "Done" }, in_progress: { c: "#2f5a7a", l: "In progress" }, overdue: { c: "#a8403c", l: "Overdue" }, upcoming: { c: "#cfd3da", l: "Not started" } } as Record<string, { c: string; l: string }>;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
 /** A timeline that says something: start and go-live on the axis, each phase coloured by its state, milestones as diamonds, and where today sits. */
@@ -29,7 +29,7 @@ function Timeline({ p }: { p: P }) {
       <div className="relative h-7" role="img" aria-label={`Timeline from ${fmt(t.start)} to ${fmt(t.end)}: ${done} of ${t.phases.length} phases done, ${elapsed}% of the time used`}>
         <div className="absolute inset-x-0 top-3 h-1.5 rounded-full bg-surface-2" />
         {t.phases.map((f, i) => <span key={i} title={`${f.label}: ${STATE[f.state]?.l ?? f.state}, ${f.pct}% · ${fmt(f.start)} → ${fmt(f.end)}`} className="absolute top-2.5 h-2.5 rounded-sm ring-1 ring-surface" style={{ left: `${x(f.start)}%`, width: `${Math.max(1.5, x(f.end) - x(f.start))}%`, background: STATE[f.state]?.c ?? "#cbd5e1" }} />)}
-        {t.stars.slice(0, 10).map((s, i) => <span key={i} title={`Milestone: ${s.title} · ${fmt(s.date)}`} className="absolute top-1.5 size-2.5 rotate-45 border border-surface bg-amber-500" style={{ left: `calc(${x(s.date)}% - 5px)` }} />)}
+        {t.stars.slice(0, 10).map((s, i) => <span key={i} title={`Milestone: ${s.title} · ${fmt(s.date)}`} className="absolute top-1.5 size-2.5 rotate-45 border border-surface bg-[var(--accent)]" style={{ left: `calc(${x(s.date)}% - 5px)` }} />)}
         {inside && <span className="absolute -top-0.5 bottom-0 w-0.5 rounded bg-primary" style={{ left: `${now}%` }} title={`Today, ${fmt(p.as_of)}`}><span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-semibold uppercase text-primary">Today</span></span>}
       </div>
       <div className="mt-0.5 flex justify-between text-[11px] text-fg-muted"><span>{fmt(t.start)}</span><span>{done}/{t.phases.length} phases done · {left >= 0 ? `${left} d to go-live` : `${-left} d past go-live`}</span><span>{fmt(t.end)}</span></div>
@@ -53,7 +53,7 @@ function ProjectCard({ p }: { p: P }) {
         <div className="rounded-ctl bg-surface-2 px-2 py-1.5"><div className="text-lg font-semibold tabular text-fg">{p.progress.done}/{p.progress.total}</div><div className="text-[11px] text-fg-muted">Tasks done</div></div>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-2"><div className={cn("h-full rounded-full", p.health.light === "red" ? "bg-danger" : p.health.light === "amber" ? "bg-warning" : "bg-success")} style={{ width: `${pct ?? 0}%` }} /></div>
-      <div className="flex items-center gap-2 text-xs"><span className="size-2 rotate-45 bg-amber-500" aria-hidden="true" /><span className="text-fg-muted">Next milestone</span>{m ? <span className="min-w-0 flex-1 truncate font-medium text-fg" title={m.title}>{m.title} · {fmt(m.date)} <span className={m.days < 0 ? "text-danger" : "text-fg-muted"}>({m.days < 0 ? `${-m.days} d late` : `in ${m.days} d`})</span></span> : <span className="text-fg-subtle">none ahead</span>}</div>
+      <div className="flex items-center gap-2 text-xs"><span className="size-2 rotate-45 bg-[var(--accent)]" aria-hidden="true" /><span className="text-fg-muted">Next milestone</span>{m ? <span className="min-w-0 flex-1 truncate font-medium text-fg" title={m.title}>{m.title} · {fmt(m.date)} <span className={m.days < 0 ? "text-danger" : "text-fg-muted"}>({m.days < 0 ? `${-m.days} d late` : `in ${m.days} d`})</span></span> : <span className="text-fg-subtle">none ahead</span>}</div>
       <Timeline p={p} />
     </Link>
   );
@@ -117,7 +117,7 @@ export default function HomeDashboard() {
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{g.items.map((p) => <ProjectCard key={p.project.id} p={p} />)}</div>
         </section>
       ))}
-      <p className="text-[11px] text-fg-subtle">As of {fmt(data.as_of)}. Timeline: <span className="text-success">■</span> done, <span className="text-[#2563eb]">■</span> in progress, <span className="text-danger">■</span> overdue, <span className="text-fg-subtle">■</span> not started, <span className="text-amber-500">◆</span> milestone.</p>
+      <p className="text-[11px] text-fg-subtle">As of {fmt(data.as_of)}. Timeline: <span className="text-success">■</span> done, <span className="text-[#2f5a7a]">■</span> in progress, <span className="text-danger">■</span> overdue, <span className="text-fg-subtle">■</span> not started, <span className="text-[var(--accent)]">◆</span> milestone.</p>
     </div>
   );
 }

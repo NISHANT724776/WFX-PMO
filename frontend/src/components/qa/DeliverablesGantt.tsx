@@ -11,7 +11,7 @@ type Item = { id: string; name: string; owner_name: string | null; status_raw: s
 const DAY = 864e5;
 const DEFAULT_SPAN = 14; // a bar with no start date is drawn this many days long, lighter, until someone sets or drags it
 const ZOOMS = [["Week", 14], ["Month", 5], ["Quarter", 2.2], ["Year", 0.9]] as const;
-const COLOR = { done: "#16a34a", overdue: "#dc2626", active: "#2563eb", open: "#64748b" };
+const COLOR = { done: "#3e7a5c", overdue: "#a8403c", active: "#2f5a7a", open: "#64748b" };
 const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 

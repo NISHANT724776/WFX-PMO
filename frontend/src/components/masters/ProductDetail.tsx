@@ -112,7 +112,7 @@ const move = <T,>(a: T[], from: number, to: number) => { const n = [...a]; const
 
 function Colors({ p, canEdit, onSaved, conflict }: { p: PD; canEdit: boolean; onSaved: (p: PD) => void; conflict: (e: unknown) => boolean }) {
   const { draft, setDraft, dirty } = useDraft<Color>(p.colors);
-  const [n, setN] = useState({ color_name: "", color_code: "", hex: "#2563eb" });
+  const [n, setN] = useState({ color_name: "", color_code: "", hex: "#2f5a7a" });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const limit = p.limits.colors;

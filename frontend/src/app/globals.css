@@ -11,18 +11,18 @@
  * as the single accent. No screen needs editing for the palette to apply.
  */
 @theme {
-  --color-blue-50: #f1f0fc;
-  --color-blue-100: #e7e5fb;
-  --color-blue-200: #cfcaf3;
-  --color-blue-300: #b0a8e8;
-  --color-blue-600: #2f2670;
-  --color-blue-700: #231c4f;
-  --color-blue-800: #1d173f;
-  --color-blue-900: #231c4f;
-  --color-blue-950: #231c4f;
+  --color-blue-50: #f1f3f7;
+  --color-blue-100: #e4e8ef;
+  --color-blue-200: #c9d1de;
+  --color-blue-300: #a6b2c6;
+  --color-blue-600: #34466b;
+  --color-blue-700: #2a3857;
+  --color-blue-800: #1f2a44;
+  --color-blue-900: #1f2a44;
+  --color-blue-950: #1a2236;
 
-  --color-canvas: #d6dbe8;
-  --color-nav: #d6dbe8;
+  --color-canvas: #eeece7;
+  --color-nav: #eeece7;
 }
 
 /* Semantic tokens as Tailwind utilities: bg-surface, text-fg, border-line, text-brand-fg, bg-brand ... (values live in tokens.css) */
@@ -109,7 +109,7 @@ body {
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg-subtle) 40%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg-subtle) 65%, transparent); }
 a { transition: color var(--dur-base) ease; }
-::selection { background: var(--lavender-soft); color: var(--primary); }
+::selection { background: var(--brand-soft); color: var(--primary); }
 
 /* Cards and panels enter with a short rise; the stagger is set per element with --i. */
 @keyframes wfx-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -300,20 +300,16 @@ table.table-fixed > tbody > tr > td:not(:first-child) { overflow: hidden; text-o
 .wfx-enter:is(.rounded-xl, .rounded-lg), .wfx-tile { transition: transform .25s ease, box-shadow .25s ease, background-color .2s ease, border-color .2s ease; }
 .wfx-enter:is(.rounded-xl, .rounded-lg):hover, .wfx-tile:hover { transform: translateY(-4px); box-shadow: var(--sh-hover); }
 
-/* KPI tiles: pastel colours in rotation (blue, lavender, peach), a soft edge, large light numbers. */
-.wfx-tile { border-radius: var(--r-tile); border: 1.5px solid var(--card-edge); background: var(--blue-soft); color: var(--fg); }
-.wfx-tile:nth-child(3n+2) { background: var(--lavender-soft); }
-.wfx-tile:nth-child(3n+3) { background: var(--peach-soft); }
-.dark .wfx-tile { background: color-mix(in srgb, var(--blue-soft) 14%, var(--surface)); }
-.dark .wfx-tile:nth-child(3n+2) { background: color-mix(in srgb, var(--purple) 16%, var(--surface)); }
-.dark .wfx-tile:nth-child(3n+3) { background: color-mix(in srgb, var(--orange) 16%, var(--surface)); }
+/* KPI tiles: one quiet paper card with a hairline edge and a thin brass rule on top; the number carries the weight. */
+.wfx-tile { border-radius: var(--r-tile); border: 1px solid var(--line); background: var(--surface); color: var(--fg); box-shadow: var(--sh-card) , inset 0 2px 0 var(--accent); }
+.dark .wfx-tile { background: var(--surface); }
 
 /* Bars grow up from the bottom; rings draw themselves; a hatched track shows the room left (the "goal"). */
 @keyframes wfx-grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .wfx-grow-y { transform-origin: bottom center; animation: wfx-grow-y .9s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes wfx-ring { from { stroke-dasharray: 0 400; } }
 .wfx-ring { animation: wfx-ring 1.2s cubic-bezier(.2, .8, .2, 1) both; }
-.wfx-hatch { background: repeating-linear-gradient(135deg, rgba(170, 180, 195, .45) 0 3px, transparent 3px 9px); }
+.wfx-hatch { background: repeating-linear-gradient(135deg, rgba(150, 150, 140, .3) 0 3px, transparent 3px 9px); }
 
 @media (prefers-reduced-motion: reduce) {
   :where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile), .wfx-grow-y, .wfx-ring { animation: none; }
@@ -393,10 +389,10 @@ th.col-drop-right { box-shadow: inset -3px 0 0 var(--brand); }
 .auth-in { opacity: 0; animation: auth-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .auth-card { animation: auth-card 8s ease-in-out infinite; }
 .auth-fade { animation: auth-fade 0.9s 0.25s both; }
-.auth-panel { background: linear-gradient(180deg, #f8f9fe, #f2f4fb); transition: background-color 0.4s ease; }
-.dark .auth-panel { background: #0a0f24; }
-.auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(99, 102, 241, 0.1), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(14, 165, 233, 0.08), transparent 70%); }
-.dark .auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(99, 102, 241, 0.18), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(14, 165, 233, 0.12), transparent 70%); }
+.auth-panel { background: linear-gradient(180deg, #faf9f6, #f2f0eb); transition: background-color 0.4s ease; }
+.dark .auth-panel { background: #11151c; }
+.auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(156, 122, 67, 0.07), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(31, 42, 68, 0.06), transparent 70%); }
+.dark .auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(201, 169, 106, 0.08), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(59, 85, 131, 0.14), transparent 70%); }
 @keyframes auth-drift-a { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(60px, 40px, 0) scale(1.08); } }
 @keyframes auth-drift-b { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-70px, -50px, 0) scale(1.06); } }
 @keyframes auth-dash { to { stroke-dashoffset: -420; } }
