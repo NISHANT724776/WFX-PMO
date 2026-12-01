@@ -188,7 +188,7 @@ export function MultiCombobox({ values, onValuesChange, options, placeholder = "
         <ChevronsUpDown className="size-4 shrink-0 text-fg-subtle" />
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content align="start" sideOffset={6} className="z-[var(--z-modal)] w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-pop border border-line bg-elevated text-fg shadow-pop">
+        <PopoverPrimitive.Content align="start" sideOffset={6} className="z-[90] w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-pop border border-line bg-elevated text-fg shadow-pop">
           <Command>
             <Command.Input placeholder={searchPlaceholder} className="h-10 w-full border-b border-line bg-transparent px-3 text-body outline-none focus-visible:shadow-none placeholder:text-fg-subtle" />
             <Command.List className="max-h-60 overflow-y-auto p-1">

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, type Page, type Row } from "@/lib/api";
+import { MultiCombobox } from "@/components/ui/form";
 import { BodyPortal } from "@/components/ui/portal";
 
 type Level = "full" | "view";
@@ -62,8 +63,9 @@ export default function ProjectAccessDialog({ user, canWrite, onClose }: { user:
           {!isCustomerUser && (
             <>
               <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-fg-subtle">Customers (all their projects, including future ones)</h4>
-              <ul className="mb-3 space-y-0.5">
-                {customers.map((c) => (
+              <MultiCombobox values={[...cSel.keys()]} disabled={!canWrite} placeholder="Choose customers" searchPlaceholder="Search customers" options={customers.map((c) => ({ value: String(c.id), label: String(c.name) }))} onValuesChange={(ids: string[]) => { const n = new Map<string, Level>(); ids.forEach((id) => n.set(id, cSel.get(id) ?? "full")); setCSel(n); }} />
+              <ul className="mb-3 mt-1.5 space-y-0.5">
+                {customers.filter((c) => cSel.has(String(c.id))).map((c) => (
                   <li key={c.id} className="flex items-center gap-2 rounded-ctl px-2 py-1 text-sm hover:bg-surface-2"><label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2"><input type="checkbox" disabled={!canWrite} checked={cSel.has(c.id)} onChange={() => flip(cSel, setCSel, c.id)} /><span className="truncate font-medium text-fg">{String(c.name)}</span></label><LevelPick m={cSel} set={setCSel} id={c.id} /></li>
                 ))}
                 {ready && customers.length === 0 && <li className="px-2 text-xs text-fg-subtle">No customers.</li>}
@@ -71,10 +73,10 @@ export default function ProjectAccessDialog({ user, canWrite, onClose }: { user:
             </>
           )}
           <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-fg-subtle">Single projects</h4>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" className="mb-1 w-full rounded-ctl border border-line-strong px-2 py-1.5 text-sm" />
-          <ul className="space-y-0.5">
+          <MultiCombobox values={[...pSel.keys()]} disabled={!canWrite} placeholder="Choose projects" searchPlaceholder="Search projects" options={projects.map((p) => ({ value: String(p.id), label: `${p.code} ${p.name}` }))} onValuesChange={(ids: string[]) => { const n = new Map<string, Level>(); ids.forEach((id) => n.set(id, pSel.get(id) ?? "full")); setPSel(n); }} />
+          <ul className="mt-1.5 space-y-0.5">
             {!ready && !err && <li className="py-4 text-center text-sm text-fg-subtle">Loading…</li>}
-            {shown.map((p) => {
+            {projects.filter((p) => pSel.has(String(p.id))).map((p) => {
               const viaCustomer = cSel.has(String(p.customer_id));
               return (
                 <li key={p.id} className="flex items-center gap-2 rounded-ctl px-2 py-1 text-sm hover:bg-surface-2">
