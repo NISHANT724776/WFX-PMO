@@ -12,6 +12,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { api } from "@/lib/api";
+import CloseTaskDialog from "@/components/project/CloseTaskDialog";
 import { DecideBar, type Approval } from "@/components/project/ApprovalsPanel";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
@@ -98,9 +99,11 @@ export default function MyTasks() {
       setBlockFor(null); setReason(""); setTick((n) => n + 1);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the task"); }
   }
-  async function markDone(i: Item) {
-    try { await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "done", percent_complete: 100 } }); toast.success(`Marked done: ${i.title}`); setTick((n) => n + 1); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the task"); }
+  const [closeFor, setCloseFor] = useState<Item | null>(null);
+  const markDone = (i: Item) => setCloseFor(i); // closing asks for remarks and files first
+  async function finishDone(i: Item, remarks: string) {
+    await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "done", percent_complete: 100, remarks } });
+    toast.success(`Done: ${i.title}`); setCloseFor(null); setTick((n) => n + 1);
   }
   async function reopen(i: Item) {
     try { await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "in_progress" } }); toast.success(`Reopened: ${i.title}`); setTick((n) => n + 1); }
@@ -263,6 +266,7 @@ export default function MyTasks() {
           )}
         </div>
       )}
+      {closeFor && <CloseTaskDialog projectId={closeFor.project.id} task={{ id: closeFor.id, title: closeFor.title }} onCancel={() => setCloseFor(null)} onConfirm={(r) => finishDone(closeFor, r)} />}
       <Dialog open={!!blockFor} onOpenChange={(o) => { if (!o) setBlockFor(null); }}>
         <DialogContent title="What is blocking you?" description={blockFor ? `${blockFor.title}. The people who follow this task, and the project manager, are told with your reason.` : undefined}>
           <textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} aria-label="Reason" placeholder="For example: waiting for the customer to approve the scope" className="w-full rounded-ctl border-[1.5px] border-line-strong bg-surface-2 p-3 text-body outline-none focus:border-brand" />

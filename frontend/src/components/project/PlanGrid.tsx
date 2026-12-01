@@ -4,7 +4,7 @@ import { ArrowDownToLine, ArrowUpToLine, Check, ChevronRight, Copy, GitBranch, L
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import MultiSelect, { type MOption } from "./MultiSelect";
 import { AvatarGroup } from "@/components/ui/display";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/navigation";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/navigation";
 import type { Row } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { type Status, type WorkItem } from "@/lib/plan";
@@ -25,10 +25,10 @@ export type GridCtx = {
 export type Place = { depth: number; guides: boolean[]; last: boolean };
 export type Dnd = { start: (id: string) => void; over: (id: string) => void; drop: (id: string) => void; end: () => void };
 
-export const COLS = ["Product", "Owner", "Responsible", "Notification user", "Location", "Mode", "Planned", "Revised", "Actual", "Status", "Assigned"] as const;
-const W: Record<string, string> = { Product: "", Owner: "", Responsible: "", "Notification user": "", Location: "", Mode: "", Planned: "", Revised: "", Actual: "", Status: "", Assigned: "" };
+export const COLS = ["Product", "Owner", "Responsible", "Notification user", "Location", "Mode", "Planned", "Revised", "Actual", "Status", "Remarks", "Attachments", "Assigned"] as const;
+const W: Record<string, string> = { Product: "", Owner: "", Responsible: "", "Notification user": "", Location: "", Mode: "", Planned: "", Revised: "", Actual: "", Status: "", Remarks: "", Attachments: "", Assigned: "" };
 /** Exact column widths (px). The table is fixed-layout, so a header, a milestone summary and a task cell always line up, and every column fits without guessing. */
-export const PX: Record<string, number> = { Product: 60, Owner: 76, Responsible: 120, "Notification user": 116, Location: 112, Mode: 60, Planned: 160, Revised: 124, Actual: 144, Status: 118, Assigned: 60 };
+export const PX: Record<string, number> = { Product: 60, Owner: 76, Responsible: 120, "Notification user": 116, Location: 112, Mode: 60, Planned: 160, Revised: 124, Actual: 144, Status: 118, Remarks: 190, Attachments: 96, Assigned: 60 };
 export const TASK_PX = 400;
 export const tableMin = (cols: readonly string[]) => TASK_PX + 44 + cols.reduce((n, c) => n + (PX[c] ?? 100), 0);
 /** 10 Apr 26: short enough for a date range to sit in one column. */
@@ -42,6 +42,26 @@ function TextCell({ value, disabled, label, onSave, className }: { value: string
   if (disabled || !edit) return <button type="button" disabled={disabled} title={disabled ? value : `${value} (click to rename)`} onClick={() => { setV(value); setEdit(true); }} className={cn("max-w-full truncate rounded-md px-1.5 py-0.5 text-left transition-colors", !disabled && "hover:bg-surface-2", className)}>{value}</button>;
   const done = (save: boolean) => { setEdit(false); if (save && v.trim() && v.trim() !== value) void onSave(v.trim()); };
   return <input autoFocus aria-label={label} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => done(true)} onKeyDown={(e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); }} className="w-full min-w-0 rounded-md border border-brand bg-surface px-1.5 py-0.5 text-sm outline-none shadow-glow" />;
+}
+
+/** The Remarks column: the text, cut short; click to read it all and edit it. */
+function RemarksCell({ value, disabled, label, onSave }: { value: string | null; disabled?: boolean; label: string; onSave: (v: string | null) => void | Promise<unknown> }) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState(value ?? "");
+  const text = (value ?? "").trim();
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setV(value ?? ""); }}>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={`${label}: ${text || "none"}`} title={text || (disabled ? "" : "Add a remark")} className="block w-full truncate rounded-md px-1.5 py-0.5 text-left text-xs transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-glow">
+          {text ? <span className="text-fg">{text.replace(/\s*\n\s*/g, " · ")}</span> : <span className="text-fg-subtle">{disabled ? "–" : "+ remark"}</span>}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-2">
+        <textarea autoFocus rows={5} maxLength={4000} value={v} disabled={disabled} onChange={(e) => setV(e.target.value)} aria-label={label} className="w-full resize-y rounded-ctl border border-line-strong bg-surface px-2 py-1.5 text-small outline-none focus:border-brand" />
+        {!disabled && <div className="mt-2 flex justify-end gap-2"><button type="button" onClick={() => setOpen(false)} className="rounded-ctl px-2.5 py-1 text-small text-fg-muted hover:bg-surface-2">Cancel</button><button type="button" onClick={() => { setOpen(false); if ((v.trim() || null) !== (text || null)) void onSave(v.trim() || null); }} className="rounded-ctl bg-brand px-2.5 py-1 text-small font-medium text-brand-on">Save</button></div>}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 function SelectCell({ value, options, onChange, disabled, label, placeholder = "—" }: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void; disabled?: boolean; label: string; placeholder?: string }) {
@@ -143,6 +163,8 @@ function TaskRowImpl({ w, place, ctx, opt, subCount, collapsed, onToggle, menuOp
       </td>,
   Actual: <td key="Actual" className={cn(W.Actual, "whitespace-nowrap")}><div className="flex items-center gap-0.5"><DateCell label="Actual start" value={w.actual_start} disabled={!edit} onSave={(v) => patch({ actual_start: v })} /><span className="text-fg-subtle">→</span><DateCell label="Actual finish" value={w.actual_finish} disabled={!edit} onSave={(v) => patch({ actual_finish: v })} /></div></td>,
   Status: <td key="Status" className={W.Status}><span className="flex items-center gap-1.5"><span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", w.is_closed ? "bg-success" : w.is_overdue ? "bg-danger" : w.status_category === "in_progress" ? "bg-brand" : w.status_category === "blocked" ? "bg-warning" : "bg-line-strong")} /><SelectCell label="Status" value={statusCode} options={opt.statuses} disabled={!edit || opt.statuses.length === 0} placeholder={w.status_raw ?? "—"} onChange={(v) => v && patch({ status: v })} /></span></td>,
+  Remarks: <td key="Remarks" className={W.Remarks}><RemarksCell label={`Remarks of ${w.title}`} value={w.remarks} disabled={!edit} onSave={(v) => ctx.patch(w.id, { remarks: v })} /></td>,
+  Attachments: <td key="Attachments" className={W.Attachments}><button type="button" onClick={() => ctx.openAttach(w.id)} title={w.attachment_count ? `${w.attachment_count} file${w.attachment_count === 1 ? "" : "s"}: open, view or download` : edit ? "Attach a file" : "No files"} aria-label={`${w.attachment_count ?? 0} attachments of ${w.title}`} className={cn("inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-glow", w.attachment_count ? "font-medium text-primary" : "text-fg-subtle")}><Paperclip className="size-3.5" aria-hidden="true" />{w.attachment_count ? w.attachment_count : edit ? "+" : "–"}</button></td>,
   Assigned: <td key="Assigned" className={W.Assigned}><button type="button" onClick={() => ctx.openAssign(w.id)} aria-label="Who is assigned" title={people.map((p) => p.name).join(", ") || "Assign"} className="flex h-7 items-center rounded-md px-1 transition-colors hover:bg-surface-2">{people.length ? <AvatarGroup people={people} max={3} size="sm" /> : <span className="text-xs text-fg-subtle">—</span>}</button></td>,
   };
 
@@ -244,6 +266,8 @@ export function DraftRow({ ctx, opt, phaseId, parentId, afterId, place, onSaved,
   Revised: <td key="Revised" className={cn(W.Revised, "px-1 text-xs text-fg-subtle")}>after saving</td>,
   Actual: <td key="Actual" className={cn(W.Actual, "px-1 text-xs text-fg-subtle")}>after saving</td>,
   Status: <td key="Status" className={W.Status}><SelectCell label="Status" value={v.status} options={opt.statuses} onChange={set("status")} /></td>,
+  Remarks: <td key="Remarks" className={cn(W.Remarks, "px-1 text-xs text-fg-subtle")}>after saving</td>,
+  Attachments: <td key="Attachments" className={cn(W.Attachments, "px-1 text-xs text-fg-subtle")}>after saving</td>,
   Assigned: <td key="Assigned" className={W.Assigned} />,
   };
   return (

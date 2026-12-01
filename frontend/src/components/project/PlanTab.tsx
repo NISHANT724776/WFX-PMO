@@ -11,6 +11,7 @@ import { useToast } from "@/components/Toast";
 import Calendar from "./Calendar";
 import Gantt, { QuickAddBar, type AddRequest, type QuickCreate } from "./Gantt";
 import WorkItemDrawer, { type Prefill } from "./WorkItemDrawer";
+import CloseTaskDialog from "./CloseTaskDialog";
 import { COLS, DraftRow, tableMin, GridHead, MilestoneDraft, MilestoneRow, SubGuides, TaskRow, flatten, summarise, useOptions, type Dnd, type GridCtx, type Loc, type Member, type MStat } from "./PlanGrid";
 import { DetailsDialog } from "./TaskDetails";
 import Board from "./Board";
@@ -177,13 +178,26 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     return inv;
   }, [statuses]);
   const pushUndo = useCallback((label: string, run: () => Promise<unknown>) => { undoRef.current = [...undoRef.current.slice(-29), { label, run }]; }, []);
+  const [closing, setClosing] = useState<{ id: string; body: Record<string, unknown> } | null>(null);
   const gridPatch = useCallback(async (id: string, body: Record<string, unknown>): Promise<WorkItem | null> => {
     const old = itemsRef.current.find((x) => x.id === id);
+    // closing a task (it is not closed now, and the change makes it done) opens the Close pop-up: remarks and files first, then the change is made
+    if (old && !old.is_closed && old.kind !== "milestone" && typeof body.status === "string" && statuses.some((s) => s.category === "done" && s.code === body.status)) { setClosing({ id, body }); return null; }
     const inv = old ? inverseOf(old, body) : null;
     const w = await patchRaw(id, body);
     if (w && inv && Object.values(inv).every((v) => v !== undefined)) pushUndo(`change to ${old?.title ?? "a task"}`, () => patchRaw(id, inv));
     return w;
-  }, [patchRaw, inverseOf, pushUndo, itemsRef]);
+  }, [patchRaw, inverseOf, pushUndo, itemsRef, statuses]);
+  const closeTask = async (remarks: string) => {
+    if (!closing) return;
+    const old = itemsRef.current.find((x) => x.id === closing.id);
+    const inv = old ? inverseOf(old, { ...closing.body, remarks: 1 }) : null;
+    const w = await patchRaw(closing.id, { ...closing.body, remarks: old?.remarks ? `${old.remarks}
+${remarks}` : remarks });
+    setClosing(null);
+    if (w && inv && Object.values(inv).every((v) => v !== undefined)) pushUndo(`closing of ${old?.title ?? "a task"}`, () => patchRaw(closing.id, inv));
+    await changed();
+  };
   const undoLast = useCallback(async () => {
     const u = undoRef.current[undoRef.current.length - 1];
     if (!u) { toast.err("Nothing to undo."); return; }
@@ -453,6 +467,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
       {open && <WorkItemDrawer projectId={projectId} itemId={open === "new" ? null : open} prefill={open === "new" ? prefill : undefined} phases={phases} products={products} onClose={() => setOpen(null)} onChanged={changed} onOpen={(id) => setOpen(id)} />}
       {dlg?.kind === "assign" && <AssignDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
       {dlg?.kind === "details" && <DetailsDialog projectId={projectId} task={{ id: dlg.id, title: taskOf(dlg.id).title, milestone: res?.items.find((x) => x.id === dlg.id)?.phase_name }} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
+      {closing && <CloseTaskDialog projectId={projectId} task={{ id: closing.id, title: itemsRef.current.find((x) => x.id === closing.id)?.title ?? "Task" }} onCancel={() => setClosing(null)} onConfirm={closeTask} />}
       {dlg?.kind === "attach" && <AttachmentsDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
       {dlg?.kind === "revise" && res?.items.find((x) => x.id === dlg.id) && <ReviseDialog task={res.items.find((x) => x.id === dlg.id)!} onClose={() => setDlg(null)} onApply={(st, fi, why) => reschedule(res.items.find((x) => x.id === dlg.id)!, st, fi, why)} />}
       {dlg?.kind === "subs" && <SubTasksDialog key={dlg.id} ctx={ctx} opt={opt} rootId={dlg.id} rootTitle={taskOf(dlg.id).title} rootPhaseId={res?.items.find((x) => x.id === dlg.id)?.phase_id} startAdding={dlg.add} onClose={() => setDlg(null)} onReload={reloadItems} onSelfChanged={softChanged} />}

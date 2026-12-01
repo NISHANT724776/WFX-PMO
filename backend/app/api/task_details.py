@@ -557,6 +557,8 @@ def update_my_task(project_id: uuid.UUID, wid: uuid.UUID, body: MyWorkIn, db: Se
         if len(reason) < 3:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what is blocking you (a few words)")
         data["remarks"] = (w.remarks + "\n" if w.remarks else "") + f"Blocked: {reason}"
+    if data.get("status") == "done" and data.get("remarks") and w.remarks:  # closing remarks are added to what was said before, not instead of it
+        data["remarks"] = w.remarks + "\n" + data["remarks"]
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send a status, a percentage or remarks")
     was = w.status_category

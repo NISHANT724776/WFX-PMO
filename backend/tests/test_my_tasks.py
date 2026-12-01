@@ -125,3 +125,13 @@ def test_a_grid_can_name_any_date_column_as_the_completion_date(client, admin):
     assert r.status_code == 200
     got = client.get(f"{base}/work-items/{t['id']}/details", headers=admin).json()["columns"]
     assert [c["key"] for c in got if c.get("done_date")] == ["d2"]  # only one, the first named
+
+
+def test_closing_remarks_are_added_to_the_earlier_ones(client, admin):
+    p, (a, b, c, d), _ = _project(client, admin, "clo")
+    t = _task(client, admin, p, "Close me", responsible_user_ids=[c], remarks="First note")
+    cu = _login(client, "c.clo@x.example")
+    r = client.patch(f"{API}/projects/{p['id']}/my-work/{t['id']}", json={"status": "done", "percent_complete": 100, "remarks": "Signed off by the customer"}, headers=cu)
+    assert r.status_code == 200, r.text
+    got = client.get(f"{API}/projects/{p['id']}/work-items/{t['id']}", headers=admin).json()
+    assert got["remarks"] == "First note" + chr(10) + "Signed off by the customer" and got["status_category"] == "done"
