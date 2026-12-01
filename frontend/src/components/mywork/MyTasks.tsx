@@ -109,8 +109,11 @@ export default function MyTasks() {
     try { await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "in_progress" } }); toast.success(`Reopened: ${i.title}`); setTick((n) => n + 1); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not reopen the task"); }
   }
-  async function tickLine(r: { row_id: string; item: string | null }, on: boolean) {
-    try { await api(`/my/detail-items/${r.row_id}/done`, { method: "POST", body: { done: on } }); toast.success(on ? `Done: ${r.item ?? "the line"}` : "Reopened."); setTick((n) => n + 1); }
+  type LineRef = { row_id: string; item: string | null; project: { id: string } };
+  const [closeLine, setCloseLine] = useState<LineRef | null>(null);
+  async function tickLine(r: LineRef, on: boolean, remarks?: string) {
+    if (on && remarks === undefined) { setCloseLine(r); return; } // closing a line asks for remarks and files first
+    try { await api(`/my/detail-items/${r.row_id}/done`, { method: "POST", body: { done: on, ...(remarks ? { remarks } : {}) } }); toast.success(on ? `Done: ${r.item ?? "the line"}` : "Reopened."); setTick((n) => n + 1); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the line"); }
   }
   const [rows, setRows] = useState<{ items: { row_id: string; item: string | null; planned: string | null; status: string | null; done: boolean; task_id: string; task: string; project: { id: string; code: string; name?: string } }[]; open: number } | null>(null);
@@ -266,6 +269,7 @@ export default function MyTasks() {
           )}
         </div>
       )}
+      {closeLine && <CloseTaskDialog projectId={closeLine.project.id} entityType="detail_row" heading="Close this line" task={{ id: closeLine.row_id, title: closeLine.item ?? "Line" }} onCancel={() => setCloseLine(null)} onConfirm={async (rm) => { await tickLine(closeLine, true, rm); setCloseLine(null); }} />}
       {closeFor && <CloseTaskDialog projectId={closeFor.project.id} task={{ id: closeFor.id, title: closeFor.title }} onCancel={() => setCloseFor(null)} onConfirm={(r) => finishDone(closeFor, r)} />}
       <Dialog open={!!blockFor} onOpenChange={(o) => { if (!o) setBlockFor(null); }}>
         <DialogContent title="What is blocking you?" description={blockFor ? `${blockFor.title}. The people who follow this task, and the project manager, are told with your reason.` : undefined}>

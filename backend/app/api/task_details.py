@@ -58,8 +58,17 @@ class Reorder(BaseModel):
 
 
 def _sheet_out(s: TaskDetailSheet | None, rows: list[TaskDetailRow]) -> dict:
+    files: dict = {}
+    if s is not None and rows:  # how many files each line has (its Attachments column)
+        from sqlalchemy.orm import object_session
+
+        from app.models import Attachment
+
+        db = object_session(s)
+        if db is not None:
+            files = dict(db.execute(select(Attachment.entity_id, func.count()).where(Attachment.entity_type == "detail_row", Attachment.entity_id.in_([r.id for r in rows])).group_by(Attachment.entity_id)).all())
     return {"exists": s is not None, "title": s.title if s else "Details", "columns": (s.columns if s else DEFAULT_COLUMNS),
-            "rows": [{"id": str(r.id), "data": r.data or {}} for r in rows]}
+            "rows": [{"id": str(r.id), "data": r.data or {}, "files": files.get(r.id, 0)} for r in rows]}
 
 
 def _rows(db: Session, s: TaskDetailSheet | None) -> list[TaskDetailRow]:
@@ -71,6 +80,9 @@ def _clean(cols: list[dict], data: dict) -> dict:
     by = {c["key"]: c for c in cols}
     out: dict[str, Any] = {}
     for k, v in data.items():
+        if k == "_remarks":  # every line has its own remarks (closing a line adds to them)
+            out[k] = (str(v).strip()[:4000] or None) if v not in (None, "") else None
+            continue
         if k in ("_done", "_done_on"):  # every line can be ticked done, whatever columns the grid has
             out[k] = None if v in (None, "", False) else (True if k == "_done" else date.fromisoformat(str(v)[:10]).isoformat())
             continue

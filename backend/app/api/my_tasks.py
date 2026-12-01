@@ -123,6 +123,7 @@ def set_line_done(cols: list[dict], data: dict, done: bool, today: date) -> dict
 
 class DoneIn(BaseModel):
     done: bool = True
+    remarks: Optional[str] = None  # closing remarks, added to the line's own remarks
 
 
 @router.post("/detail-items/{row_id}/done")
@@ -144,7 +145,10 @@ def tick_detail_item(row_id: uuid.UUID, body: DoneIn, db: Session = Depends(get_
     if not (user.is_admin or any(str((r.data or {}).get(k) or "") == me for k in pcols)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This line is not assigned to you")
     before = dict(r.data or {})
-    r.data = {**before, **_clean(s.columns, set_line_done(s.columns or [], before, body.done, date.today()))}
+    change = set_line_done(s.columns or [], before, body.done, date.today())
+    if body.done and (body.remarks or "").strip():
+        change["_remarks"] = (str(before.get("_remarks")) + "\n" if before.get("_remarks") else "") + body.remarks.strip()
+    r.data = {**before, **_clean(s.columns, change)}
     db.flush()
     impact = _after_row_change(db, user, project, w, s, before, r.data, r.id)
     db.commit()

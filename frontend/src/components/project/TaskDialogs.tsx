@@ -34,7 +34,7 @@ type Att = { id: string; filename: string; content_type: string | null; size_byt
 const kind = (f: string) => { const e = f.split(".").pop()?.toLowerCase() ?? ""; return ["png", "jpg", "jpeg", "gif"].includes(e) ? "image" : e === "pdf" ? "pdf" : ["txt", "csv"].includes(e) ? "text" : "none"; };
 const size = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-export function AttachmentsDialog({ projectId, task, canWrite, onClose, onChanged }: { projectId: string; task: Task; canWrite: boolean; onClose: () => void; onChanged: () => void | Promise<void> }) {
+export function AttachmentsDialog({ projectId, task, canWrite, onClose, onChanged, entityType = "work_item" }: { projectId: string; task: Task; canWrite: boolean; onClose: () => void; onChanged: () => void | Promise<void>; entityType?: "work_item" | "detail_row" }) {
   const toast = useToast();
   const [items, setItems] = useState<Att[] | null>(null);
   const [sel, setSel] = useState<Att | null>(null);
@@ -43,15 +43,15 @@ export function AttachmentsDialog({ projectId, task, canWrite, onClose, onChange
   const input = useRef<HTMLInputElement>(null);
   const base = `${API_BASE}/api/v1/projects/${projectId}/attachments`;
   const load = useCallback(async () => {
-    const r = await api<Att[]>(`/projects/${projectId}/attachments${qs({ entity_type: "work_item", entity_id: task.id })}`).catch(() => []);
+    const r = await api<Att[]>(`/projects/${projectId}/attachments${qs({ entity_type: entityType, entity_id: task.id })}`).catch(() => []);
     setItems(r); setSel((s) => r.find((x) => x.id === s?.id) ?? r[0] ?? null);
-  }, [projectId, task.id]);
+  }, [projectId, task.id, entityType]);
   useEffect(() => { void load(); }, [load]);
 
   async function upload(files: FileList | File[]) {
     setBusy(true);
     try {
-      for (const f of Array.from(files)) await apiUpload(`/projects/${projectId}/attachments`, f, { entity_type: "work_item", entity_id: task.id });
+      for (const f of Array.from(files)) await apiUpload(`/projects/${projectId}/attachments`, f, { entity_type: entityType, entity_id: task.id });
       toast.success("Attached."); await load(); await onChanged();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not attach the file"); } finally { setBusy(false); }
   }

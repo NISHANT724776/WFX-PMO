@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Check, Download, GripVertical, History, Maximize2, Minimize2, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Download, GripVertical, History, Maximize2, Minimize2, Paperclip, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
@@ -8,13 +8,16 @@ import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import LogPanel from "./LogPanel";
+import CloseTaskDialog from "./CloseTaskDialog";
+import { AttachmentsDialog } from "./TaskDialogs";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
 type Col = { key: string; label: string; type: "text" | "longtext" | "date" | "number" | "select" | "person"; options?: string[]; done_date?: boolean; required?: boolean; hidden?: boolean };
 type Person = { id: string; name: string };
 type Val = string | number | null | undefined;
-type DRow = { id: string; data: Record<string, Val> };
+type DRow = { id: string; data: Record<string, Val>; files?: number };
+const REMARKS_COL: Col = { key: "_remarks", label: "Remarks", type: "longtext" }; // every line has its own remarks and files, whatever columns the grid has
 type Sheet = { exists: boolean; title: string; columns: Col[]; rows: DRow[] };
 
 const TYPES: { v: Col["type"]; l: string }[] = [{ v: "text", l: "Text" }, { v: "longtext", l: "Long text" }, { v: "date", l: "Date" }, { v: "number", l: "Number" }, { v: "select", l: "Choice list" }, { v: "person", l: "Person (project team)" }];
@@ -185,8 +188,21 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
     }
     return out;
   }
+  const [closing, setClosing] = useState<{ r: DRow; data: Record<string, Val> } | null>(null);
+  const [filesOf, setFilesOf] = useState<DRow | null>(null);
   async function save(r: DRow, key: string, v: Val) {
     const data = linked(r, key, v);
+    if (data._done && !isDone(r)) { setClosing({ r, data }); return; } // closing a line asks for remarks and files first
+    await commit(r, data);
+  }
+  async function closeLine(remarks: string) {
+    if (!closing) return;
+    const { r, data } = closing;
+    const old = r.data._remarks ? String(r.data._remarks) : "";
+    await commit(r, { ...data, _remarks: old ? `${old}\n${remarks}` : remarks });
+    setClosing(null); void load();
+  }
+  async function commit(r: DRow, data: Record<string, Val>) {
     setSheet((s) => (s ? { ...s, rows: s.rows.map((x) => (x.id === r.id ? { ...x, data: { ...x.data, ...data } } : x)) } : s));
     try {
       const res = await api<{ impact: Impact | null }>(`${rowBase}/${r.id}`, { method: "PATCH", body: { data } });
@@ -292,6 +308,8 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                   <tr><th className="sticky left-0 z-[5] w-14 min-w-14 border-b border-r border-line bg-surface-2 py-3 pl-3 text-left font-semibold">#</th>
                     {vcols.map((c, ci) => <th key={c.key} className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH[c.type], ci === 0 && "sticky left-14 z-[5] shadow-[1px_0_0_var(--line)]", c.type === "number" && "text-right")}>{c.label}{c.required && <span className="text-danger" title="Mandatory"> *</span>}</th>)}
                     {!flow.actual && <th className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH.date)}>Actual date</th>}
+                    <th className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH.longtext)}>Remarks</th>
+                    <th className="w-28 min-w-28 border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold">Attachments</th>
                     <th className="w-10 border-b border-line bg-surface-2" /></tr>
                 </thead>
                 <tbody>
@@ -306,6 +324,8 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                       </td>
                       {vcols.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis && !(mineRow(r) && c.type !== "person")} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}
                       {!flow.actual && <td className="border-b border-r border-line/50 px-2 py-1.5"><Cell col={DONE_COL} people={people} value={r.data._done_on} disabled={dis && !mineRow(r)} onSave={(v) => void save(r, "_done_on", v)} /></td>}
+                      <td className="border-b border-r border-line/50 px-2 py-1.5"><Cell col={REMARKS_COL} people={people} value={r.data._remarks} disabled={dis && !mineRow(r)} onSave={(v) => void commit(r, { _remarks: v })} /></td>
+                      <td className="border-b border-r border-line/50 px-2 py-1.5"><button type="button" onClick={() => setFilesOf(r)} title={r.files ? `${r.files} file${r.files === 1 ? "" : "s"}: open, view or download` : "Attach a file"} aria-label={`${r.files ?? 0} attachments on line ${i + 1}`} className={cn("inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs transition-colors hover:bg-surface-2", r.files ? "font-medium text-primary" : "text-fg-subtle")}><Paperclip className="size-3.5" aria-hidden="true" />{r.files ? r.files : "+"}</button></td>
                       <td className="border-b border-line/60 pr-2 text-right">{canWrite && <button type="button" onClick={() => void remove(r)} aria-label="Delete this row" className="grid size-7 place-items-center rounded-md text-fg-muted opacity-0 transition-opacity hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"><Trash2 className="size-4" /></button>}</td>
                     </tr>
                   ))}
@@ -321,6 +341,8 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
           </div>
           {sheet && !sheet.exists && sheet.rows.length === 0 && canWrite && <p className="mt-2 flex items-center gap-1 text-caption text-fg-muted">This task has no detail grid yet. Add a row to start one, or use Columns to design it.</p>}
         </div>
+        {closing && <CloseTaskDialog projectId={projectId} entityType="detail_row" heading="Close this line" task={{ id: closing.r.id, title: String(sheet?.columns.find((c) => c.type === "text")?.key ? closing.r.data[sheet!.columns.find((c) => c.type === "text")!.key] ?? task.title : task.title) }} onCancel={() => setClosing(null)} onConfirm={closeLine} />}
+        {filesOf && <AttachmentsDialog projectId={projectId} entityType="detail_row" task={{ id: filesOf.id, title: `${task.title} · line ${(sheet?.rows.findIndex((x) => x.id === filesOf.id) ?? 0) + 1}` }} canWrite={canWrite || mineRow(filesOf)} onClose={() => { setFilesOf(null); void load(); }} onChanged={() => load()} />}
       </DialogContent>
     </Dialog>
   );

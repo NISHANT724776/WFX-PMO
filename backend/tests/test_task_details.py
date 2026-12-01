@@ -137,3 +137,20 @@ def test_changing_columns_keeps_the_persons_own_view(client, admin):
     # a second change updates the same view, it does not add another
     client.put(f"{API}/projects/{p['id']}/work-items/{t['id']}/details", json={"title": "Details", "columns": cols[:1]}, headers=admin)
     assert len([v for v in client.get(f"{API}/views?kind=detail", headers=admin).json()["items"] if v["name"].endswith("· my view")]) == 1
+
+
+def test_a_detail_line_has_remarks_files_and_closing_remarks(client, admin):
+    p = _project(client, admin, "dl1")[0]
+    t = _task(client, admin, p, "Grid")
+    base = f"{API}/projects/{p['id']}/work-items/{t['id']}/details"
+    r = client.post(f"{base}/rows", json={"data": {"item": "Pricing", "_remarks": "first"}}, headers=admin)
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+    up = client.post(f"{API}/projects/{p['id']}/attachments", data={"entity_type": "detail_row", "entity_id": rid}, files={"file": ("proof.txt", b"signed", "text/plain")}, headers=admin)
+    assert up.status_code == 201, up.text
+    row = next(x for x in client.get(base, headers=admin).json()["rows"] if x["id"] == rid)
+    assert row["files"] == 1 and row["data"]["_remarks"] == "first"
+    done = client.post(f"{API}/my/detail-items/{rid}/done", json={"done": True, "remarks": "closed with proof"}, headers=admin)
+    assert done.status_code == 200, done.text
+    row = next(x for x in client.get(base, headers=admin).json()["rows"] if x["id"] == rid)
+    assert row["data"]["_done"] and row["data"]["_remarks"] == "first\nclosed with proof"

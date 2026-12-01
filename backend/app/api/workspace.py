@@ -30,6 +30,14 @@ ALLOWED_EXT = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"
 
 def _target(db: Session, user: User, project_id: uuid.UUID, entity_type: str, entity_id: uuid.UUID):
     project_or_404(db, user, project_id)
+    if entity_type == "detail_row":  # a line of a task's detailed view: files and remarks live on the line itself
+        from app.models import TaskDetailRow, TaskDetailSheet
+
+        r = db.get(TaskDetailRow, entity_id)
+        s = db.get(TaskDetailSheet, r.sheet_id) if r is not None else None
+        if s is None or s.project_id != project_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Line not found")
+        return r
     return load(db, spec_for(entity_type), project_id, entity_id)
 
 

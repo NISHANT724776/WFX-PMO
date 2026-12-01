@@ -14,7 +14,7 @@ const size = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `$
  * Closing a task asks for two things: what was done (Remarks) and the proof (Attachments). The files are attached to the task and the remarks are added to its Remarks column,
  * so both show in the plan. If there is genuinely nothing to attach, say so with the tick. `onConfirm` then closes the task with the remarks.
  */
-export default function CloseTaskDialog({ projectId, task, onCancel, onConfirm }: { projectId: string; task: { id: string; title: string }; onCancel: () => void; onConfirm: (remarks: string) => Promise<unknown> }) {
+export default function CloseTaskDialog({ projectId, task, onCancel, onConfirm, entityType = "work_item", heading = "Close this task" }: { projectId: string; task: { id: string; title: string }; onCancel: () => void; onConfirm: (remarks: string) => Promise<unknown>; entityType?: "work_item" | "detail_row"; heading?: string }) {
   const [remarks, setRemarks] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [none, setNone] = useState(false);
@@ -28,13 +28,13 @@ export default function CloseTaskDialog({ projectId, task, onCancel, onConfirm }
   async function close() {
     setBusy(true); setErr(null);
     try {
-      for (const f of files) await apiUpload(`/projects/${projectId}/attachments`, f, { entity_type: "work_item", entity_id: task.id });
+      for (const f of files) await apiUpload(`/projects/${projectId}/attachments`, f, { entity_type: entityType, entity_id: task.id });
       await onConfirm(remarks.trim());
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not close the task"); setBusy(false); }
   }
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onCancel(); }}>
-      <DialogContent title="Close this task" description={task.title} className="max-w-xl">
+      <DialogContent title={heading} description={task.title} className="max-w-xl">
         <div className="space-y-4">
           <label className="block text-small font-medium">Remarks <span className="text-danger">*</span>
             <Textarea autoFocus rows={4} maxLength={1500} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="What was done? Anything the next person should know." className="mt-1" aria-describedby="close-hint" />
