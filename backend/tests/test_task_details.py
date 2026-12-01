@@ -154,3 +154,20 @@ def test_a_detail_line_has_remarks_files_and_closing_remarks(client, admin):
     assert done.status_code == 200, done.text
     row = next(x for x in client.get(base, headers=admin).json()["rows"] if x["id"] == rid)
     assert row["data"]["_done"] and row["data"]["_remarks"] == "first\nclosed with proof"
+
+
+def test_a_project_adds_its_own_plan_columns(client, admin):
+    p = _project(client, admin, "pc1")[0]
+    t = _task(client, admin, p, "Build")
+    r = client.put(f"{API}/projects/{p['id']}/plan-columns", json={"columns": [{"label": "Effort (days)", "type": "number"}, {"label": "Stage", "type": "select", "options": ["Dev", "QA"]}]}, headers=admin)
+    assert r.status_code == 200, r.text
+    keys = [c["key"] for c in r.json()["columns"]]
+    ok = client.patch(f"{API}/projects/{p['id']}/work-items/{t['id']}", json={"extra": {keys[0]: "3", keys[1]: "QA"}}, headers=admin)
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["extra"] == {keys[0]: 3, keys[1]: "QA"}
+    assert client.patch(f"{API}/projects/{p['id']}/work-items/{t['id']}", json={"extra": {keys[1]: "Prod"}}, headers=admin).status_code == 422
+    assert client.patch(f"{API}/projects/{p['id']}/work-items/{t['id']}", json={"extra": {"nope": 1}}, headers=admin).status_code == 422
+    # removing a column drops its values
+    client.put(f"{API}/projects/{p['id']}/plan-columns", json={"columns": [r.json()["columns"][1]]}, headers=admin)
+    w = next(x for x in client.get(f"{API}/projects/{p['id']}/work-items?size=50", headers=admin).json()["items"] if x["id"] == t["id"])
+    assert w["extra"] == {keys[1]: "QA"}

@@ -64,6 +64,7 @@ class WorkItem(LifecycleMixin, ImportedMixin, IdMixin, TimestampMixin, Base):
     dependencies_text: Mapped[str | None] = mapped_column(Text)
     resource_allocation: Mapped[str | None] = mapped_column(String(100))
     remarks: Mapped[str | None] = mapped_column(Text)
+    extra: Mapped[dict | None] = mapped_column(JSON)  # values of the columns a project adds to its plan (Project.plan_columns), by column key
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     kind: Mapped[str] = mapped_column(String(12), default="task", server_default="task")  # task | milestone
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("work_items.id", ondelete="SET NULL"), index=True)

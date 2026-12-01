@@ -22,7 +22,9 @@ export type GridCtx = {
   openTask: (id: string) => void; openDetails: (id: string) => void; copyLink: (id: string) => void; openAssign: (id: string) => void; openAttach: (id: string) => void;
   revise: (w: WorkItem) => void;
   required?: readonly string[]; // the columns the plan view makes mandatory for a new task
+  extraCols?: readonly ExtraCol[]; // the columns this project added to its plan
 };
+export type ExtraCol = { key: string; label: string; type: "text" | "number" | "date" | "select"; options?: string[] };
 export type Place = { depth: number; guides: boolean[]; last: boolean };
 export type Dnd = { start: (id: string) => void; over: (id: string) => void; drop: (id: string) => void; end: () => void };
 
@@ -31,12 +33,20 @@ const W: Record<string, string> = { Product: "", Owner: "", Responsible: "", "No
 /** Exact column widths (px). The table is fixed-layout, so a header, a milestone summary and a task cell always line up, and every column fits without guessing. */
 export const PX: Record<string, number> = { Product: 60, Owner: 76, Responsible: 120, "Notification user": 116, Location: 112, Mode: 60, Planned: 160, Revised: 124, Actual: 144, Status: 118, Remarks: 190, Attachments: 96, Assigned: 60 };
 export const TASK_PX = 400;
-export const tableMin = (cols: readonly string[]) => TASK_PX + 44 + cols.reduce((n, c) => n + (PX[c] ?? 100), 0);
+export const tableMin = (cols: readonly string[], extra = 0) => TASK_PX + 44 + extra * 140 + cols.reduce((n, c) => n + (PX[c] ?? 100), 0);
 /** 10 Apr 26: short enough for a date range to sit in one column. */
 const short = (s: string | null): string => (s ? new Date(`${s}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" }) : "–");
 const STEP = 22; // indent per level of the tree
 
 /* ------------------------------------------------------------------------------------------------ small editable cells */
+export function ExtraCell({ col, value, disabled, onSave }: { col: ExtraCol; value: string | number | undefined; disabled?: boolean; onSave: (v: string | null) => void }) {
+  const v = value == null ? "" : String(value);
+  const box = "h-7 w-full rounded-md border border-transparent bg-transparent px-1.5 text-xs outline-none transition-colors hover:border-line focus:border-brand focus:bg-surface disabled:hover:border-transparent";
+  if (col.type === "select") return <select aria-label={col.label} disabled={disabled} value={v} onChange={(e) => onSave(e.target.value || null)} className={box}><option value="">–</option>{(col.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+  if (col.type === "date") return <input type="date" aria-label={col.label} disabled={disabled} value={v} onChange={(e) => onSave(e.target.value || null)} className={box} />;
+  return <TextCell value={v} disabled={disabled} label={col.label} onSave={(x) => onSave(x.trim() || null)} className={col.type === "number" ? "tabular-nums" : undefined} />;
+}
+
 function TextCell({ value, disabled, label, onSave, className }: { value: string; disabled?: boolean; label: string; onSave: (v: string) => void | Promise<unknown>; className?: string }) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState(value);
@@ -187,6 +197,8 @@ function TaskRowImpl({ w, place, ctx, opt, subCount, collapsed, onToggle, menuOp
         </div>
       </td>
       {ctx.cols.map((k) => cells[k])}
+      {(ctx.extraCols ?? []).map((c) => <td key={c.key} className="w-[140px] px-1 text-xs text-fg-subtle">after saving</td>)}
+      {(ctx.extraCols ?? []).map((c) => <td key={c.key} className="w-[140px] px-1"><ExtraCell col={c} value={w.extra?.[c.key]} disabled={!edit} onSave={(v) => void ctx.patch(w.id, { extra: { [c.key]: v } })} /></td>)}
       <td className="sticky right-0 z-[1] w-10 bg-surface pr-2 text-right group-hover:bg-surface-2"><RowMenu w={w} ctx={ctx} open={menuOpen} setOpen={setMenu} /></td>
     </tr>
   );
@@ -290,7 +302,7 @@ export function DraftRow({ ctx, opt, phaseId, parentId, afterId, place, onSaved,
   );
 }
 
-export function GridHead({ cols, onMove, onReset, custom, required = [] }: { cols: readonly string[]; required?: readonly string[]; onMove?: (from: string, to: string) => void; onReset?: () => void; custom?: boolean }) {
+export function GridHead({ cols, onMove, onReset, custom, required = [], extra = [], onRemoveExtra }: { cols: readonly string[]; required?: readonly string[]; extra?: readonly ExtraCol[]; onRemoveExtra?: (c: ExtraCol) => void; onMove?: (from: string, to: string) => void; onReset?: () => void; custom?: boolean }) {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   return (
@@ -301,6 +313,7 @@ export function GridHead({ cols, onMove, onReset, custom, required = [] }: { col
             onDragOver={onMove ? (e) => { e.preventDefault(); setOver(c); } : undefined} onDrop={onMove ? (e) => { e.preventDefault(); if (drag && drag !== c) onMove(drag, c); setDrag(null); setOver(null); } : undefined}
             style={{ width: PX[c] }} className={cn("px-1 text-left font-medium transition-colors", W[c], onMove && "cursor-grab select-none hover:text-fg", drag === c && "opacity-40", over === c && drag !== c && "shadow-[inset_2px_0_0_var(--brand)]")}>{c}{required.includes(c) && <span className="text-danger" title="Mandatory when a task is added"> *</span>}</th>
         ))}
+        {extra.map((c) => <th key={c.key} style={{ width: 140 }} className="group/x px-1 text-left font-medium" title={`Added to this plan · ${c.type}`}><span className="inline-flex items-center gap-1">{c.label}{onRemoveExtra && <button type="button" onClick={() => onRemoveExtra(c)} aria-label={`Remove the column ${c.label}`} className="rounded px-1 text-fg-subtle opacity-0 transition-opacity hover:text-danger group-hover/x:opacity-100 focus-visible:opacity-100">×</button>}</span></th>)}
         <th style={{ width: 44 }} className="sticky right-0 z-[3] bg-surface-2 text-right font-normal normal-case">{custom && onReset && <button type="button" onClick={onReset} title="Back to the standard column order" className="px-1 text-caption text-fg-muted hover:text-fg">reset</button>}</th></tr>
     </thead>
   );
@@ -381,6 +394,7 @@ export function MilestoneRow({ id, name, shut, stat, ctx, onToggle, acts, menuOp
         </div>
       </td>
       {ctx.cols.map((k) => <td key={k} className={cn(W[k], "whitespace-nowrap px-1 text-xs")}>{sum[k]}</td>)}
+      {(ctx.extraCols ?? []).map((c) => <td key={c.key} className="w-[140px]" />)}
       <td className="sticky right-0 z-[1] w-10 bg-surface-2 pr-2 text-right">{acts && canEdit ? <MilestoneMenu name={name} acts={acts} open={menuOpen} setOpen={setMenu} id={key} /> : null}</td>
     </tr>
   );

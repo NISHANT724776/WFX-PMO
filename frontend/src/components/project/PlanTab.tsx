@@ -12,7 +12,9 @@ import Calendar from "./Calendar";
 import Gantt, { QuickAddBar, type AddRequest, type QuickCreate } from "./Gantt";
 import WorkItemDrawer, { type Prefill } from "./WorkItemDrawer";
 import CloseTaskDialog from "./CloseTaskDialog";
-import { COLS, DraftRow, tableMin, GridHead, MilestoneDraft, MilestoneRow, TaskRow, flatten, summarise, useOptions, type Dnd, type GridCtx, type Loc, type Member, type MStat } from "./PlanGrid";
+import { COLS, DraftRow, tableMin, GridHead, MilestoneDraft, MilestoneRow, TaskRow, flatten, summarise, useOptions, type Dnd, type ExtraCol, type GridCtx, type Loc, type Member, type MStat } from "./PlanGrid";
+import { cn } from "@/lib/cn";
+import { Dialog, DialogContent } from "@/components/ui/overlays";
 import { DetailsDialog } from "./TaskDetails";
 import Workload from "./Workload";
 import { BulkBar } from "./BulkBar";
@@ -25,6 +27,7 @@ type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number
 const VIEWS = ["Table", "Gantt", "Calendar", "Workload"] as const;
 
 type PView = { id: string; name: string; is_default?: boolean; columns: { key: string; visible: boolean; required: boolean }[] };
+const TOOL = "inline-flex h-9 items-center gap-1.5 rounded-ctl border border-line bg-surface px-3 text-small font-medium text-fg transition-colors hover:bg-surface-2";
 const NO_COUNTS = new Map<string, number>();
 const NO_TASKS = new Set<string>();
 
@@ -37,6 +40,9 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [late, setLate] = useState(false);
   const filtersLoaded = useRef(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [extraCols, setExtraCols] = useState<ExtraCol[]>([]);
+  const [newCol, setNewCol] = useState<{ label: string; type: ExtraCol["type"]; options: string } | null>(null);
+  useEffect(() => { api<{ columns: ExtraCol[] }>(`/projects/${projectId}/plan-columns`).then((r) => setExtraCols(r.columns)).catch(() => {}); }, [projectId]);
   const [q, setQ] = useState("");
   const [asOf, setAsOf] = useState(today());
   const [res, setRes] = useState<Res | null>(null);
@@ -270,12 +276,12 @@ ${remarks}` : remarks });
   }
   const canWrite = can("projects:write");
   const ctx: GridCtx = useMemo(() => ({
-    cols: shownCols, required, projectId, products: stableProducts, team, locations, statuses, canWrite, canRevise: !!res?.can_revise,
+    cols: shownCols, required, extraCols, projectId, products: stableProducts, team, locations, statuses, canWrite, canRevise: !!res?.can_revise,
     patch: gridPatch, create: gridCreate, copy: (id) => { void gridCopy(id); }, remove: setDel, // eslint-disable-line react-hooks/refs -- gridPatch reads the items ref only when a cell is edited, never while drawing
     openTask: (id) => setOpen(id), copyLink, openDetails: (id) => setDlg({ kind: "details", id }),
     openAssign: (id) => setDlg({ kind: "assign", id }), openAttach: (id) => setDlg({ kind: "attach", id }),
     revise: (w) => setDlg({ kind: "revise", id: w.id }),
-  }), [shownCols, projectId, stableProducts, team, locations, statuses, canWrite, res?.can_revise, gridPatch, gridCreate, gridCopy, copyLink, required]);
+  }), [shownCols, projectId, stableProducts, team, locations, statuses, canWrite, res?.can_revise, gridPatch, gridCreate, gridCopy, copyLink, required, extraCols]);
   const opt = useOptions(ctx);
   const dnd: Dnd = useMemo(() => ({
     start: (id) => { dragRef.current = id; setDragId(id); }, over: (id) => setOverId(id), end: () => { dragRef.current = null; setDragId(null); setOverId(null); },
@@ -360,6 +366,10 @@ ${remarks}` : remarks });
   }, [view, undoLast, selected, gridCopy]);
 
   const activeFilters = (productId ? 1 : 0) + (status ? 1 : 0) + (late ? 1 : 0);
+  async function saveExtraCols(cols: ExtraCol[], msg: string) {
+    try { setExtraCols((await api<{ columns: ExtraCol[] }>(`/projects/${projectId}/plan-columns`, { method: "PUT", body: { columns: cols } })).columns); toast.success(msg); void load(); }
+    catch (e) { toast.err(e instanceof Error ? e.message : "Could not change the columns"); }
+  }
   const taskOf = (id: string) => ({ id, title: res?.items.find((x) => x.id === id)?.title ?? "Task" });
 
   return (
@@ -398,14 +408,15 @@ ${remarks}` : remarks });
       )}
       {/* on the grid: add a milestone, open or fold every milestone, and the columns */}
       {view === "Table" && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface-2/70 px-3 py-2">
-          {canWrite && <Button size="sm" onClick={() => setMAdd({ before: null, after: null })}><Plus className="size-4" aria-hidden="true" />Add milestone</Button>}
-          <span className="ml-auto inline-flex overflow-hidden rounded-ctl border border-line bg-surface" role="group" aria-label="Expand or collapse">
-            <button type="button" onClick={() => { setOpenGroups(new Set(groups.map((g) => g.key))); setOpenTasks(new Set((res?.items ?? []).map((x) => x.id))); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-small font-medium text-fg transition-colors hover:bg-brand-soft hover:text-brand-fg"><ChevronsUpDown className="size-4" aria-hidden="true" />Expand all</button>
-            <button type="button" onClick={() => { setOpenGroups(new Set()); setOpenTasks(new Set()); }} className="inline-flex items-center gap-1.5 border-l border-line px-3 py-1.5 text-small font-medium text-fg transition-colors hover:bg-brand-soft hover:text-brand-fg"><ChevronsDownUp className="size-4" aria-hidden="true" />Collapse all</button>
+        <div className="flex flex-wrap items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface px-3 py-2.5">
+          {canWrite && <button type="button" onClick={() => setMAdd({ before: null, after: null })} className={cn(TOOL, "border-brand bg-brand text-brand-on hover:brightness-110")}><Plus className="size-4" aria-hidden="true" />Add milestone</button>}
+          {canWrite && <button type="button" onClick={() => setNewCol({ label: "", type: "text", options: "" })} className={TOOL}><Plus className="size-4" aria-hidden="true" />Add column</button>}
+          <span className="ml-auto inline-flex" role="group" aria-label="Expand or collapse">
+            <button type="button" onClick={() => { setOpenGroups(new Set(groups.map((g) => g.key))); setOpenTasks(new Set((res?.items ?? []).map((x) => x.id))); }} className={cn(TOOL, "rounded-r-none")}><ChevronsUpDown className="size-4" aria-hidden="true" />Expand all</button>
+            <button type="button" onClick={() => { setOpenGroups(new Set()); setOpenTasks(new Set()); }} className={cn(TOOL, "-ml-px rounded-l-none")}><ChevronsDownUp className="size-4" aria-hidden="true" />Collapse all</button>
           </span>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="secondary" size="sm"><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length})` : ""}</Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><button type="button" className={TOOL}><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length})` : ""}</button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuLabel>Show these columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -422,9 +433,9 @@ ${remarks}` : remarks });
       ) : view === "Calendar" ? (
         <Calendar items={res.items} asOf={asOf} onOpen={setOpen} />
       ) : (
-        <div className="overflow-x-auto rounded-card border border-line">
-          <table className="wfx-plain w-full table-fixed border-collapse text-sm" style={{ minWidth: tableMin(shownCols) }}>
-            <GridHead required={required} cols={shownCols} onMove={canWrite ? moveCol : undefined} onReset={resetCols} custom={cols.join() !== [...COLS].join() || hiddenCols.length > 0} />
+        <div className="overflow-x-auto rounded-b-card border border-line">
+          <table className="wfx-plain w-full table-fixed border-collapse text-sm" style={{ minWidth: tableMin(shownCols, extraCols.length) }}>
+            <GridHead required={required} extra={extraCols} onRemoveExtra={canWrite ? (c) => { if (window.confirm(`Remove the column ${c.label}? Its values are removed from every task.`)) void saveExtraCols(extraCols.filter((x) => x.key !== c.key), "Column removed."); } : undefined} cols={shownCols} onMove={canWrite ? moveCol : undefined} onReset={resetCols} custom={cols.join() !== [...COLS].join() || hiddenCols.length > 0} />
             <tbody>
               {groups.map((g, gi) => {
                 const shut = openGroups ? !openGroups.has(g.key) : gi !== 0;
@@ -445,7 +456,7 @@ ${remarks}` : remarks });
                     ))}
                     {drafting && <DraftRow ctx={ctx} opt={opt} phaseId={g.id} afterId={adding.after} place={{ depth: 0, guides: [], last: true }} keepAdding onSaved={(w) => setAdding({ phase: g.id, parent: null, after: w.id })} onCancel={() => setAdding(null)} />}
                     {canWrite && !shut && g.id && (
-                      <tr><td colSpan={COLS.length + 2} className="border-b border-line py-1 pl-3">
+                      <tr><td colSpan={COLS.length + extraCols.length + 2} className="border-b border-line py-1 pl-3">
                         <button type="button" style={{ position: "sticky", left: 12 }} onClick={() => (drafting ? (document.querySelector('input[aria-label="Write a task name"]') as HTMLInputElement | null)?.focus() : setAdding({ phase: g.id, parent: null, after: lastRoot }))} className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add task…</button>
                       </td></tr>
                     )}
@@ -481,6 +492,18 @@ ${remarks}` : remarks });
       {phaseDialog && (
         <ConfirmDialog title={phaseDialog.id ? "Rename phase" : "Add a phase"} confirmLabel={phaseDialog.id ? "Rename" : "Add phase"} reasonLabel="Phase name" minReason={1} initial={phaseDialog.name}
           onCancel={() => setPhaseDialog(null)} onConfirm={savePhase}>A phase groups tasks on the plan and on the dashboards. Add tasks to it afterwards.</ConfirmDialog>
+      )}
+      {newCol && (
+        <Dialog open onOpenChange={(o) => { if (!o) setNewCol(null); }}>
+          <DialogContent title="Add a column" description="A column of this project's plan. Everyone on the project sees it and can fill it in on each task." className="max-w-md">
+            <form onSubmit={(e) => { e.preventDefault(); const opts = newCol.options.split(",").map((x) => x.trim()).filter(Boolean); if (!newCol.label.trim() || (newCol.type === "select" && !opts.length)) return; void saveExtraCols([...extraCols, { key: "", label: newCol.label.trim(), type: newCol.type, ...(newCol.type === "select" ? { options: opts } : {}) } as ExtraCol], `Column ${newCol.label.trim()} added.`).then(() => setNewCol(null)); }} className="space-y-3">
+              <label className="block text-small font-medium">Column name<Input autoFocus className="mt-1" value={newCol.label} onChange={(e) => setNewCol({ ...newCol, label: e.target.value })} placeholder="For example Effort (days)" /></label>
+              <label className="block text-small font-medium">Type<Select className="mt-1" value={newCol.type} onChange={(e) => setNewCol({ ...newCol, type: e.target.value as ExtraCol["type"] })}><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option><option value="select">Choice list</option></Select></label>
+              {newCol.type === "select" && <label className="block text-small font-medium">Choices<Input className="mt-1" value={newCol.options} onChange={(e) => setNewCol({ ...newCol, options: e.target.value })} placeholder="Separated by commas, for example Dev, QA, Live" /></label>}
+              <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setNewCol(null)}>Cancel</Button><Button type="submit" disabled={!newCol.label.trim()}>Add column</Button></div>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );

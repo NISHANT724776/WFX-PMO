@@ -1,4 +1,5 @@
 export type WorkItem = {
+  extra?: Record<string, string | number> | null; // values of the project's own plan columns
   id: string;
   title: string;
   kind: "task" | "milestone";

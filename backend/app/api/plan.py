@@ -341,6 +341,79 @@ class WorkItemCreate(BaseModel):
     dependencies_text: Optional[str] = None
 
 
+def merge_extra(project: Project, old: dict | None, new: dict) -> dict:
+    """Keeps only the project's own plan columns, checks each value against its type, and drops cleared ones."""
+    cols = {c["key"]: c for c in (project.plan_columns or [])}
+    out = dict(old or {})
+    for k, v in new.items():
+        c = cols.get(k)
+        if c is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{k}' is not a column of this plan")
+        if v in (None, ""):
+            out.pop(k, None)
+            continue
+        t = c.get("type", "text")
+        if t == "number":
+            try:
+                v = float(v) if "." in str(v) else int(v)
+            except ValueError:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{c['label']}' needs a number")
+        elif t == "date":
+            try:
+                v = date.fromisoformat(str(v)[:10]).isoformat()
+            except ValueError:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{c['label']}' needs a date")
+        elif t == "select" and str(v) not in (c.get("options") or []):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{v}' is not a choice of '{c['label']}'")
+        else:
+            v = str(v)[:1000]
+        out[k] = v
+    return out
+
+
+class PlanColumnIn(BaseModel):
+    key: Optional[str] = Field(None, max_length=40)
+    label: str = Field(min_length=1, max_length=60)
+    type: str = Field("text", pattern="^(text|number|date|select)$")
+    options: Optional[list[str]] = Field(None, max_length=40)
+
+
+class PlanColumnsIn(BaseModel):
+    columns: list[PlanColumnIn] = Field(max_length=20)
+
+
+@router.get("/{project_id}/plan-columns")
+def get_plan_columns(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    return {"columns": project_or_404(db, user, project_id).plan_columns or []}
+
+
+@router.put("/{project_id}/plan-columns")
+def put_plan_columns(project_id: uuid.UUID, body: PlanColumnsIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+    """The columns a project adds to its plan. A removed column's values are dropped from the tasks."""
+    import re
+
+    project = project_or_404(db, user, project_id)
+    cols, seen = [], set()
+    for c in body.columns:
+        key = c.key or "x_" + (re.sub(r"[^a-z0-9]+", "_", c.label.strip().lower()).strip("_")[:30] or "col")
+        while key in seen:
+            key += "_2"
+        seen.add(key)
+        if c.label.strip().lower() in {x["label"].lower() for x in cols}:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"There is already a column called {c.label.strip()}")
+        cols.append({"key": key, "label": c.label.strip(), "type": c.type, **({"options": [o.strip() for o in c.options if o.strip()]} if c.type == "select" and c.options else {})})
+    gone = {c["key"] for c in (project.plan_columns or [])} - seen
+    if gone:
+        for w in db.scalars(select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.extra.is_not(None))):
+            if any(k in (w.extra or {}) for k in gone):
+                w.extra = {k: v for k, v in (w.extra or {}).items() if k not in gone}
+    before = project.plan_columns
+    project.plan_columns = cols
+    write_audit(db, user, "update", "project", project.id, before={"plan_columns": before}, after={"plan_columns": cols}, project_id=project.id)
+    db.commit()
+    return {"columns": cols}
+
+
 class WorkItemPatch(BaseModel):
     """planned_start/planned_finish are deliberately absent: the baseline is changed only through a date revision."""
 
@@ -366,6 +439,7 @@ class WorkItemPatch(BaseModel):
     remarks: Optional[str] = None
     resource_allocation: Optional[str] = Field(None, max_length=100)
     dependencies_text: Optional[str] = None
+    extra: Optional[dict[str, Any]] = None  # values of the project's own plan columns; merged, a null clears one
     model_config = {"extra": "forbid"}
 
 
@@ -465,6 +539,8 @@ def patch_work_item(project_id: uuid.UUID, wid: uuid.UUID, body: WorkItemPatch, 
     code = data.pop("status", None)
     lists = {k: data.pop(k) for k in ("responsible_user_ids", "notification_user_ids", "location_ids") if k in data}
     data.pop("after_id", None)
+    if "extra" in data:
+        w.extra = merge_extra(project, w.extra, data.pop("extra") or {})
     for k, v in data.items():
         setattr(w, k, v)
     was_done, prev_status = w.status_category == "done", w.status_raw
