@@ -478,7 +478,7 @@ def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) 
                         out |= {_n(r["values"].get("code")), _n(r["values"].get("name"))}
         return out - {""}
 
-    lenient = bool(_s((cfg or {}).get("project_name"))) or bool((cfg or {}).get("tracker"))  # set up from the screen: people must already exist, an unknown name is only left unassigned
+    lenient = bool(_s((cfg or {}).get("project_name"))) or bool((cfg or {}).get("tracker")) or bool((cfg or {}).get("project_id"))  # set up from the screen: people must already exist, an unknown name is only left unassigned
     sev_p = "warning" if lenient else "error"
 
     # ---- users
@@ -589,6 +589,12 @@ def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) 
     rows, P["found"]["Project"] = table(grids, "Project")
     cfg = cfg or {}
     pname, pcust = _s(cfg.get("project_name")), _s(cfg.get("customer"))
+    if cfg.get("project_id") and not pname:  # an import started from a project's own Import button builds that project
+        try:
+            fp = db.get(Project, uuid.UUID(str(cfg["project_id"])))
+        except ValueError:
+            fp = None
+        pname = fp.name if fp is not None else ""
     if pname:  # typed on the screen: the project is made from this name, the Project sheet becomes optional
         if not rows:
             rows = [{"_row": 0}]
@@ -616,6 +622,16 @@ def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) 
               "grace": 0, "date_rule": _s(_get(r, "Date rule")) or "pm_applies", "status": (_s(_get(r, "Status")) or "DRAFT").upper().replace(" ", "_"), "description": _s(_get(r, "Description")) or None,
               "stage": _s(_get(r, "Stage")) or None, "primary_site": _s(_get(r, "Primary site")), "_row": r["_row"]}
         existing = db.scalar(select(Project).where(func.lower(Project.code) == pr["code"].lower())) if pr["code"] else None
+        if (cfg or {}).get("project_id"):  # started from an existing project's Import button: it is that project, whatever the file's Project sheet says
+            try:
+                forced = db.get(Project, uuid.UUID(str(cfg["project_id"])))
+            except ValueError:
+                forced = None
+            if forced is not None:
+                existing = forced
+                pr["code"], pr["name"] = forced.code, forced.name
+                fc = db.get(Customer, forced.customer_id)
+                pr["customer"] = fc.code if fc else ""
         update = existing is not None
         pr["update"], pr["existing_id"] = update, existing.id if existing else None
         pr["has"] = {"grace": _get(r, "Grace days") not in (None, ""), "date_rule": bool(_s(_get(r, "Date rule"))), "status": bool(_s(_get(r, "Status")))}
@@ -1267,6 +1283,11 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
             dept_ids = [_find(db, Department, x).id for x in pr["departments"]]
             if update:
                 project = db.get(Project, pr["existing_id"])
+                if cfg.get("mode") == "overwrite":
+                    from app.core.versions import save_and_clear_plan
+
+                    ver = save_and_clear_plan(db, project.id, user, filename)
+                    result["version_saved"] = {"version": ver.version, "rows": ver.summary or {}}
                 if pr["name"]:
                     project.name = pr["name"]
                 if owner is not None:

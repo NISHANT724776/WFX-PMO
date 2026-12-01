@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.api import drafts, setup_approval, chat, project_log, setup_workbook, reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
+from app.api import drafts, project_versions, setup_approval, chat, project_log, setup_workbook, reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
 from app.api.crud import build_crud
 from app.core.deps import internal_only, project_gate
 from fastapi import Depends
@@ -50,6 +50,7 @@ api.include_router(records.router, prefix="/projects", dependencies=[Depends(pro
 api.include_router(project_data.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["project-data"])
 api.include_router(lifecycle.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["lifecycle"])
 api.include_router(setup_approval.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["setup"])
+api.include_router(project_versions.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["versions"])
 api.include_router(workspace.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["workspace"])
 api.include_router(flex_values.router, prefix="/custom-field-values", tags=["custom-fields"])
 api.include_router(imports.router, prefix="/imports", tags=["excel-intelligence"])

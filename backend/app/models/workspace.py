@@ -2,11 +2,25 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid
+from sqlalchemy import CheckConstraint, UniqueConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, TimestampMixin, utcnow
 from app.models.canonical import ImportedMixin, LifecycleMixin
+
+
+class ProjectVersion(IdMixin, TimestampMixin, Base):
+    """What a project's plan looked like before an overwrite import replaced it. Version 0 is the first plan that was replaced, then 1, 2 and so on."""
+
+    __tablename__ = "project_versions"
+    __table_args__ = (UniqueConstraint("project_id", "version", name="uq_project_version"),)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by_name: Mapped[str | None] = mapped_column(String(200))
+    source_filename: Mapped[str | None] = mapped_column(String(300))
+    summary: Mapped[dict | None] = mapped_column(JSON)  # row counts by table
+    snapshot: Mapped[dict | None] = mapped_column(JSON)  # every row, by table
 
 
 class Comment(IdMixin, Base):

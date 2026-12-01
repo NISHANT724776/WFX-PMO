@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import PhaseLegend from "@/components/ui/PhaseLegend";
+import { PHASE_STATE, phaseState } from "@/lib/phase-state";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt } from "@/lib/plan";
@@ -31,18 +33,21 @@ export default function StagePanel({ projectId, onChanged, picked, onPick }: { p
         {s.suggested && s.suggested !== s.current && <span className="text-xs text-fg-muted">The plan suggests <b className="text-fg">{s.suggested}</b> (first stage with open work){can("projects:write") && <> · <button className="text-primary underline" onClick={() => void save(s.suggested as string)}>Use it</button></>}</span>}
       </div>
       {s.phases.length > 0 && (
-        <ol className="mt-3 flex gap-1 overflow-x-auto pb-1" aria-label="Stages">
+        <>
+        <PhaseLegend className="mt-2" />
+        <ol className="mt-2 flex gap-1 overflow-x-auto pb-1" aria-label="Stages">
           {s.phases.map((p, i) => {
-            const cur = p.name === s.current; const done = p.total > 0 && p.done === p.total;
+            const cur = p.name === s.current; const done = p.total > 0 && p.done === p.total; const st = phaseState(p.total, p.done, { current: cur });
             return (
-              <li key={p.name} className={`min-w-[120px] flex-1 rounded-lg border px-2.5 py-2 text-xs transition-colors ${picked === p.name ? "ring-2 ring-brand/20 " : ""}${cur ? "border-line-strong bg-info-soft" : done ? "border-success/30 bg-success-soft" : "border-line bg-surface"} ${idx >= 0 && i < idx && !done ? "opacity-70" : ""}`}>
+              <li key={p.name} className={`min-w-[120px] flex-1 rounded-lg border border-l-[5px] px-2.5 py-2 text-xs transition-colors ${PHASE_STATE[st].edge} ${picked === p.name ? "ring-2 ring-brand/20 " : ""}${cur ? "border-line-strong bg-info-soft" : done ? "border-success/30 bg-success-soft" : "border-line bg-surface"} ${idx >= 0 && i < idx && !done ? "opacity-70" : ""}`}>
                 {onPick ? <button type="button" aria-pressed={picked === p.name} title={`Focus the dashboard on ${p.name}`} onClick={() => onPick(picked === p.name ? null : p.name)} className="block w-full truncate text-left font-medium text-fg hover:text-primary hover:underline">{done ? "✓ " : ""}{p.name}</button> : <div className="truncate font-medium text-fg" title={p.name}>{done ? "✓ " : ""}{p.name}</div>}
-                <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2"><div className="wfx-grow h-full rounded-full bg-primary" style={{ width: `${p.pct}%` }} /></div>
-                <div className="mt-1 flex justify-between text-[11px] text-fg-muted"><span>{p.done}/{p.total}</span>{can("projects:write") && !cur && <button className="text-primary hover:underline" onClick={() => void save(p.name)}>Set current</button>}</div>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2"><div className="wfx-grow h-full rounded-full" style={{ width: `${p.pct}%`, background: PHASE_STATE[st].color }} /></div>
+                <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-fg-muted"><span>{p.done}/{p.total}</span><span className={`rounded-full px-1.5 py-px font-medium ${PHASE_STATE[st].chip}`}>{PHASE_STATE[st].label}</span>{can("projects:write") && !cur && <button className="text-primary hover:underline" onClick={() => void save(p.name)}>Set current</button>}</div>
               </li>
             );
           })}
         </ol>
+        </>
       )}
       {can("projects:write") && (
         <div className="mt-3 flex flex-wrap items-end gap-2">

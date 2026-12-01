@@ -10,6 +10,8 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
 import { useToast } from "@/components/ui/toast";
+import PhaseLegend from "@/components/ui/PhaseLegend";
+import { PHASE_STATE, phaseState } from "@/lib/phase-state";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -190,15 +192,18 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
         </Card>
 
         <Card className="p-5 lg:col-span-5">
-          <h3 className="flex items-center gap-2 text-h3 font-semibold"><Flag className="size-4" aria-hidden />Milestones</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-h3 font-semibold"><Flag className="size-4" aria-hidden />Milestones</h3><PhaseLegend /></div>
           <ul className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
-            {s.milestones.map((m) => (
-              <li key={m.id}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="text-body font-medium text-fg">{m.name}</span>
+            {s.milestones.map((m) => {
+              const st = phaseState(m.total, m.done, { late: m.late });
+              return (
+              <li key={m.id} className={`rounded-ctl border-l-[5px] bg-surface-2/40 py-1.5 pl-3 pr-2 ${PHASE_STATE[st].edge}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="flex items-center gap-2 text-body font-medium text-fg">{m.name}<span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${PHASE_STATE[st].chip}`}>{PHASE_STATE[st].label}</span></span>
                   <span className="text-small text-fg-muted">{m.done}/{m.total} done{m.finish ? ` · ends ${fmt(m.finish)}` : ""}{m.late ? <span className="ml-2 font-medium text-danger">{m.late} overdue</span> : null}</span></div>
                 <ProgressBar value={m.pct} tone={m.late ? "danger" : m.pct === 100 ? "success" : "brand"} />
               </li>
-            ))}
+              );
+            })}
           </ul>
         </Card>
       </div>

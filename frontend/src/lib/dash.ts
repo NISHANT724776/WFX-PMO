@@ -43,7 +43,7 @@ export type DelayDash = Meta & {
   by_product: { name: string; count: number }[]; by_party: { party: string; count: number }[]; by_party_days?: { party: string; count: number; days: number }[]; by_owner: { name: string; count: number }[]; slippage: DelayRow[];
 };
 
-export const STATE_COLOR: Record<RowState, string> = { done: "#16a34a", in_progress: "#d97706", overdue: "#dc2626", upcoming: "#94a3b8" };
+export const STATE_COLOR: Record<RowState, string> = { done: "#16a34a", in_progress: "#2563eb", overdue: "#dc2626", upcoming: "#64748b" };
 export const GATE_COLOR: Record<string, string> = { done: "#16a34a", overdue: "#dc2626", due: "#d97706", planned: "#94a3b8" };
 export const GATE_LABEL: Record<string, string> = { done: "Done", overdue: "Overdue", due: "Due", planned: "Planned" };
 export const statusText = (r: DashRow): string => (r.state === "done" ? "100% Done" : r.state === "upcoming" ? "Planned" : `${r.pct}% · ${r.state === "overdue" ? "Overdue" : "In-Progress"}`);
