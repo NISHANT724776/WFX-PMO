@@ -7,7 +7,7 @@
 * A task has one owner and any number of helpers, picked from the project team.
 """
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import write_audit
 from app.core.deps import accessible_project_ids, ensure_project_access, get_db, require
 from app.models import (
-    EscalationLevel, HierarchyTeam, HierarchyTeamLevel, HierarchyTeamMember, HierarchyLevel, Project, ProjectEscalation, User, UserCustomerAccess, UserProjectAccess, WorkItem, WorkItemAssignee,
+    Customer, EscalationLevel, HierarchyTeam, HierarchyTeamLevel, HierarchyTeamMember, HierarchyLevel, Project, ProjectEscalation, User, UserCustomerAccess, UserProjectAccess, WorkItem, WorkItemAssignee,
 )
 
 router = APIRouter()  # /hierarchy (Administration)
@@ -368,6 +368,8 @@ class TeamIn(BaseModel):
     name: str = Field(min_length=2, max_length=150)
     description: Optional[str] = Field(None, max_length=500)
     levels: list[TeamLevelIn] = Field(min_length=1, max_length=12)
+    kind: Literal["wfx", "customer"] = "wfx"
+    customer_id: Optional[uuid.UUID] = None
 
 
 def _team_out(db: Session, t: HierarchyTeam) -> dict:
@@ -376,7 +378,8 @@ def _team_out(db: Session, t: HierarchyTeam) -> dict:
         ms = db.execute(select(User, HierarchyTeamMember.reports_to_user_id).join(HierarchyTeamMember, HierarchyTeamMember.user_id == User.id).where(HierarchyTeamMember.level_id == lv.id).order_by(HierarchyTeamMember.position)).all()
         levels.append({"id": str(lv.id), "name": lv.name, "position": lv.position, "members": [{**_u(u), "reports_to": str(rt) if rt else None} for u, rt in ms]})
     n = db.scalar(select(func.count()).select_from(Project).where(Project.team_id == t.id)) or 0
-    return {"id": str(t.id), "name": t.name, "description": t.description, "levels": levels, "member_count": sum(len(x["members"]) for x in levels), "project_count": n}
+    return {"id": str(t.id), "name": t.name, "description": t.description, "levels": levels, "member_count": sum(len(x["members"]) for x in levels), "project_count": n,
+            "kind": t.kind, "customer_id": str(t.customer_id) if t.customer_id else None, "customer": c.name if (c := db.get(Customer, t.customer_id) if t.customer_id else None) else None}
 
 
 def _team_or_404(db: Session, tid: uuid.UUID) -> HierarchyTeam:
@@ -398,6 +401,17 @@ def _write_team(db: Session, t: HierarchyTeam, body: TeamIn, actor: User | None 
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name if u else 'A person'} is on two levels. A person sits on one level of a team.")
             seen.add(uid)
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(seen)))} if seen else {}
+    if body.kind == "customer":
+        if body.customer_id is None or db.get(Customer, body.customer_id) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A customer team belongs to a customer. Choose which one.")
+    elif body.customer_id is not None and db.get(Customer, body.customer_id) is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Customer not found")
+    for u in users.values():
+        if body.kind == "customer" and (u.account_type != "customer" or u.customer_id != body.customer_id):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is not a user of this customer. A customer team holds only the customer's own people.")
+        if body.kind == "wfx" and u.account_type == "customer":
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is a customer user. Put them on a customer team.")
+    t.kind, t.customer_id = body.kind, body.customer_id
     old = set(db.scalars(select(HierarchyTeamMember.user_id).where(HierarchyTeamMember.team_id == t.id)))
     for uid in seen:
         u = users.get(uid)
@@ -430,14 +444,19 @@ def _team_name_free(db: Session, name: str, ignore: uuid.UUID | None = None) -> 
 
 
 @router.get("/teams")
-def list_teams(db: Session = Depends(get_db), _: User = Depends(require("users:read"))):
-    return {"items": [_team_out(db, t) for t in db.scalars(select(HierarchyTeam).order_by(func.lower(HierarchyTeam.name)))]}
+def list_teams(kind: Optional[str] = None, customer_id: Optional[uuid.UUID] = None, db: Session = Depends(get_db), _: User = Depends(require("users:read"))):
+    q = select(HierarchyTeam).order_by(func.lower(HierarchyTeam.name))
+    if kind:
+        q = q.where(HierarchyTeam.kind == kind)
+    if customer_id:
+        q = q.where(HierarchyTeam.customer_id == customer_id)
+    return {"items": [_team_out(db, t) for t in db.scalars(q)]}
 
 
 @router.post("/teams", status_code=status.HTTP_201_CREATED)
 def create_team(body: TeamIn, db: Session = Depends(get_db), actor: User = Depends(require("users.manage"))):
     _team_name_free(db, body.name)
-    t = HierarchyTeam(name=body.name.strip(), description=body.description)
+    t = HierarchyTeam(name=body.name.strip(), description=body.description, kind=body.kind, customer_id=body.customer_id)
     db.add(t)
     db.flush()
     _write_team(db, t, body, actor)

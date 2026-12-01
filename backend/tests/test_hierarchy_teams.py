@@ -139,3 +139,23 @@ def test_my_work_lists_tasks_i_own_am_responsible_for_or_am_told_about(client, a
     assert sorted(i["title"] for i in mine) == ["Owned", "Responsible", "Told"]
     assert client.get(f"{base}?mine=true", headers=_login(client, "d2.t7@x.example")).json()["total"] == 0
     assert client.get(base, headers=me).json()["total"] == 4  # without the filter everything is listed
+
+
+def test_customer_and_wfx_teams_belong_to_a_customer_and_hold_the_right_people(client, admin):
+    cust = mk_customer(client, admin, "HT1")
+    mine = client.post(f"{API}/users", json={"email": "c1.ht1@x.example", "full_name": "Cust One", "password": PW, "account_type": "customer", "role_code": "customer_user", "customer_id": cust["id"]}, headers=admin)
+    assert mine.status_code == 201, mine.text
+    w = _user(client, admin, "w.ht1@x.example", "project_manager")
+    ok = client.post(f"{API}/hierarchy/teams", json={"name": "HT1 client side", "kind": "customer", "customer_id": cust["id"], "levels": [{"name": "Sponsor", "user_ids": [mine.json()["id"]]}]}, headers=admin)
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["kind"] == "customer" and ok.json()["customer"] == cust["name"]
+    wfx = client.post(f"{API}/hierarchy/teams", json={"name": "HT1 WFX side", "kind": "wfx", "customer_id": cust["id"], "levels": [{"name": "PM", "user_ids": [w]}]}, headers=admin)
+    assert wfx.status_code == 201, wfx.text
+    # the wrong people are refused on each side, and a customer team needs a customer
+    assert client.post(f"{API}/hierarchy/teams", json={"name": "HT1 bad", "kind": "customer", "customer_id": cust["id"], "levels": [{"name": "X", "user_ids": [w]}]}, headers=admin).status_code == 422
+    assert client.post(f"{API}/hierarchy/teams", json={"name": "HT1 bad2", "kind": "wfx", "levels": [{"name": "X", "user_ids": [mine.json()["id"]]}]}, headers=admin).status_code == 422
+    assert client.post(f"{API}/hierarchy/teams", json={"name": "HT1 bad3", "kind": "customer", "levels": [{"name": "X", "user_ids": []}]}, headers=admin).status_code == 422
+    # the lists can be narrowed
+    only = client.get(f"{API}/hierarchy/teams?customer_id={cust['id']}&kind=customer", headers=admin).json()["items"]
+    assert [t["name"] for t in only] == ["HT1 client side"]
+    assert {t["name"] for t in client.get(f"{API}/hierarchy/teams?customer_id={cust['id']}", headers=admin).json()["items"]} == {"HT1 client side", "HT1 WFX side"}

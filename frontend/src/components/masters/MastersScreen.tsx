@@ -22,6 +22,8 @@ import { cn } from "@/lib/cn";
 import { spring } from "@/lib/motion";
 import type { Blocking, Country, Customer } from "@/lib/masters";
 import CustomerForm from "./CustomerForm";
+import CustomerHierarchy from "./CustomerHierarchy";
+import CustomerOverview from "./CustomerOverview";
 import MappingPanel from "./MappingPanel";
 
 type Person = { id: string; full_name: string; email: string; status: string; is_customer_admin: boolean; designation: string | null };
@@ -125,10 +127,7 @@ export default function MastersScreen() {
         <section ref={detailRef} aria-label="Customer details" className="min-w-0 scroll-mt-20">
           {!sel && list && <EmptyState title="Choose a customer" description="Pick one on the left to see its products, locations and users." />}
           {sel && !cur && <div className="space-y-3" role="status" aria-label="Loading customer"><Skeleton className="h-16 w-96 max-w-full" /><Skeleton className="h-64 w-full" /></div>}
-          {cur && form === "edit" && <CustomerForm inline open customer={cur} countries={countries} onOpenChange={(o) => !o && setForm(null)}
-            onSaved={async (c) => { toast.success("Customer saved"); setSel(c.id); await load(true); setCur(c); }}
-            onConflict={() => { toast.warning("Someone else changed this customer. The latest version is shown."); void refresh(); }} />}
-          {cur && form !== "edit" && (
+          {cur && (
             <div className="space-y-4">
               <header className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
@@ -145,12 +144,12 @@ export default function MastersScreen() {
                 </div>
                 {canEdit && !isCustomerUser && (
                   <div className="flex gap-2">
-                    <Button variant="secondary" size="sm" onClick={() => setForm("edit")}><Pencil className="size-4" aria-hidden="true" />Edit</Button>
+                    <Button variant="secondary" size="sm" onClick={() => { setTab("overview"); setForm("edit"); }}><Pencil className="size-4" aria-hidden="true" />Edit</Button>
                     {cur.status === "ACTIVE" ? <Button variant="ghost" size="sm" className="text-danger" onClick={() => setToggle(true)}>Deactivate</Button> : <Button variant="secondary" size="sm" onClick={() => void setActive(true)}>Activate</Button>}
                   </div>
                 )}
               </header>
-              {cur.email_missing && canEdit && <p role="status" className="flex items-center gap-2 rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning"><AlertTriangle className="size-4" aria-hidden="true" />This customer has no contact e-mail. <button type="button" className="font-semibold underline" onClick={() => setForm("edit")}>Add it now</button></p>}
+              {cur.email_missing && canEdit && <p role="status" className="flex items-center gap-2 rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning"><AlertTriangle className="size-4" aria-hidden="true" />This customer has no contact e-mail. <button type="button" className="font-semibold underline" onClick={() => { setTab("overview"); setForm("edit"); }}>Add it now</button></p>}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label="Customer at a glance">
                 {([["products", "Products", cur.product_count], ["locations", "Locations", cur.location_count], ...(isCustomerUser ? [] : [["users", "Users", cur.user_count], ["projects", "Projects", cur.project_count]])] as [string, string, number][]).map(([key, label, n]) => (
                   <button key={key} type="button" onClick={() => setTab(key)} className="wfx-tile px-5 py-4 text-left">
@@ -170,16 +169,16 @@ export default function MastersScreen() {
                   <TabsTrigger value="overview">Overview</TabsTrigger>
                   <TabsTrigger value="products">Products <Count n={cur.product_count} /></TabsTrigger>
                   <TabsTrigger value="locations">Locations <Count n={cur.location_count} /></TabsTrigger>
+                  <TabsTrigger value="hierarchy">Hierarchy</TabsTrigger>
                   {!isCustomerUser && <TabsTrigger value="users">Users <Count n={cur.user_count} /></TabsTrigger>}
                   {!isCustomerUser && <TabsTrigger value="projects">Projects <Count n={cur.project_count} /></TabsTrigger>}
                 </TabsList></div>
                 <TabsContent value="overview">
-                  <dl className="grid gap-x-8 gap-y-4 rounded-card border-[1.5px] border-card-edge bg-elevated p-6 text-small shadow-raised sm:grid-cols-2">
-                    {([["Customer code", cur.code], ["Customer type", cur.customer_type], ["Countries", cur.countries?.length ? cur.countries.map((x) => `${x.flag} ${x.name}`).join(", ") : cur.country ? `${cur.flag ?? ""} ${cur.country}` : null], ["Primary contact", cur.contact_name], ["Contact e-mail", cur.email_missing ? null : cur.contact_email], ["More notification e-mails", cur.notification_emails?.length ? cur.notification_emails.join(", ") : null], ["Phone", cur.phone], ["Status", cur.status ? cur.status.toLowerCase() : null]] as const).map(([k, v]) => (
-                      <div key={k}><dt className="text-caption text-fg-muted">{k}</dt><dd className="mt-0.5 flex items-center gap-1.5 font-medium">{k === "Phone" && v && <Phone className="size-3.5 text-fg-subtle" aria-hidden="true" />}{v || <span className="font-normal text-fg-subtle">Not set</span>}</dd></div>
-                    ))}
-                  </dl>
+                  <CustomerOverview cur={cur} countries={countries} editing={form === "edit"} onDone={() => setForm(null)}
+                    onSaved={async (c) => { toast.success("Customer saved"); await load(true); setCur(c); }}
+                    onConflict={() => { toast.warning("Someone else changed this customer. The latest version is shown."); void refresh(); }} />
                 </TabsContent>
+                <TabsContent value="hierarchy"><CustomerHierarchy customer={{ id: cur.id, name: cur.name }} /></TabsContent>
                 <TabsContent value="products"><MappingPanel customerId={cur.id} kind="products" canEdit={canEdit && !isCustomerUser && cur.status === "ACTIVE"} onChanged={() => void refresh()} /></TabsContent>
                 <TabsContent value="locations"><MappingPanel customerId={cur.id} kind="locations" canEdit={canEdit && !isCustomerUser && cur.status === "ACTIVE"} onChanged={() => void refresh()} /></TabsContent>
                 {!isCustomerUser && <TabsContent value="users"><UsersTab customer={cur} canCreate={can("users.create")} /></TabsContent>}

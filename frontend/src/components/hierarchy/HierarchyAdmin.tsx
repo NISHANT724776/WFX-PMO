@@ -13,17 +13,10 @@ import { useToast } from "@/components/ui/toast";
 import { api, type Page } from "@/lib/api";
 import { projectColor } from "@/lib/project-color";
 import HierarchyTree from "./HierarchyTree";
+import TeamDialog from "./TeamDialog";
+import { blankDraft, fromTeam, type Draft, type Person, type Team } from "./team-types";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-
-type Person = { id: string; full_name: string; email: string; designation: string | null; account_type: string; status?: string; reports_to?: string | null };
-type TeamLevel = { id?: string; name: string; members: Person[]; reports?: Record<string, string | null> };
-type Team = { id: string; name: string; description: string | null; levels: { id: string; name: string; position: number; members: Person[] }[]; member_count: number; project_count: number };
-type Draft = { id: string | null; name: string; description: string; levels: TeamLevel[] };
-
-const SUGGESTED = ["Management", "Project Manager", "Assistant Project Manager", "Team"];
-const blankDraft = (): Draft => ({ id: null, name: "", description: "", levels: SUGGESTED.map((name) => ({ name, members: [] })) });
-const fromTeam = (t: Team): Draft => ({ id: t.id, name: t.name, description: t.description ?? "", levels: t.levels.map((l) => ({ id: l.id, name: l.name, members: l.members, reports: Object.fromEntries(l.members.map((m) => [m.id, m.reports_to ?? null])) })) });
 
 /** Administration → Hierarchy: the teams. A team is a set of levels from the top down, each with one or more people. A project picks a team. */
 export default function HierarchyAdmin() {
@@ -36,6 +29,8 @@ export default function HierarchyAdmin() {
   const [edit, setEdit] = useState<Draft | null>(null);
   const [del, setDel] = useState<Team | null>(null);
   const [open, setOpen] = useState<Team | null>(null);
+  const [kind, setKind] = useState<"wfx" | "customer">("wfx");
+  const [customers, setCustomers] = useState<{ id: string; name: string }[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -43,7 +38,7 @@ export default function HierarchyAdmin() {
       setTeams((await api<{ items: Team[] }>("/hierarchy/teams")).items);
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the hierarchy"); }
   }, []);
-  useEffect(() => { if (canRead) { void load(); api<Page<Person>>("/users?size=200").then((r) => setPeople(r.items.filter((p) => p.status !== "DEACTIVATED" && p.status !== "SUSPENDED"))).catch(() => {}); } }, [canRead, load]);
+  useEffect(() => { if (canRead) { void load(); api<Page<{ id: string; name: string }>>("/customers?size=200&status=ACTIVE").then((r) => setCustomers(r.items.map((c) => ({ id: c.id, name: c.name })))).catch(() => {}); api<Page<Person>>("/users?size=200").then((r) => setPeople(r.items.filter((p) => p.status !== "DEACTIVATED" && p.status !== "SUSPENDED"))).catch(() => {}); } }, [canRead, load]);
 
   async function remove() {
     if (!del) return;
@@ -51,21 +46,25 @@ export default function HierarchyAdmin() {
     toast.success(`${del.name} deleted.`); await load();
   }
 
+  const shown = (teams ?? []).filter((t) => (t.kind ?? "wfx") === kind);
   if (!canRead) return <PermissionDenied description="The hierarchy is part of Users and access. Ask an Admin." />;
   if (err) return <ErrorState description={err} onRetry={() => void load()} />;
 
   return (
     <PageContainer title="Hierarchy" description="Build the teams projects work with. A team has levels from the top down, each with one or more people. Work is handed down the levels; delays escalate up them."
       breadcrumbs={[{ label: "Administration", href: "/admin/users" }, { label: "Hierarchy" }]}
-      actions={canEdit ? <Button onClick={() => setEdit(blankDraft())}><Plus className="size-4" aria-hidden="true" />Add team</Button> : undefined}>
+      actions={canEdit ? <Button onClick={() => setEdit(blankDraft(kind))}><Plus className="size-4" aria-hidden="true" />Add {kind === "customer" ? "customer" : "WFX"} team</Button> : undefined}>
       {!teams ? <div className="space-y-2" role="status" aria-label="Loading"><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div> : (
         <div className="space-y-10">
+          <div role="tablist" aria-label="Hierarchy type" className="inline-flex gap-1 rounded-ctl border border-line bg-surface-2 p-1">
+            {([["wfx", "WFX hierarchy"], ["customer", "Customer hierarchy"]] as const).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={cn("rounded-md px-3.5 py-1.5 text-small font-medium transition-colors", kind === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{label} <span className="ml-1 text-caption opacity-80">{teams.filter((t) => (t.kind ?? "wfx") === k).length}</span></button>)}
+          </div>
           <section aria-label="Teams">
-            {teams.length === 0 ? (
-              <EmptyState title="No teams yet" description={canEdit ? "Click Add team, give it a name and put people on its levels. Then choose the team when you create a project." : "An Admin has not added a team yet."} actionLabel={canEdit ? "Add team" : undefined} onAction={() => setEdit(blankDraft())} />
+            {shown.length === 0 ? (
+              <EmptyState title={kind === "customer" ? "No customer teams yet" : "No WFX teams yet"} description={canEdit ? "Click Add team, give it a name and put people on its levels. A project picks a WFX team; a customer team shows on that customer's Hierarchy tab." : "An Admin has not added a team yet."} actionLabel={canEdit ? "Add team" : undefined} onAction={() => setEdit(blankDraft())} />
             ) : (
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {teams.map((t) => {
+                {shown.map((t) => {
                   const hue = projectColor(t.id);
                   const people = t.levels.flatMap((l) => l.members);
                   return (
@@ -74,6 +73,7 @@ export default function HierarchyAdmin() {
                       <button type="button" onClick={() => setOpen(t)} aria-label={`Open the ${t.name} tree`} className="flex w-full flex-col items-center gap-2 rounded-ctl focus-visible:outline-none focus-visible:shadow-glow">
                         <span className="flex -space-x-2" aria-hidden="true">{people.slice(0, 5).map((p) => <span key={p.id} className="grid size-9 place-items-center rounded-full text-caption font-semibold text-white ring-2 ring-surface" style={{ background: hue }}>{p.full_name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>)}{people.length > 5 && <span className="grid size-9 place-items-center rounded-full bg-surface-2 text-caption font-semibold text-fg-muted ring-2 ring-surface">+{people.length - 5}</span>}</span>
                         <h2 className="max-w-full truncate text-h4 font-semibold" style={{ color: hue }}>{t.name}</h2>
+                        {t.customer && <p className="text-caption font-medium text-fg-muted">{t.customer}</p>}
                         {t.description && <p className="line-clamp-2 text-small text-fg-muted">{t.description}</p>}
                         <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-caption text-fg-muted"><span className="inline-flex items-center gap-1"><Users className="size-3.5" aria-hidden="true" />{t.member_count} {t.member_count === 1 ? "person" : "people"}</span><span>{t.levels.length} levels</span><span>{t.project_count} project{t.project_count === 1 ? "" : "s"}</span></p>
                         <span className="inline-flex items-center gap-1 text-small font-medium" style={{ color: hue }}>Open the tree <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></span>
@@ -99,80 +99,9 @@ export default function HierarchyAdmin() {
           </DialogContent>
         </Dialog>
       )}
-      {edit && <TeamDialog draft={edit} people={people} onClose={() => setEdit(null)} onSaved={async (name) => { setEdit(null); toast.success(`${name} saved.`); await load(); }} />}
+      {edit && <TeamDialog draft={edit} people={people} customers={customers} onClose={() => setEdit(null)} onSaved={async (name) => { setEdit(null); toast.success(`${name} saved.`); await load(); }} />}
       {del && <ConfirmDialog open onOpenChange={(o) => { if (!o) setDel(null); }} destructive title={`Delete “${del.name}”?`} confirmLabel="Delete team" description={del.project_count ? `This team is used by ${del.project_count} project(s), so it cannot be deleted. Choose another team on those projects first.` : "The team is removed. This cannot be undone."} onConfirm={remove} />}
     </PageContainer>
   );
 }
 
-/** The Add team / Edit team pop-up. */
-function TeamDialog({ draft, people, onClose, onSaved }: { draft: Draft; people: Person[]; onClose: () => void; onSaved: (name: string) => void | Promise<void> }) {
-  const [d, setD] = useState<Draft>(draft);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const used = useMemo(() => new Set(d.levels.flatMap((l) => l.members.map((m) => m.id))), [d]);
-  const free = people.filter((p) => !used.has(p.id));
-  const setLevel = (i: number, p: Partial<TeamLevel>) => setD((x) => ({ ...x, levels: x.levels.map((l, j) => (j === i ? { ...l, ...p } : l)) }));
-  const move = (i: number, to: number) => setD((x) => { if (to < 0 || to >= x.levels.length) return x; const n = [...x.levels]; const [a] = n.splice(i, 1); n.splice(to, 0, a); return { ...x, levels: n }; });
-  const valid = d.name.trim().length >= 2 && d.levels.length > 0 && d.levels.every((l) => l.name.trim());
-
-  async function save() {
-    setBusy(true); setErr(null);
-    const body = { name: d.name.trim(), description: d.description.trim() || null, levels: d.levels.map((l) => ({ name: l.name.trim(), user_ids: l.members.map((m) => m.id), reports_to: Object.fromEntries(Object.entries(l.reports ?? {}).filter(([k, v]) => v && l.members.some((m) => m.id === k))) })) };
-    try {
-      if (d.id) await api(`/hierarchy/teams/${d.id}`, { method: "PUT", body }); else await api("/hierarchy/teams", { method: "POST", body });
-      await onSaved(body.name);
-    } catch (e) { setErr(e instanceof Error ? e.message : "Could not save the team"); setBusy(false); }
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent title={d.id ? "Edit team" : "Add team"} description="Levels run from the top down. Put one or more people on each level." className="max-h-[92vh] max-w-2xl overflow-y-auto">
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-small font-medium">Team name *<Input className="mt-1" autoFocus value={d.name} placeholder="For example Tegra delivery team" onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
-            <label className="text-small font-medium">Description<Input className="mt-1" value={d.description} placeholder="Optional" onChange={(e) => setD({ ...d, description: e.target.value })} /></label>
-          </div>
-
-          <ol className="space-y-2">
-            {d.levels.map((l, i) => {
-              const options = free;
-              return (
-                <li key={i} onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-level")) e.preventDefault(); }} onDrop={(e) => { const from = Number(e.dataTransfer.getData("application/x-level")); if (Number.isInteger(from) && from !== i) { e.preventDefault(); move(from, i); } }} className="rounded-card border border-line bg-surface-2/40 p-3">
-                  <div className="flex items-center gap-2">
-                    <span draggable title="Drag to move this level" aria-label="Drag to move this level" onDragStart={(e) => { e.dataTransfer.setData("application/x-level", String(i)); e.dataTransfer.effectAllowed = "move"; const li = e.currentTarget.closest("li"); if (li) e.dataTransfer.setDragImage(li, 12, 12); }} className="grid size-6 shrink-0 cursor-grab place-items-center rounded-full bg-brand-soft text-caption font-semibold text-brand-fg active:cursor-grabbing">{i + 1}</span>
-                    <Input aria-label={`Name of level ${i + 1}`} value={l.name} placeholder="Level name" onChange={(e) => setLevel(i, { name: e.target.value })} />
-                    <span className="flex shrink-0">
-                      <button type="button" aria-label={`Move ${l.name || "level"} up`} disabled={i === 0} onClick={() => move(i, i - 1)} className="rounded p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"><ArrowUp className="size-4" /></button>
-                      <button type="button" aria-label={`Move ${l.name || "level"} down`} disabled={i === d.levels.length - 1} onClick={() => move(i, i + 1)} className="rounded p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"><ArrowDown className="size-4" /></button>
-                      <button type="button" aria-label={`Remove level ${l.name || i + 1}`} onClick={() => setD({ ...d, levels: d.levels.filter((_, j) => j !== i) })} className="rounded p-1 text-danger hover:bg-danger-soft"><Trash2 className="size-4" /></button>
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-8">
-                    {l.members.map((m) => (
-                      <span key={m.id} className="inline-flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-caption">{m.full_name}{m.designation ? <span className="text-fg-muted">· {m.designation}</span> : null}
-                        {i > 0 && (
-                          <select aria-label={`Who ${m.full_name} reports to`} value={l.reports?.[m.id] ?? ""} onChange={(e) => setLevel(i, { reports: { ...(l.reports ?? {}), [m.id]: e.target.value || null } })} className="h-6 rounded-full border border-line bg-surface-2 px-2 text-caption text-fg">
-                            <option value="">reports to: automatic</option>
-                            {d.levels.slice(0, i).flatMap((u) => u.members).map((b) => <option key={b.id} value={b.id}>reports to {b.full_name}</option>)}
-                          </select>
-                        )}
-                        <button type="button" aria-label={`Remove ${m.full_name} from ${l.name}`} onClick={() => setLevel(i, { members: l.members.filter((x) => x.id !== m.id) })} className="rounded-full text-fg-muted hover:text-danger"><X className="size-3" /></button></span>
-                    ))}
-                    <div className="w-60"><MultiCombobox values={l.members.map((m) => m.id)} placeholder="+ Add people" searchPlaceholder="Search people"
-                      options={people.filter((p) => l.members.some((m) => m.id === p.id) || !d.levels.some((o, j) => j !== i && o.members.some((m) => m.id === p.id))).map((p) => ({ value: p.id, label: `${p.full_name}${p.designation ? ` (${p.designation})` : ""}` }))}
-                      onValuesChange={(ids) => setLevel(i, { members: ids.map((id) => l.members.find((m) => m.id === id) ?? people.find((p) => p.id === id)!).filter(Boolean) })} /></div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setD({ ...d, levels: [...d.levels, { name: "", members: [] }] })}><Plus className="size-4" aria-hidden="true" />Add level</Button>
-          <p className={cn("flex items-center gap-1.5 text-caption text-fg-muted")}><ArrowRight className="size-3.5" aria-hidden="true" />A person sits on one level of a team. Work is handed down; delays go up.</p>
-          {err && <p role="alert" className="rounded-ctl border border-danger bg-danger-soft px-3 py-1.5 text-small text-danger">{err}</p>}
-          <div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!valid} onClick={() => void save()}>{d.id ? "Save team" : "Create team"}</Button></div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}

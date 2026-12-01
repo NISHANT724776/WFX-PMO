@@ -90,6 +90,8 @@ class HierarchyTeam(IdMixin, TimestampMixin, Base):
     __tablename__ = "hierarchy_teams"
     name: Mapped[str] = mapped_column(String(150), unique=True)
     description: Mapped[str | None] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(10), default="wfx", server_default="wfx")  # wfx: our people | customer: the customer's own people
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="SET NULL"), index=True)  # the customer this team belongs to (always set for a customer team)
 
 
 class HierarchyTeamLevel(IdMixin, Base):

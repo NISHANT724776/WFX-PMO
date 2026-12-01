@@ -15,7 +15,7 @@ type HTeam = { id: string; name: string; levels: { id: string; name: string; mem
 
 export default function TeamEscalationFields({ customerId, ownerId, team, onTeam, esc, onEsc, teamId, onTeamId }: { customerId: string; ownerId: string; team: string[]; onTeam: (ids: string[]) => void; esc: EscDraft | null; onEsc: (e: EscDraft | null) => void; teamId: string; onTeamId: (id: string) => void }) {
   const [hteams, setHteams] = useState<HTeam[]>([]);
-  useEffect(() => { api<{ items: HTeam[] }>("/hierarchy/teams").then((r) => setHteams(r.items)).catch(() => {}); }, []);
+  useEffect(() => { api<{ items: HTeam[] }>("/hierarchy/teams?kind=wfx").then((r) => setHteams(r.items)).catch(() => {}); }, []);
   const chosen = hteams.find((t) => t.id === teamId) ?? null;
   const [people, setPeople] = useState<U[] | null>(null);
   const [h, setH] = useState<H | null>(null);

@@ -26,7 +26,7 @@ export default function ProjectHierarchyTab({ projectId }: { projectId: string }
   const [ladder, setLadder] = useState<Ladder | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [hteams, setHteams] = useState<HTeam[]>([]);
-  useEffect(() => { api<{ items: HTeam[] }>("/hierarchy/teams").then((r) => setHteams(r.items)).catch(() => {}); }, []);
+  useEffect(() => { api<{ items: HTeam[] }>("/hierarchy/teams?kind=wfx").then((r) => setHteams(r.items)).catch(() => {}); }, []);
   const load = useCallback(async () => {
     try { setErr(null); setLadder(await api<Ladder>(`/projects/${projectId}/hierarchy`)); }
     catch (e) { setErr(e instanceof Error ? e.message : "Could not load the hierarchy"); }
