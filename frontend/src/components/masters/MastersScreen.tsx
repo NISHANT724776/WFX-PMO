@@ -125,7 +125,10 @@ export default function MastersScreen() {
         <section ref={detailRef} aria-label="Customer details" className="min-w-0 scroll-mt-20">
           {!sel && list && <EmptyState title="Choose a customer" description="Pick one on the left to see its products, locations and users." />}
           {sel && !cur && <div className="space-y-3" role="status" aria-label="Loading customer"><Skeleton className="h-16 w-96 max-w-full" /><Skeleton className="h-64 w-full" /></div>}
-          {cur && (
+          {cur && form === "edit" && <CustomerForm inline open customer={cur} countries={countries} onOpenChange={(o) => !o && setForm(null)}
+            onSaved={async (c) => { toast.success("Customer saved"); setSel(c.id); await load(true); setCur(c); }}
+            onConflict={() => { toast.warning("Someone else changed this customer. The latest version is shown."); void refresh(); }} />}
+          {cur && form !== "edit" && (
             <div className="space-y-4">
               <header className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
@@ -187,8 +190,8 @@ export default function MastersScreen() {
         </section>
       </div>
 
-      <CustomerForm open={form !== null} onOpenChange={(o) => !o && setForm(null)} customer={form === "edit" ? cur : null} countries={countries}
-        onSaved={async (c) => { toast.success(form === "edit" ? "Customer saved" : `Customer ${c.code} created`); setSel(c.id); await load(true); setCur(c); }}
+      <CustomerForm open={form === "new"} onOpenChange={(o) => !o && setForm(null)} customer={null} countries={countries}
+        onSaved={async (c) => { toast.success(`Customer ${c.code} created`); setSel(c.id); await load(true); setCur(c); }}
         onConflict={() => { toast.warning("Someone else changed this customer. The latest version is shown."); void refresh(); }} />
       <ConfirmDialog open={toggle} onOpenChange={setToggle} destructive title={`Deactivate ${cur?.name}?`} confirmLabel="Deactivate" description="The customer stays in the system with its history but is hidden from active lists. It cannot be deactivated while it has active projects." onConfirm={() => setActive(false)} />
       <ConfirmDialog open={!!blocked} onOpenChange={(o) => !o && setBlocked(null)} title="Still in use" confirmLabel="OK" description={`Active projects: ${(blocked ?? []).map((b) => b.name).join(", ")}. Close or complete them first.`} onConfirm={() => setBlocked(null)} />

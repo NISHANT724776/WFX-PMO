@@ -20,7 +20,7 @@ const schema = z.object({
 type Form = z.infer<typeof schema>;
 
 /** Create or edit a customer. The e-mail is validated as you type; the automatic code shows (read-only) once the customer exists. */
-export default function CustomerForm({ open, onOpenChange, customer, countries, onSaved, onConflict }: { open: boolean; onOpenChange: (o: boolean) => void; customer: Customer | null; countries: Country[]; onSaved: (c: Customer) => void; onConflict: () => void }) {
+export default function CustomerForm({ open, onOpenChange, customer, countries, onSaved, onConflict, inline }: { inline?: boolean; open: boolean; onOpenChange: (o: boolean) => void; customer: Customer | null; countries: Country[]; onSaved: (c: Customer) => void; onConflict: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const missing = !!customer?.email_missing;
   const [type, setType] = useState<string>("");
@@ -56,39 +56,48 @@ export default function CustomerForm({ open, onOpenChange, customer, countries, 
       else setErr(e instanceof Error ? e.message : "Could not save");
     }
   }
+  const body = (
+    <form onSubmit={handleSubmit(save)} noValidate className="space-y-4">
+      {customer && <FormField label="Customer code" helper="Set automatically. It cannot be changed."><Input value={customer.code} readOnly disabled /></FormField>}
+      {missing && <p role="status" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">This customer has no contact e-mail yet. Enter it to save any change.</p>}
+      <FormField label="Name" required error={errors.name?.message}><Input autoComplete="off" {...register("name")} /></FormField>
+      <FormField label="Countries" helper="Optional. Pick every country the customer works in; the first one is the main country.">
+        <div className="space-y-2">
+          {countryIds.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Chosen countries">{countryIds.map((id) => { const c = countries.find((x) => x.id === id); return <li key={id} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-caption">{c ? `${c.flag} ${c.name}` : id}<button type="button" aria-label={`Remove ${c?.name ?? "country"}`} onClick={() => setCountryIds(countryIds.filter((x) => x !== id))} className="rounded-full px-1 text-fg-muted hover:text-danger">×</button></li>; })}</ul>}
+          <MultiCombobox values={countryIds} onValuesChange={setCountryIds} placeholder="Choose countries" searchPlaceholder="Search countries" options={countries.map((c) => ({ value: c.id, label: `${c.flag} ${c.name}` }))} />
+        </div>
+      </FormField>
+      <FormField label="Customer type" helper="Optional. What kind of business the customer is.">
+        <Select value={type || "__none"} onValueChange={(v) => setType(v === "__none" ? "" : v)} placeholder="Choose a type" options={[{ value: "__none", label: "Not set" }, ...CUSTOMER_TYPES.map((t) => ({ value: t, label: t }))]} />
+      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Primary contact name" error={errors.contact_name?.message}><Input autoComplete="off" {...register("contact_name")} /></FormField>
+        <FormField label="Phone" error={errors.phone?.message}><Input type="tel" autoComplete="off" {...register("phone")} /></FormField>
+        <FormField label="WhatsApp number" helper="International format, for example +919876543210" error={errors.whatsapp_number?.message}><Input type="tel" autoComplete="off" placeholder="+91…" {...register("whatsapp_number")} /></FormField>
+      </div>
+      <FormField label="Primary contact e-mail" required error={errors.contact_email?.message} helper="Mandatory. Each customer needs its own address.">
+        <EmailInput autoComplete="off" {...register("contact_email")} />
+      </FormField>
+      <FormField label="More notification e-mails" error={draftErr} helper="Optional. These addresses get project notifications too, besides the primary contact. Press Enter to add each one.">
+        <div className="space-y-2">
+          {extra.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Notification e-mails">{extra.map((e) => <li key={e} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-caption">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setExtra(extra.filter((x) => x !== e))} className="rounded-full px-1 text-fg-muted hover:text-danger">×</button></li>)}</ul>}
+          <div className="flex gap-2"><EmailInput autoComplete="off" value={draft} placeholder="name@company.com" onChange={(e) => { setDraft(e.target.value); setDraftErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExtra(); } }} /><Button type="button" variant="secondary" onClick={addExtra}>Add</Button></div>
+        </div>
+      </FormField>
+      {err && <p role="alert" className="text-small text-danger">{err}</p>}
+      <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" loading={isSubmitting}>{customer ? "Save changes" : "Create customer"}</Button></div>
+    </form>
+  );
+  if (inline) return (
+    <div className="space-y-4 rounded-card border-[1.5px] border-card-edge bg-elevated p-6 shadow-raised">
+      <h2 className="text-h2 font-semibold">{customer ? `Edit ${customer.name}` : "New customer"}</h2>
+      {body}
+    </div>
+  );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={customer ? "Edit customer" : "New customer"} description={customer ? undefined : "The customer code is generated when you save."} className="max-w-lg">
-        <form onSubmit={handleSubmit(save)} noValidate className="space-y-4">
-          {customer && <FormField label="Customer code" helper="Set automatically. It cannot be changed."><Input value={customer.code} readOnly disabled /></FormField>}
-          {missing && <p role="status" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">This customer has no contact e-mail yet. Enter it to save any change.</p>}
-          <FormField label="Name" required error={errors.name?.message}><Input autoComplete="off" {...register("name")} /></FormField>
-          <FormField label="Countries" helper="Optional. Pick every country the customer works in; the first one is the main country.">
-            <div className="space-y-2">
-              {countryIds.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Chosen countries">{countryIds.map((id) => { const c = countries.find((x) => x.id === id); return <li key={id} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-caption">{c ? `${c.flag} ${c.name}` : id}<button type="button" aria-label={`Remove ${c?.name ?? "country"}`} onClick={() => setCountryIds(countryIds.filter((x) => x !== id))} className="rounded-full px-1 text-fg-muted hover:text-danger">×</button></li>; })}</ul>}
-              <MultiCombobox values={countryIds} onValuesChange={setCountryIds} placeholder="Choose countries" searchPlaceholder="Search countries" options={countries.map((c) => ({ value: c.id, label: `${c.flag} ${c.name}` }))} />
-            </div>
-          </FormField>
-          <FormField label="Customer type" helper="Optional. What kind of business the customer is.">
-            <Select value={type || "__none"} onValueChange={(v) => setType(v === "__none" ? "" : v)} placeholder="Choose a type" options={[{ value: "__none", label: "Not set" }, ...CUSTOMER_TYPES.map((t) => ({ value: t, label: t }))]} />
-          </FormField>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Primary contact name" error={errors.contact_name?.message}><Input autoComplete="off" {...register("contact_name")} /></FormField>
-            <FormField label="Phone" error={errors.phone?.message}><Input type="tel" autoComplete="off" {...register("phone")} /></FormField>
-            <FormField label="WhatsApp number" helper="International format, for example +919876543210" error={errors.whatsapp_number?.message}><Input type="tel" autoComplete="off" placeholder="+91…" {...register("whatsapp_number")} /></FormField>
-          </div>
-          <FormField label="Primary contact e-mail" required error={errors.contact_email?.message} helper="Mandatory. Each customer needs its own address.">
-            <EmailInput autoComplete="off" {...register("contact_email")} />
-          </FormField>
-          <FormField label="More notification e-mails" error={draftErr} helper="Optional. These addresses get project notifications too, besides the primary contact. Press Enter to add each one.">
-            <div className="space-y-2">
-              {extra.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Notification e-mails">{extra.map((e) => <li key={e} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-caption">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setExtra(extra.filter((x) => x !== e))} className="rounded-full px-1 text-fg-muted hover:text-danger">×</button></li>)}</ul>}
-              <div className="flex gap-2"><EmailInput autoComplete="off" value={draft} placeholder="name@company.com" onChange={(e) => { setDraft(e.target.value); setDraftErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExtra(); } }} /><Button type="button" variant="secondary" onClick={addExtra}>Add</Button></div>
-            </div>
-          </FormField>
-          {err && <p role="alert" className="text-small text-danger">{err}</p>}
-          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" loading={isSubmitting}>{customer ? "Save changes" : "Create customer"}</Button></div>
-        </form>
+        {body}
       </DialogContent>
     </Dialog>
   );
