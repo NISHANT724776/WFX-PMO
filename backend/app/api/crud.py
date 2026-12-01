@@ -21,11 +21,16 @@ def build_crud(
     read_perm: str,
     write_perm: str,
     rule: Any = None,
+    super_admin_writes: bool = False,
 ) -> APIRouter:
     """Standard paginated, searchable, audited CRUD for simple master-data entities."""
     update_schema = make_update_schema(create_schema)
     read_schema = make_read_schema(create_schema)
     router = APIRouter()
+
+    def _may_write(user: User) -> None:
+        if super_admin_writes and user.role.code != "super_admin":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the Super Admin can change these")
 
     def _get(db: Session, obj_id: uuid.UUID):
         obj = db.get(model, obj_id)
@@ -66,6 +71,7 @@ def build_crud(
 
     @router.post("", response_model=read_schema, status_code=status.HTTP_201_CREATED)
     def create_item(body: create_schema, db: Session = Depends(get_db), user: User = Depends(require(write_perm))):  # type: ignore[valid-type]
+        _may_write(user)
         obj = model(**body.model_dump())
         if rule:
             rule(obj)
@@ -86,6 +92,7 @@ def build_crud(
         db: Session = Depends(get_db),
         user: User = Depends(require(write_perm)),
     ):
+        _may_write(user)
         obj = _get(db, obj_id)
         before = row_to_dict(obj)
         for k, v in body.model_dump(exclude_unset=True).items():
@@ -107,6 +114,7 @@ def build_crud(
 
     @router.delete("/{obj_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_item(obj_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require(write_perm))):
+        _may_write(user)
         obj = _get(db, obj_id)
         before = row_to_dict(obj)
         db.delete(obj)

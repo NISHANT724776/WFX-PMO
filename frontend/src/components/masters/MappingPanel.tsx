@@ -109,21 +109,21 @@ export default function MappingPanel({ customerId, kind, canEdit, onChanged }: {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-small text-fg-muted">{canEdit ? `Drag ${L.many} from Available into Mapped, or use the buttons.` : `${L.many[0].toUpperCase() + L.many.slice(1)} mapped to this customer.`}</p>
+        <p className="text-small text-fg-muted">{canEdit ? `Drag ${L.many} from Available (left) into Mapped (right), or use the buttons.` : `${L.many[0].toUpperCase() + L.many.slice(1)} mapped to this customer. Press Edit to change them.`}</p>
         {canEdit && <Button size="sm" onClick={() => { setPicked(new Set()); setDrawer(true); }}><Plus className="size-4" aria-hidden="true" />Add {L.many}</Button>}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <section aria-label={`Mapped ${L.many}`} onDragOver={(e) => { if (canEdit) { e.preventDefault(); setOver("mapped"); } }} onDragLeave={() => setOver(null)} onDrop={drop("mapped")} className={zone("mapped")}>
-          <h3 className="mb-2 flex items-center gap-2 text-small font-semibold">Mapped <Badge tone="brand" aria-live="polite">{mapped.length}</Badge></h3>
-          {mapped.length === 0 ? <EmptyState title={`No ${L.many} yet`} description={canEdit ? `Drop a ${L.one} here or press Add.` : undefined} className="py-4" /> : (
-            <ul className="space-y-2"><AnimatePresence initial={false}>{mapped.map((i) => <ItemCard key={i.id} item={i} kind={kind} draggable={canEdit} onDragStart={dragStart(i.id)} action={canEdit && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${i.name}`} onClick={() => setConfirm([i])}><X className="size-4" aria-hidden="true" /></Button>} />)}</AnimatePresence></ul>
-          )}
-        </section>
         <section aria-label={`Available ${L.many}`} onDragOver={(e) => { if (canEdit) { e.preventDefault(); setOver("available"); } }} onDragLeave={() => setOver(null)} onDrop={drop("available")} className={zone("available")}>
           <h3 className="mb-2 flex items-center gap-2 text-small font-semibold">Available <Badge>{available.length}</Badge></h3>
           <Input aria-label={`Search available ${L.many}`} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="mb-2" />
           {available.length === 0 ? <p className="py-4 text-center text-small text-fg-muted">{all.length === mapped.length ? `Every ${L.one} is already mapped.` : "Nothing matches."}</p> : (
             <ul className="max-h-80 space-y-2 overflow-y-auto pr-1"><AnimatePresence initial={false}>{available.map((i) => <ItemCard key={i.id} item={i} kind={kind} draggable={canEdit} onDragStart={dragStart(i.id)} action={canEdit && <Button variant="secondary" size="sm" aria-label={`Add ${i.name}`} onClick={() => void map([i])}>Add</Button>} />)}</AnimatePresence></ul>
+          )}
+        </section>
+        <section aria-label={`Mapped ${L.many}`} onDragOver={(e) => { if (canEdit) { e.preventDefault(); setOver("mapped"); } }} onDragLeave={() => setOver(null)} onDrop={drop("mapped")} className={zone("mapped")}>
+          <h3 className="mb-2 flex items-center gap-2 text-small font-semibold">Mapped <Badge tone="brand" aria-live="polite">{mapped.length}</Badge></h3>
+          {mapped.length === 0 ? <EmptyState title={`No ${L.many} yet`} description={canEdit ? `Drop a ${L.one} here or press Add.` : undefined} className="py-4" /> : (
+            <ul className="space-y-2"><AnimatePresence initial={false}>{mapped.map((i) => <ItemCard key={i.id} item={i} kind={kind} draggable={canEdit} onDragStart={dragStart(i.id)} action={canEdit && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${i.name}`} onClick={() => setConfirm([i])}><X className="size-4" aria-hidden="true" /></Button>} />)}</AnimatePresence></ul>
           )}
         </section>
       </div>

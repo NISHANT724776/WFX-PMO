@@ -30,8 +30,8 @@ def loc(client, hdr, name="Plant", **kw):
 
 
 # ------------------------------------------------------------------------------------------------ customer rules
-def test_customer_needs_a_valid_unique_contact_email(client, admin):
-    assert client.post(f"{API}/customers", json={"name": "No mail"}, headers=admin).status_code == 422
+def test_customer_contact_email_is_optional_but_valid_and_unique_when_given(client, admin):
+    assert client.post(f"{API}/customers", json={"name": "No mail"}, headers=admin).status_code == 201
     assert client.post(f"{API}/customers", json={"name": "Bad", "contact_email": "not-an-email"}, headers=admin).status_code == 422
     assert client.post(f"{API}/customers", json={"name": "Blank", "contact_email": ""}, headers=admin).status_code == 422
     assert client.post(f"{API}/customers", json={"name": "Placeholder", "contact_email": "x@placeholder.invalid"}, headers=admin).status_code == 422

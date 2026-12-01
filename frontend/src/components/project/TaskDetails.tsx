@@ -8,7 +8,6 @@ import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import LogPanel from "./LogPanel";
-import { ViewDialog, type View } from "@/components/masters/ViewsPage";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
@@ -97,40 +96,6 @@ function Designer({ sheet, onCancel, onSave }: { sheet: Sheet; onCancel: () => v
   );
 }
 
-/* ------------------------------------------------------------------------------------------------ add a task line, with every column the view shows */
-function AddTaskDialog({ cols, people, onClose, onAdd }: { cols: Col[]; people: Person[]; onClose: () => void; onAdd: (data: Record<string, Val>) => Promise<void> }) {
-  const [v, setV] = useState<Record<string, string>>({});
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const missing = cols.filter((c) => c.required && !(v[c.key] ?? "").trim());
-  const field = "h-9 w-full rounded-ctl border border-line bg-surface px-2 text-small outline-none focus:border-brand";
-  async function submit() {
-    if (missing.length) { setErr(`Fill in: ${missing.map((c) => c.label).join(", ")}`); return; }
-    setBusy(true); setErr(null);
-    const data: Record<string, Val> = {};
-    cols.forEach((c) => { const x = (v[c.key] ?? "").trim(); if (x) data[c.key] = c.type === "number" ? Number(x) : x; });
-    try { await onAdd(data); } catch (e) { setErr(e instanceof Error ? e.message : "Could not add the task"); setBusy(false); }
-  }
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent title="Add task" description="A new line in this task's detailed view. Fields marked * are mandatory." className="max-h-[90vh] max-w-xl overflow-y-auto">
-        <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3">
-          {cols.map((c, i) => (
-            <label key={c.key} className="block text-small font-medium">{c.label}{c.required && <span className="text-danger"> *</span>}
-              {c.type === "longtext" ? <textarea autoFocus={i === 0} rows={3} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className="mt-1 w-full rounded-ctl border border-line bg-surface px-2 py-1.5 text-small outline-none focus:border-brand" />
-                : c.type === "select" ? <select autoFocus={i === 0} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className={cn(field, "mt-1")}><option value="">—</option>{(c.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
-                : c.type === "person" ? <select autoFocus={i === 0} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className={cn(field, "mt-1")}><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-                : <input autoFocus={i === 0} type={c.type === "date" ? "date" : c.type === "number" ? "number" : "text"} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className={cn(field, "mt-1")} />}
-            </label>
-          ))}
-          {err && <p role="alert" className="text-small text-danger">{err}</p>}
-          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Add task</Button></div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /* ------------------------------------------------------------------------------------------------ the detailed view of a task */
 type Impact = { applied: boolean; proposed: boolean; finish: string | null; moved: { id: string; title: string }[] };
 export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }: { projectId: string; task: { id: string; title: string; milestone?: string | null }; canWrite: boolean; onClose: () => void; onChanged: () => void | Promise<void> }) {
@@ -155,18 +120,6 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
 
   const [people, setPeople] = useState<Person[]>([]);
   const vcols = useMemo(() => (sheet?.columns ?? []).filter((c) => !c.hidden), [sheet]); // columns a view has switched off stay in the data but out of sight
-  const [adding, setAdding] = useState(false);
-  const [views, setViews] = useState<View[]>([]);
-  const [saveView, setSaveView] = useState(false);
-  useEffect(() => { if (canWrite) api<{ items: View[] }>("/views?kind=detail").then((r) => setViews(r.items)).catch(() => {}); }, [canWrite]);
-  async function applyView(id: string) {
-    if (!id) return;
-    try { setSheet(await api<Sheet>(`${base}/apply-view`, { method: "POST", body: { view_id: id } })); toast.success("View applied."); void onChanged(); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not apply the view"); }
-  }
-  async function addTask(data: Record<string, Val>) {
-    const r = await api<DRow>(`${base}/rows`, { method: "POST", body: { data } });
-    setSheet((s) => (s ? { ...s, exists: true, rows: [...s.rows, r] } : s)); setAdding(false); toast.success("Task added."); void onChanged();
-  }
   useEffect(() => { api<{ items: { id: string; full_name: string }[] }>(`/projects/${projectId}/team`).then((r) => setPeople(r.items.map((m) => ({ id: m.id, name: m.full_name })))).catch(() => {}); }, [projectId]);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [moreFilters, setMoreFilters] = useState(false);
@@ -301,10 +254,8 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                 <label className="flex cursor-pointer items-center gap-1.5 text-small text-fg-muted"><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} className="size-4 accent-[var(--brand)]" />Hide done</label>
               </>); })()}
             <span className="ml-auto flex items-center gap-1">
-              {canWrite && <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" />Add task</Button>}
-              {canWrite && views.length > 0 && <select aria-label="Apply a view" value="" onChange={(e) => void applyView(e.target.value)} className="h-8 max-w-40 rounded-ctl border border-line bg-surface px-2 text-small text-fg outline-none focus:border-brand"><option value="">View…</option>{views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}
+              {canWrite && <Button size="sm" onClick={() => void add()}><Plus className="size-4" />Add task</Button>}
               {canWrite && <Button variant="secondary" size="sm" onClick={() => setDesign((d) => !d)}><Settings2 className="size-4" />Columns</Button>}
-              {canWrite && sheet && <Button variant="secondary" size="sm" onClick={() => setSaveView(true)} title="Keep these columns as a view in the Views master">Save as view</Button>}
               {!customerView && <Button variant="secondary" size="sm" onClick={() => setShowHist((h) => !h)} aria-pressed={showHist}><History className="size-4" />{showHist ? "Back to the grid" : "History"}</Button>}
               <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!sheet?.rows.length}><Download className="size-4" />Export</Button>
               <button type="button" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} className="grid size-8 place-items-center rounded-md text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">{full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
@@ -370,8 +321,6 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
           </div>
           {sheet && !sheet.exists && sheet.rows.length === 0 && canWrite && <p className="mt-2 flex items-center gap-1 text-caption text-fg-muted">This task has no detail grid yet. Add a row to start one, or use Columns to design it.</p>}
         </div>
-        {adding && <AddTaskDialog cols={vcols} people={people} onClose={() => setAdding(false)} onAdd={addTask} />}
-        {saveView && sheet && <ViewDialog draft={{ id: null, kind: "detail", name: "", description: "", is_default: false, columns: sheet.columns.map((c) => ({ key: c.key, label: c.label, type: c.type, options: c.options, visible: !c.hidden, required: !!c.required })) }} onClose={() => setSaveView(false)} onSaved={async (n, v) => { setSaveView(false); setViews((x) => [...x, v]); toast.success(`${n} saved in the Views master.`); }} />}
       </DialogContent>
     </Dialog>
   );

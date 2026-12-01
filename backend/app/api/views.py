@@ -56,7 +56,8 @@ class ViewIn(BaseModel):
 
 def _out(v: ViewDef, db: Session | None = None) -> dict:
     n = db.scalar(select(func.count()).select_from(Project).where(Project.plan_view_id == v.id)) if db is not None and v.kind == "plan" else None
-    return {"id": str(v.id), "kind": v.kind, "name": v.name, "description": v.description, "columns": v.columns or [], "is_default": v.is_default, "created_by": str(v.created_by) if v.created_by else None, "project_count": n}
+    return {"id": str(v.id), "kind": v.kind, "name": v.name, "description": v.description, "columns": v.columns or [], "is_default": v.is_default, "created_by": str(v.created_by) if v.created_by else None, "project_count": n,
+            "owner_name": (u.full_name if (u := db.get(User, v.created_by)) else None) if db is not None and v.created_by and v.name.endswith("· my view") else None}
 
 
 def _clean(body: ViewIn) -> list[dict]:

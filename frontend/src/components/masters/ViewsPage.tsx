@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
 export type ViewCol = { key: string; label: string; type: string; options?: string[]; visible: boolean; required: boolean };
-export type View = { id: string; kind: "plan" | "detail"; name: string; description: string | null; columns: ViewCol[]; is_default: boolean; project_count: number | null };
+export type View = { id: string; kind: "plan" | "detail"; name: string; description: string | null; columns: ViewCol[]; is_default: boolean; project_count: number | null; owner_name?: string | null; personal?: boolean };
 type Draft = { id: string | null; kind: "plan" | "detail"; name: string; description: string; is_default: boolean; columns: ViewCol[] };
 type Listing = { items: View[]; plan_columns: string[]; can_plan: boolean; can_detail: boolean };
 
@@ -44,7 +44,7 @@ export default function ViewsPage() {
   return (
     <PageContainer title="Views" description="Saved sets of columns. The plan view sets the columns of a project's task list; a detailed view sets the columns of a task's detail grid. For every column, choose whether it shows and whether it must be filled in."
       breadcrumbs={[{ label: "Masters", href: "/masters" }, { label: "Views" }]}
-      actions={can ? <Button onClick={() => setEdit(blank())}><Plus className="size-4" aria-hidden="true" />New {tab === "plan" ? "plan" : "detail"} view</Button> : undefined}>
+      actions={can ? <Button onClick={() => setEdit(blank())}><Plus className="size-4" aria-hidden="true" />Add {tab === "plan" ? "plan" : "detail"} view</Button> : undefined}>
       <div role="tablist" aria-label="View type" className="mb-4 inline-flex gap-1 rounded-ctl border border-line bg-surface-2 p-1">
         {([["plan", "Plan (task view)"], ["detail", "Detailed view"]] as const).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("rounded-md px-3.5 py-1.5 text-small font-medium transition-colors", tab === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{label} <span className="ml-1 text-caption opacity-80">{(data?.items ?? []).filter((v) => v.kind === k).length}</span></button>)}
       </div>
@@ -57,11 +57,11 @@ export default function ViewsPage() {
             <li key={v.id} className="rounded-card border-[1.5px] border-card-edge bg-elevated p-5 shadow-raised">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0"><h2 className="truncate text-h4 font-semibold">{v.name}</h2>{v.description && <p className="line-clamp-2 text-small text-fg-muted">{v.description}</p>}</div>
-                {v.is_default && <Badge tone="brand"><Star className="mr-1 inline size-3" aria-hidden="true" />Default</Badge>}
+                <span className="flex shrink-0 gap-1">{v.is_default && <Badge tone="brand"><Star className="mr-1 inline size-3" aria-hidden="true" />Default</Badge>}{v.owner_name && <Badge>{v.owner_name}</Badge>}</span>
               </div>
               <p className="mt-2 text-caption text-fg-muted">{v.columns.filter((c) => c.visible).length} of {v.columns.length} columns shown · {v.columns.filter((c) => c.required).length} required{v.project_count ? ` · used by ${v.project_count} project${v.project_count === 1 ? "" : "s"}` : ""}</p>
               <p className="mt-1 line-clamp-2 text-caption text-fg-subtle">{v.columns.filter((c) => c.visible).map((c) => c.label + (c.required ? " *" : "")).join(" · ")}</p>
-              {can && <div className="mt-3 flex gap-1 border-t border-line pt-3"><Button variant="secondary" size="sm" onClick={() => setEdit(fromView(v))}><Pencil className="size-4" aria-hidden="true" />Edit</Button><Button variant="ghost" size="sm" className="text-danger" aria-label={`Delete ${v.name}`} onClick={() => setDel(v)}><Trash2 className="size-4" aria-hidden="true" /></Button></div>}
+              {can && <div className="mt-3 flex gap-1 border-t border-line pt-3"><Button variant="secondary" size="sm" onClick={() => setEdit(fromView(v))}><Pencil className="size-4" aria-hidden="true" />Edit</Button><Button variant="ghost" size="sm" className="text-danger" aria-label={`Delete ${v.name}`} onClick={() => setDel(v)}><Trash2 className="size-4" aria-hidden="true" />Delete</Button></div>}
             </li>
           ))}
         </ul>

@@ -123,3 +123,17 @@ def test_views_master_who_configures_what_and_required_columns(client, admin):
     assert client.post(base, json={"data": {"note": "x"}}, headers=admin).status_code == 422
     assert client.post(base, json={"data": {"item": "Blueprint", "note": "x"}}, headers=admin).status_code == 201
     assert client.post(base, json={"data": {}}, headers=admin).status_code == 201  # a blank line to type into still works
+
+
+def test_changing_columns_keeps_the_persons_own_view(client, admin):
+    p = _project(client, admin, "vw2")[0]
+    t = _task(client, admin, p, "Grid")
+    cols = [{"key": "item", "label": "Item", "type": "text", "required": True}, {"key": "note", "label": "Note", "type": "text", "hidden": True}]
+    assert client.put(f"{API}/projects/{p['id']}/work-items/{t['id']}/details", json={"title": "Details", "columns": cols}, headers=admin).status_code == 200
+    mine = [v for v in client.get(f"{API}/views?kind=detail", headers=admin).json()["items"] if v["name"].endswith("· my view")]
+    assert len(mine) == 1 and mine[0]["owner_name"]
+    c = {x["key"]: x for x in mine[0]["columns"]}
+    assert c["item"]["required"] and c["note"]["visible"] is False
+    # a second change updates the same view, it does not add another
+    client.put(f"{API}/projects/{p['id']}/work-items/{t['id']}/details", json={"title": "Details", "columns": cols[:1]}, headers=admin)
+    assert len([v for v in client.get(f"{API}/views?kind=detail", headers=admin).json()["items"] if v["name"].endswith("· my view")]) == 1

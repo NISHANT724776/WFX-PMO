@@ -75,9 +75,7 @@ _master = dict(read_perm="master:read", write_perm="master:write")
 
 def _customer_rule(obj) -> None:
     """Every customer save needs a primary contact email (older customers are flagged until someone fills it)."""
-    if not (obj.contact_email or "").strip():
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Primary contact email is required for a customer. Add it to save.")
-    obj.contact_email = obj.contact_email.strip().lower()
+    obj.contact_email = (obj.contact_email or "").strip().lower() or None  # optional now
 
 
 RULES = {"customers": _customer_rule}
@@ -86,7 +84,7 @@ for path, model, schema, entity, search in [
     ("status-configs", StatusConfig, StatusConfigCreate, "status_config", ["code", "label", "entity_type"]),
 ]:
     api.include_router(
-        build_crud(model, schema, entity=entity, search_fields=search, rule=RULES.get(path), **_master),
+        build_crud(model, schema, entity=entity, search_fields=search, rule=RULES.get(path), super_admin_writes=path == "status-configs", **_master),
         prefix=f"/{path}",
         tags=["master-data"],
     )

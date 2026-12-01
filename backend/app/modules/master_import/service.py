@@ -372,6 +372,8 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict) -> di
     if report["rejected"] and not cfg.get("confirm_rejected"):
         raise ValueError(f"{report['rejected']} row(s) are rejected and will not be imported. Confirm to continue without them.")
     sheets = sorted([s for s in report["sheets"] if s["entity"]], key=lambda s: SPECS[s["entity"]].order)
+    if user.role.code != "super_admin" and any(s["entity"] == "status_configs" and any(r["action"] in ("create", "update") for r in s.get("_all", s["rows"])) for s in sheets):
+        raise ValueError("Only the Super Admin can change status words. Remove the Status words sheet, or ask the Super Admin.")
     created: dict[str, list[str]] = defaultdict(list)
     updated: dict[str, dict] = defaultdict(dict)
     counts: Counter = Counter()

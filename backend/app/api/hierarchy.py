@@ -54,7 +54,7 @@ def ensure_hierarchy_defaults(db: Session) -> None:
 
 # ---------------------------------------------------------------------------------------------------------- helpers
 def _u(u: User, **extra) -> dict:
-    return {"id": str(u.id), "full_name": u.full_name, "email": u.email, "designation": u.designation, "account_type": u.account_type, **extra}
+    return {"id": str(u.id), "full_name": u.full_name, "email": u.email, "designation": u.designation, "account_type": u.account_type, "customer_id": str(u.customer_id) if u.customer_id else None, **extra}
 
 
 def _levels(db: Session) -> list[HierarchyLevel]:
@@ -382,6 +382,11 @@ def _team_out(db: Session, t: HierarchyTeam) -> dict:
             "kind": t.kind, "customer_id": str(t.customer_id) if t.customer_id else None, "customer": c.name if (c := db.get(Customer, t.customer_id) if t.customer_id else None) else None}
 
 
+def is_customer_contact(u: User) -> bool:
+    """A person whose designation is Customer contact (any case, singular or plural)."""
+    return (u.designation or "").strip().lower().rstrip("s") == "customer contact"
+
+
 def _team_or_404(db: Session, tid: uuid.UUID) -> HierarchyTeam:
     t = db.get(HierarchyTeam, tid)
     if t is None:
@@ -401,16 +406,16 @@ def _write_team(db: Session, t: HierarchyTeam, body: TeamIn, actor: User | None 
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name if u else 'A person'} is on two levels. A person sits on one level of a team.")
             seen.add(uid)
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(seen)))} if seen else {}
-    if body.kind == "customer":
-        if body.customer_id is None or db.get(Customer, body.customer_id) is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A customer team belongs to a customer. Choose which one.")
-    elif body.customer_id is not None and db.get(Customer, body.customer_id) is None:
+    if body.customer_id is not None and db.get(Customer, body.customer_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Customer not found")
     for u in users.values():
-        if body.kind == "customer" and (u.account_type != "customer" or u.customer_id != body.customer_id):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is not a user of this customer. A customer team holds only the customer's own people.")
-        if body.kind == "wfx" and u.account_type == "customer":
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is a customer user. Put them on a customer team.")
+        contact = is_customer_contact(u)
+        if body.kind == "customer" and not contact:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is not a customer contact. A customer team holds only people whose designation is Customer contact.")
+        if body.kind == "customer" and body.customer_id is not None and u.customer_id not in (None, body.customer_id):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} belongs to another customer.")
+        if body.kind == "wfx" and (contact or u.account_type == "customer"):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is a customer contact. Put them on a customer team.")
     t.kind, t.customer_id = body.kind, body.customer_id
     old = set(db.scalars(select(HierarchyTeamMember.user_id).where(HierarchyTeamMember.team_id == t.id)))
     for uid in seen:

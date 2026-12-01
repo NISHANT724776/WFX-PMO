@@ -12,19 +12,16 @@ import { SUGGESTED, SUGGESTED_CUSTOMER, type Draft, type Person, type TeamLevel 
 /** The Add team / Edit team pop-up, for a WFX team or a customer's own team. `lock` fixes the type and customer (used from the customer's page). */
 export default function TeamDialog({ draft, people: all, customers = [], lock, onClose, onSaved }: { draft: Draft; people: Person[]; customers?: { id: string; name: string }[]; lock?: boolean; onClose: () => void; onSaved: (name: string) => void | Promise<void> }) {
   const [d, setD] = useState<Draft>(draft);
-  const [custPeople, setCustPeople] = useState<Person[]>([]);
-  useEffect(() => {
-    if (d.kind !== "customer" || !d.customer_id) { setCustPeople([]); return; }
-    api<{ items: Person[] }>(`/customers/${d.customer_id}/users`).then((r) => setCustPeople(r.items.filter((p) => !p.status || p.status === "ACTIVE"))).catch(() => setCustPeople([]));
-  }, [d.kind, d.customer_id]);
-  const people = d.kind === "customer" ? custPeople : all.filter((p) => p.account_type !== "customer");
+  // a customer team holds only people whose designation is Customer contact; a WFX team holds everyone else
+  const isContact = (p: Person) => /^customer contacts?$/i.test((p.designation ?? "").trim());
+  const people = d.kind === "customer" ? all.filter((p) => isContact(p) && (!d.customer_id || !p.customer_id || p.customer_id === d.customer_id)) : all.filter((p) => !isContact(p) && p.account_type !== "customer");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const used = useMemo(() => new Set(d.levels.flatMap((l) => l.members.map((m) => m.id))), [d]);
   const free = people.filter((p) => !used.has(p.id));
   const setLevel = (i: number, p: Partial<TeamLevel>) => setD((x) => ({ ...x, levels: x.levels.map((l, j) => (j === i ? { ...l, ...p } : l)) }));
   const move = (i: number, to: number) => setD((x) => { if (to < 0 || to >= x.levels.length) return x; const n = [...x.levels]; const [a] = n.splice(i, 1); n.splice(to, 0, a); return { ...x, levels: n }; });
-  const valid = d.name.trim().length >= 2 && (d.kind !== "customer" || !!d.customer_id) && d.levels.length > 0 && d.levels.every((l) => l.name.trim());
+  const valid = d.name.trim().length >= 2 && d.levels.length > 0 && d.levels.every((l) => l.name.trim());
 
   async function save() {
     setBusy(true); setErr(null);
@@ -37,7 +34,7 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent title={`${d.id ? "Edit" : "Add"} ${d.kind === "customer" ? "customer" : "WFX"} team`} description={d.kind === "customer" ? "The customer's own people, from the top down. Only users of this customer can be added." : "Levels run from the top down. Put one or more people on each level."} className="max-h-[92vh] max-w-2xl overflow-y-auto">
+      <DialogContent title={`${d.id ? "Edit" : "Add"} ${d.kind === "customer" ? "customer" : "WFX"} team`} description={d.kind === "customer" ? "The customer's own people, from the top down. Only people whose designation is Customer contact can be added." : "Levels run from the top down. Put one or more people on each level."} className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-small font-medium">Team name *<Input className="mt-1" autoFocus value={d.name} placeholder="For example Tegra delivery team" onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
@@ -47,7 +44,7 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
           {!lock && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-small font-medium">Type<Select className="mt-1" value={d.kind} disabled={!!d.id} onValueChange={(v) => setD({ ...d, kind: v as "wfx" | "customer", customer_id: v === "customer" ? d.customer_id : d.customer_id, levels: d.levels.every((l) => !l.members.length) ? (v === "customer" ? SUGGESTED_CUSTOMER : SUGGESTED).map((name) => ({ name, members: [] })) : d.levels })} options={[{ value: "wfx", label: "WFX team (our people)" }, { value: "customer", label: "Customer team (their people)" }]} /></label>
-              <label className="text-small font-medium">Customer{d.kind === "customer" ? " *" : ""}<Select className="mt-1" value={d.customer_id ?? "__none"} disabled={!!d.id && d.kind === "customer"} onValueChange={(v) => setD({ ...d, customer_id: v === "__none" ? null : v, levels: d.kind === "customer" ? d.levels.map((l) => ({ ...l, members: [] })) : d.levels })} placeholder="Choose a customer" options={[...(d.kind === "wfx" ? [{ value: "__none", label: "Not tied to one customer" }] : []), ...customers.map((c) => ({ value: c.id, label: c.name }))]} /></label>
+              <label className="text-small font-medium">Customer<Select className="mt-1" value={d.customer_id ?? "__none"} disabled={!!d.id && d.kind === "customer"} onValueChange={(v) => setD({ ...d, customer_id: v === "__none" ? null : v, levels: d.kind === "customer" ? d.levels.map((l) => ({ ...l, members: [] })) : d.levels })} placeholder="Choose a customer" options={[{ value: "__none", label: "Not tied to one customer" }, ...customers.map((c) => ({ value: c.id, label: c.name }))]} /></label>
             </div>
           )}
           <ol className="space-y-2">

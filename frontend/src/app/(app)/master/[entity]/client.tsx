@@ -16,8 +16,8 @@ const SIZE = 20;
 export default function MasterPage() {
   const { entity } = useParams<{ entity: string }>();
   const def = MASTER[entity];
-  const { can } = useAuth();
-  const canWrite = can("master:write");
+  const { can, me } = useAuth();
+  const canWrite = can("master:write") && (entity !== "status-configs" || me?.role === "super_admin"); // status words: Super Admin only
 
   const [data, setData] = useState<Page<Row> | null>(null);
   const [page, setPage] = useState(1);

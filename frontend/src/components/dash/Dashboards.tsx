@@ -26,7 +26,7 @@ import { BodyPortal } from "@/components/ui/portal";
 export type Kind = "overall" | "product" | "next-week" | "delays" | "coverage" | "gates" | "custom" | "reports" | "devplan" | "detailed";
 const KINDS: { key: Kind; label: string }[] = [{ key: "overall", label: "My Dashboard" }, { key: "detailed", label: "Detailed (grace days)" }, { key: "devplan", label: "Dev plan timeline" }, { key: "product", label: "Product coverage" }, { key: "next-week", label: "Weekly plan" }, { key: "delays", label: "Delays" }, { key: "coverage", label: "Dept × location" }, { key: "gates", label: "Sign-off dates" }, { key: "custom", label: "My dashboards" }, { key: "reports", label: "Reports & exports" }];
 /** The views offered on the project Dashboard tab. "Weekly plan" lives on the Plan tab now. */
-const DASHBOARD_KINDS: Kind[] = ["overall", "detailed", "devplan", "product", "delays", "coverage", "gates"];
+const DASHBOARD_KINDS: Kind[] = ["overall"]; // the project dashboard is one page: overdue by user, product, project and customer, what is planned, the Gantt and the phase status
 const REPORT_KINDS: Kind[] = ["overall", "product", "next-week", "delays"];
 
 export default function Dashboards({ projectId, products, onChanged, initialKind, kinds, onTab }: { projectId: string; products: Row[]; onChanged: () => void; initialKind?: string; kinds?: Kind[]; onTab?: (tab: string) => void }) {

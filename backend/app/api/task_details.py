@@ -142,10 +142,23 @@ def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session 
     s.title, s.columns = body.title.strip(), cols
     for r in _rows(db, s):
         r.data = {k: v for k, v in (r.data or {}).items() if k in set(keys)}
+    remember_my_view(db, user, cols)
     write_audit(db, user, "update", "task_detail_sheet", w.id, before={"project_id": str(project_id), "work_item_id": str(w.id), "task": w.title, "grid": old_title, "columns": ", ".join(old_labels)},
                 after={"project_id": str(project_id), "work_item_id": str(w.id), "task": w.title, "grid": s.title, "columns": ", ".join(c["label"] for c in cols)}, project_id=project_id)
     db.commit()
     return _sheet_out(s, _rows(db, s))
+
+
+def remember_my_view(db: Session, user: User, cols: list[dict]) -> None:
+    """Every time a person changes a grid's columns, their own detail view in the Views master follows: no 'save as view' step."""
+    from app.models import ViewDef
+
+    name = f"{user.full_name} · my view"[:120]
+    v = db.scalar(select(ViewDef).where(ViewDef.kind == "detail", ViewDef.created_by == user.id, ViewDef.name == name))
+    if v is None:
+        v = ViewDef(kind="detail", name=name, description="Kept by itself from the last columns this person set", created_by=user.id, is_default=False)
+        db.add(v)
+    v.columns = [{"key": c["key"], "label": c["label"], "type": c["type"], **({"options": c["options"]} if c.get("options") else {}), "visible": not c.get("hidden"), "required": bool(c.get("required"))} for c in cols]
 
 
 def _people(cols: list[dict], data: dict) -> set[str]:

@@ -143,7 +143,7 @@ def test_my_work_lists_tasks_i_own_am_responsible_for_or_am_told_about(client, a
 
 def test_customer_and_wfx_teams_belong_to_a_customer_and_hold_the_right_people(client, admin):
     cust = mk_customer(client, admin, "HT1")
-    mine = client.post(f"{API}/users", json={"email": "c1.ht1@x.example", "full_name": "Cust One", "password": PW, "account_type": "customer", "role_code": "customer_user", "customer_id": cust["id"]}, headers=admin)
+    mine = client.post(f"{API}/users", json={"email": "c1.ht1@x.example", "full_name": "Cust One", "password": PW, "account_type": "customer", "role_code": "customer_user", "customer_id": cust["id"], "designation": "Customer contact"}, headers=admin)
     assert mine.status_code == 201, mine.text
     w = _user(client, admin, "w.ht1@x.example", "project_manager")
     ok = client.post(f"{API}/hierarchy/teams", json={"name": "HT1 client side", "kind": "customer", "customer_id": cust["id"], "levels": [{"name": "Sponsor", "user_ids": [mine.json()["id"]]}]}, headers=admin)
@@ -154,8 +154,24 @@ def test_customer_and_wfx_teams_belong_to_a_customer_and_hold_the_right_people(c
     # the wrong people are refused on each side, and a customer team needs a customer
     assert client.post(f"{API}/hierarchy/teams", json={"name": "HT1 bad", "kind": "customer", "customer_id": cust["id"], "levels": [{"name": "X", "user_ids": [w]}]}, headers=admin).status_code == 422
     assert client.post(f"{API}/hierarchy/teams", json={"name": "HT1 bad2", "kind": "wfx", "levels": [{"name": "X", "user_ids": [mine.json()["id"]]}]}, headers=admin).status_code == 422
-    assert client.post(f"{API}/hierarchy/teams", json={"name": "HT1 bad3", "kind": "customer", "levels": [{"name": "X", "user_ids": []}]}, headers=admin).status_code == 422
+    plain = client.post(f"{API}/users", json={"email": "c2.ht1@x.example", "full_name": "Cust Two", "password": PW, "account_type": "customer", "role_code": "customer_user", "customer_id": cust["id"]}, headers=admin).json()["id"]
+    assert client.post(f"{API}/hierarchy/teams", json={"name": "HT1 bad3", "kind": "customer", "levels": [{"name": "X", "user_ids": [plain]}]}, headers=admin).status_code == 422  # not a customer contact
+    # the customer page only picks teams from the master
+    c = client.get(f"{API}/customers/{cust['id']}", headers=admin).json()
+    r = client.patch(f"{API}/customers/{cust['id']}", json={"version": c["version"], "customer_team_id": ok.json()["id"], "wfx_team_id": wfx.json()["id"]}, headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["customer_team_id"] == ok.json()["id"]
+    assert client.patch(f"{API}/customers/{cust['id']}", json={"version": r.json()["version"], "wfx_team_id": ok.json()["id"]}, headers=admin).status_code == 422
     # the lists can be narrowed
     only = client.get(f"{API}/hierarchy/teams?customer_id={cust['id']}&kind=customer", headers=admin).json()["items"]
     assert [t["name"] for t in only] == ["HT1 client side"]
     assert {t["name"] for t in client.get(f"{API}/hierarchy/teams?customer_id={cust['id']}", headers=admin).json()["items"]} == {"HT1 client side", "HT1 WFX side"}
+
+
+def test_only_the_super_admin_changes_status_words(client, admin):
+    _user(client, admin, "pm.sw@x.example", "project_manager")
+    pm = _login(client, "pm.sw@x.example")
+    body = {"entity_type": "work_item", "code": "sw_test", "label": "SW test", "category": "in_progress"}
+    assert client.post(f"{API}/status-configs", json=body, headers=pm).status_code == 403
+    assert client.post(f"{API}/status-configs", json=body, headers=admin).status_code == 201
+    assert client.get(f"{API}/status-configs", headers=pm).status_code == 200

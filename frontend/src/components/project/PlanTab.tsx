@@ -14,7 +14,6 @@ import WorkItemDrawer, { type Prefill } from "./WorkItemDrawer";
 import CloseTaskDialog from "./CloseTaskDialog";
 import { COLS, DraftRow, tableMin, GridHead, MilestoneDraft, MilestoneRow, TaskRow, flatten, summarise, useOptions, type Dnd, type GridCtx, type Loc, type Member, type MStat } from "./PlanGrid";
 import { DetailsDialog } from "./TaskDetails";
-import Board from "./Board";
 import Workload from "./Workload";
 import { BulkBar } from "./BulkBar";
 import { AssignDialog, AttachmentsDialog, MilestoneDialog, ReviseDialog } from "./TaskDialogs";
@@ -23,7 +22,7 @@ import { Columns3, Download, Plus } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/navigation";
 
 type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number; can_revise?: boolean };
-const VIEWS = ["Table", "Board", "Gantt", "Calendar", "Workload"] as const;
+const VIEWS = ["Table", "Gantt", "Calendar", "Workload"] as const;
 
 type PView = { id: string; name: string; is_default?: boolean; columns: { key: string; visible: boolean; required: boolean }[] };
 const NO_COUNTS = new Map<string, number>();
@@ -36,6 +35,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [onlyTagged, setOnlyTagged] = useState(false);
   const [status, setStatus] = useState("");
   const [late, setLate] = useState(false);
+  const filtersLoaded = useRef(false);
   const [q, setQ] = useState("");
   const [asOf, setAsOf] = useState(today());
   const [res, setRes] = useState<Res | null>(null);
@@ -54,10 +54,12 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [selected, setSelected] = useState<Set<string>>(new Set()); // tasks ticked for a change to all of them
   const [bulkDel, setBulkDel] = useState(false);
   const undoRef = useRef<{ label: string; run: () => Promise<unknown> }[]>([]); // what Ctrl+Z takes back, newest last
-  type SavedView = { name: string; productId: string; status: string; late: boolean; q: string };
-  const [views, setViews] = useState<SavedView[]>([]);
-  const [viewName, setViewName] = useState<string | null>(null); // a name being typed to save the current filters
   const [hiddenCols, setHiddenCols] = useState<string[]>([]); // columns this person has switched off (kept per login)
+  useEffect(() => {
+    if (!filtersLoaded.current || hideViews) return;
+    const t = setTimeout(() => { api("/prefs/plan.filters", { method: "PUT", body: { value: { productId, status, late, q, view } } }).catch(() => {}); }, 600);
+    return () => clearTimeout(t);
+  }, [productId, status, late, q, view, hideViews]);
   const [pview, setPview] = useState<{ view: PView | null; chosen: string | null; can_choose: boolean } | null>(null);
   const [planViews, setPlanViews] = useState<PView[]>([]);
   const loadPview = useCallback(() => { api<{ view: PView | null; chosen: string | null; can_choose: boolean }>(`/projects/${projectId}/plan-view`).then(setPview).catch(() => {}); }, [projectId]);
@@ -91,7 +93,8 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     }).catch(() => {});
   }, []);
   useEffect(() => {
-    api<{ value: SavedView[] | null }>("/prefs/plan.views").then((r) => { if (Array.isArray(r.value)) setViews(r.value); }).catch(() => {});
+    // the filters a person used last come back by themselves: kept per login in the backend, no "save view" step
+    api<{ value: { productId?: string; status?: string; late?: boolean; q?: string; view?: string } | null }>("/prefs/plan.filters").then((r) => { const v = r.value; if (!v) return; if (v.productId) setProductId(v.productId); if (v.status) setStatus(v.status); if (v.late) setLate(true); if (v.q) setQ(v.q); if (!hideViews && v.view && (VIEWS as readonly string[]).includes(v.view)) setView(v.view as (typeof VIEWS)[number]); filtersLoaded.current = true; }).catch(() => { filtersLoaded.current = true; });
     api<{ value: string[] | null }>("/prefs/plan.hidden").then((r) => { if (Array.isArray(r.value)) setHiddenCols(r.value.filter((k) => (COLS as readonly string[]).includes(k))); }).catch(() => {});
   }, []);
   useQuickProduct(productId || undefined);
@@ -369,12 +372,6 @@ ${remarks}` : remarks });
         {productId && <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={onlyTagged} onChange={(e) => setOnlyTagged(e.target.checked)} /> only tasks tagged to this product</label>}
         <Label text="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></Select></Label>
         <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> delayed only</label>
-        <Label text="Saved views"><Select aria-label="Saved views" value="" onChange={(e) => { const v = views.find((x) => x.name === e.target.value); if (v) { setProductId(v.productId); setStatus(v.status); setLate(v.late); setQ(v.q); } }}><option value="">{views.length ? "Apply a view…" : "No saved views"}</option>{views.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}</Select></Label>
-        {viewName === null
-          ? <Button variant="ghost" size="sm" onClick={() => setViewName("")} disabled={!productId && !status && !late && !q}>Save these filters</Button>
-          : <span className="flex items-center gap-1"><Input autoFocus value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="Name this view" aria-label="View name" onKeyDown={(e) => { if (e.key === "Escape") setViewName(null); }} />
-            <Button size="sm" disabled={!viewName.trim()} onClick={() => { const n = [...views.filter((x) => x.name !== viewName.trim()), { name: viewName.trim(), productId, status, late, q }]; setViews(n); setViewName(null); api("/prefs/plan.views", { method: "PUT", body: { value: n } }).catch(() => toast.err("Could not save the view")); }}>Save</Button></span>}
-        {views.length > 0 && viewName === null && <Button variant="ghost" size="sm" onClick={() => { const n = views.slice(0, -1); setViews(n); api("/prefs/plan.views", { method: "PUT", body: { value: n } }).catch(() => {}); }} title={`Remove "${views[views.length - 1].name}"`}>Remove last view</Button>}
         <Label text="Search"><Input data-plan-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task…" title="Press / to search" /></Label>
         <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
         {pview?.can_choose && planViews.length > 0 && <label className="flex items-center gap-1.5 text-small text-fg-muted">View
@@ -410,8 +407,6 @@ ${remarks}` : remarks });
       )}
       {!res ? <Loading /> : res.items.length === 0 && (view !== "Table" || phases.length === 0) ? <>{can("projects:write") && <QuickAddBar phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} onQuickCreate={quickCreate} />}<Empty>No plan items match. Import a project plan under Smart Import, or add a milestone (phase) from the Gantt view.</Empty></> : view === "Gantt" ? (
         <Gantt items={res.items} phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} links={links} asOf={asOf} canEdit={can("projects:write")} onOpen={setOpen} onReschedule={reschedule} onLink={link} onUnlink={unlink} onAdd={add} statuses={statuses} statusColors={statusColors} onPatch={can("projects:write") ? patch : undefined} onQuickCreate={can("projects:write") ? quickCreate : undefined} onRenamePhase={(id, name) => setPhaseDialog({ id, name })} />
-      ) : view === "Board" ? (
-        <Board items={res.items} statuses={statuses} phases={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} canWrite={canWrite} onPatch={gridPatch} onOpen={setOpen} />
       ) : view === "Workload" ? (
         <Workload items={res.items} asOf={asOf} onOpen={setOpen} />
       ) : view === "Calendar" ? (

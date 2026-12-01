@@ -21,7 +21,7 @@ from app.core.countries import flag
 from app.core.deps import current_user, get_db, require
 from app.core.master_rules import blocking_projects, check_version, next_code, refuse_if_in_use, set_status
 from app.models import (
-    Calendar, Country, Customer, CustomerLocation, CustomerProduct, Location, Product, ProductColor, ProductSize, ProductVariant, Project, User,
+    Calendar, Country, Customer, CustomerLocation, CustomerProduct, HierarchyTeam, Location, Product, ProductColor, ProductSize, ProductVariant, Project, User,
 )
 
 customers_router = APIRouter()
@@ -108,7 +108,7 @@ class CustomerIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     customer_type: Optional[str] = Field(None, max_length=40)
     notification_emails: list[EmailStr] = Field(default=[], max_length=40)
-    contact_email: EmailStr
+    contact_email: Optional[EmailStr] = None  # optional: customers are set up without contact details
     country_id: Optional[uuid.UUID] = None
     country_ids: Optional[list[uuid.UUID]] = Field(None, max_length=60)
     contact_name: Optional[str] = Field(None, max_length=150)
@@ -129,6 +129,8 @@ class CustomerPatch(BaseModel):
     phone: Optional[str] = Field(None, max_length=40)
     whatsapp_number: Optional[str] = Field(None, max_length=40)
     status: Optional[Status] = None
+    wfx_team_id: Optional[uuid.UUID] = None
+    customer_team_id: Optional[uuid.UUID] = None
 
 
 def _cust_reader(user: User = Depends(current_user)) -> User:
@@ -167,6 +169,7 @@ def _cust_out(db: Session, c: Customer, user: User, counts: dict | None = None) 
         "country_ids": [str(x.id) for x in countries], "countries": [{"id": str(x.id), "name": x.name, "code": x.code, "flag": flag(x.code)} for x in countries],
         "country_code": country.code if country else None, "flag": flag(country.code) if country else "", "contact_name": c.contact_name, "contact_email": c.contact_email,
         "customer_type": c.customer_type, "notification_emails": list(c.notification_emails or []),
+        "wfx_team_id": str(c.wfx_team_id) if c.wfx_team_id else None, "customer_team_id": str(c.customer_team_id) if c.customer_team_id else None,
         "email_missing": not (c.contact_email or "") or (c.contact_email or "").endswith(PLACEHOLDER), "phone": c.phone, "whatsapp_number": c.whatsapp_number, "status": c.status, "is_active": c.is_active, "version": c.version,
         "product_count": n.get("p", db.scalar(select(func.count()).select_from(CustomerProduct).where(CustomerProduct.customer_id == c.id))),
         "location_count": n.get("l", db.scalar(select(func.count()).select_from(CustomerLocation).where(CustomerLocation.customer_id == c.id))),
@@ -242,10 +245,10 @@ def _email_taken(db: Session, email: str, exclude: uuid.UUID | None = None) -> b
 
 @customers_router.post("", status_code=status.HTTP_201_CREATED)
 def create_customer(body: CustomerIn, db: Session = Depends(get_db), user: User = Depends(require("masters.create"))):
-    email = str(body.contact_email).strip().lower()
-    if email.endswith(PLACEHOLDER):
+    email = str(body.contact_email).strip().lower() if body.contact_email else None
+    if email and email.endswith(PLACEHOLDER):
         raise _unprocessable("Enter a real contact e-mail address")
-    if _email_taken(db, email):
+    if email and _email_taken(db, email):
         raise _unprocessable("Another customer already uses this contact e-mail")
     code = body.code or next_code(db, Customer, "CUS")
     if db.scalar(select(Customer.id).where(Customer.code == code)):
@@ -269,14 +272,20 @@ def update_customer(customer_id: uuid.UUID, body: CustomerPatch, db: Session = D
     fld.check_writable({alias.get(k, k): v for k, v in data.items()}, fld.field_modes(user, "customer", None, c.id))
     before = row_to_dict(c)
     if "contact_email" in data:
-        email = str(data["contact_email"]).strip().lower()
-        if email.endswith(PLACEHOLDER):
+        email = str(data["contact_email"]).strip().lower() if data["contact_email"] else None
+        if email and email.endswith(PLACEHOLDER):
             raise _unprocessable("Enter a real contact e-mail address")
-        if _email_taken(db, email, c.id):
+        if email and _email_taken(db, email, c.id):
             raise _unprocessable("Another customer already uses this contact e-mail")
         c.contact_email = email
-    elif (not (c.contact_email or "") or (c.contact_email or "").endswith(PLACEHOLDER)) and data:
-        raise _unprocessable("This customer has no contact e-mail yet. Enter it to save any change.")
+    for k, kind in (("wfx_team_id", "wfx"), ("customer_team_id", "customer")):  # the teams are made in the Hierarchy master; here they are only picked
+        if k in data:
+            tid = data[k]
+            if tid is not None:
+                t = db.get(HierarchyTeam, tid)
+                if t is None or t.kind != kind or (kind == "customer" and t.customer_id not in (None, c.id)):
+                    raise _unprocessable("Choose a " + ("WFX" if kind == "wfx" else "customer") + " team from the Hierarchy master")
+            setattr(c, k, tid)
     if "customer_type" in data:
         c.customer_type = _clean_type(data["customer_type"])
     if "notification_emails" in data or "contact_email" in data:
