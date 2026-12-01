@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, CheckCircle2, Copy, Search } from "lucide-react";
+import { CalendarPlus, Check, Copy, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -87,6 +87,7 @@ export default function MyTasks() {
   const [tick, setTick] = useState(0);
   const toast = useToast();
   const [mode, setMode] = useState<"list" | "week">("list");
+  const [group, setGroup] = useState<"project" | "due">("project");
   const [weekAt, setWeekAt] = useState(0); // weeks from this one
   const [blockFor, setBlockFor] = useState<(Item & Extra) | null>(null);
   const [reason, setReason] = useState("");
@@ -101,8 +102,16 @@ export default function MyTasks() {
     try { await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "done", percent_complete: 100 } }); toast.success(`Marked done: ${i.title}`); setTick((n) => n + 1); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the task"); }
   }
-  const [rows, setRows] = useState<{ items: { row_id: string; item: string | null; planned: string | null; status: string | null; done: boolean; task_id: string; task: string; project: { id: string; code: string } }[]; open: number } | null>(null);
-  useEffect(() => { api<NonNullable<typeof rows>>("/my/detail-items").then(setRows).catch(() => setRows(null)); }, [tick]);
+  async function reopen(i: Item) {
+    try { await api(`/projects/${i.project.id}/my-work/${i.id}`, { method: "PATCH", body: { status: "in_progress" } }); toast.success(`Reopened: ${i.title}`); setTick((n) => n + 1); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not reopen the task"); }
+  }
+  async function tickLine(r: { row_id: string; item: string | null }, on: boolean) {
+    try { await api(`/my/detail-items/${r.row_id}/done`, { method: "POST", body: { done: on } }); toast.success(on ? `Done: ${r.item ?? "the line"}` : "Reopened."); setTick((n) => n + 1); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not update the line"); }
+  }
+  const [rows, setRows] = useState<{ items: { row_id: string; item: string | null; planned: string | null; status: string | null; done: boolean; task_id: string; task: string; project: { id: string; code: string; name?: string } }[]; open: number } | null>(null);
+  useEffect(() => { api<NonNullable<typeof rows>>(`/my/detail-items${done ? "?include_done=true" : ""}`).then(setRows).catch(() => setRows(null)); }, [tick, done]);
   const [appr, setAppr] = useState<{ waiting_for_me: Approval[]; asked_by_me: Approval[] } | null>(null);
   const loadAppr = () => api<NonNullable<typeof appr>>("/my/approvals").then(setAppr).catch(() => setAppr(null));
   useEffect(() => { void loadAppr(); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,6 +126,45 @@ export default function MyTasks() {
   const projects = useMemo(() => { const m = new Map<string, string>(); res?.items.forEach((i) => m.set(i.project.id, `${i.project.code} · ${i.project.name}`)); return [...m]; }, [res]);
   const shown = useMemo(() => (res?.items ?? []).filter((i) =>
     (bucket === "all" || i.bucket === bucket) && (!project || i.project.id === project) && (!role || i.roles.includes(role)) && (!q.trim() || `${i.title} ${i.project.code} ${i.phase_name ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))), [res, bucket, project, role, q]);
+
+  const asOf = res?.as_of ?? "";
+  const renderTask = (i: Item & Extra, n: number) => (
+          <li key={i.id} className="wfx-row flex items-center border-b border-line/70 last:border-0" style={{ animationDelay: `${Math.min(n, 10) * 25}ms` }}>
+            {i.kind !== "milestone" && (i.roles.includes("responsible") || i.roles.includes("assigned")) && (
+              <button type="button" role="checkbox" aria-checked={i.is_closed} onClick={() => void (i.is_closed ? reopen(i) : markDone(i))} title={i.is_closed ? "Done. Click to reopen it" : "Mark as done. It is done in the project too"} aria-label={`${i.is_closed ? "Reopen" : "Mark as done"}: ${i.title}`}
+                className={cn("ml-5 grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:shadow-glow", i.is_closed ? "border-success bg-success text-brand-on" : "border-line-strong bg-surface hover:border-success")}>
+                {i.is_closed && <Check className="size-4" aria-hidden="true" />}
+              </button>
+            )}
+            <Link href={`/projects/${i.project.id}?tab=Plan&task=${i.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-brand/[0.04] focus-visible:outline-none focus-visible:shadow-glow">
+              <span className="min-w-0 flex-1"><span className={cn("block truncate text-body font-medium", i.is_closed && "text-fg-muted line-through")}>{i.kind === "milestone" ? "◆ " : ""}{i.title}</span>
+                <span className="block truncate text-small text-fg-muted">{i.phase_name ?? "No milestone"}{i.status ? ` · ${i.status}` : ""}{(i.waiting_count ?? 0) > 0 && <b className="ml-2 font-medium text-warning" title={(i.waiting ?? []).join(", ")}>{i.waiting_count} waiting on this</b>}</span></span>
+              <Badge tone="brand">{i.project.code}</Badge>
+              {i.roles.map((r) => <Badge key={r} tone="neutral">{ROLE[r] ?? r}</Badge>)}
+              <span className={cn("w-28 shrink-0 text-right text-small", i.overdue ? "font-semibold text-danger" : "text-fg-muted")}><span className="block">{when(i, asOf)}</span>{i.finish && <span className="block text-caption">{fmt(i.finish)}</span>}</span>
+            </Link>
+            {!i.is_closed && i.kind !== "milestone" && (i.roles.includes("responsible") || i.roles.includes("assigned")) && (i.status_category === "blocked"
+              ? <button type="button" onClick={() => void setBlocked(i)} className="mr-2 shrink-0 rounded-full bg-warning-soft px-3.5 py-1.5 text-small font-medium text-warning hover:opacity-80" aria-label={`Unblock ${i.title}`}>Unblock</button>
+              : <button type="button" onClick={() => { setBlockFor(i); setReason(""); }} className="mr-2 shrink-0 rounded-full bg-surface-2 px-3.5 py-1.5 text-small font-medium text-fg-muted hover:bg-warning-soft hover:text-warning" aria-label={`I am blocked on ${i.title}`}>I&rsquo;m blocked</button>)}
+          </li>
+  );
+  const lineRow = (r: NonNullable<typeof rows>["items"][number]) => (
+    <li key={r.row_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line/70 px-5 py-2.5 last:border-0">
+      <button type="button" role="checkbox" aria-checked={r.done} onClick={() => void tickLine(r, !r.done)} title={r.done ? "Done. Click to reopen it" : "Mark as done. It is done in the project too"} aria-label={`${r.done ? "Reopen" : "Mark as done"}: ${r.item ?? "line"}`}
+        className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:shadow-glow", r.done ? "border-success bg-success text-brand-on" : "border-line-strong bg-surface hover:border-success")}>{r.done && <Check className="size-4" aria-hidden="true" />}</button>
+      <Link href={`/projects/${r.project.id}?tab=Plan&task=${r.task_id}`} className={cn("min-w-0 flex-1 truncate text-body font-medium hover:underline", r.done ? "text-fg-muted line-through" : "text-primary")}>{r.item || "Untitled line"}</Link>
+      <span className="text-small text-fg-muted">in {r.task}</span>
+      {r.planned && <span className="text-small text-fg-muted">{new Date(r.planned + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>}
+    </li>
+  );
+  const myLines = (rows?.items ?? []).filter((r) => !project || r.project.id === project);
+  const byProject = useMemo(() => {
+    const m = new Map<string, { id: string; code: string; name: string; tasks: (Item & Extra)[]; lines: NonNullable<typeof rows>["items"] }>();
+    const get = (pr: { id: string; code: string; name?: string }) => { if (!m.has(pr.id)) m.set(pr.id, { id: pr.id, code: pr.code, name: pr.name ?? "", tasks: [], lines: [] }); return m.get(pr.id)!; };
+    shown.forEach((i) => get(i.project).tasks.push(i));
+    myLines.forEach((r) => get(r.project).lines.push(r));
+    return [...m.values()].sort((a, b) => a.code.localeCompare(b.code));
+  }, [shown, myLines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (err) return <ErrorState description={err} onRetry={() => setTick((n) => n + 1)} />;
 
@@ -143,20 +191,10 @@ export default function MyTasks() {
               </ul>
             </section>
           )}
-          {rows && rows.open > 0 && (
-            <section aria-label="Detail items for you" className="rounded-card border-[1.5px] border-card-edge bg-blue-soft p-5 shadow-card">
-              <h2 className="text-body font-semibold text-primary">Detail items for you ({rows.open})</h2>
-              <p className="text-small text-fg-muted">Lines inside a task&rsquo;s detail grid where you are the responsible person.</p>
-              <ul className="mt-2 divide-y divide-primary/10">
-                {rows.items.filter((r) => !r.done).slice(0, 8).map((r) => (
-                  <li key={r.row_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                    <Link href={`/projects/${r.project.id}?tab=Plan&task=${r.task_id}`} className="min-w-0 flex-1 truncate text-body font-medium text-primary hover:underline">{r.item || "Untitled item"}</Link>
-                    <span className="text-small text-fg-muted">{r.task}</span>
-                    <Badge tone="brand">{r.project.code}</Badge>
-                    {r.planned && <span className="text-small text-fg-muted">{new Date(r.planned + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>}
-                  </li>
-                ))}
-              </ul>
+          {group === "due" && rows && myLines.length > 0 && (
+            <section aria-label="Detail lines for you" className="rounded-card border-[1.5px] border-card-edge bg-surface shadow-card">
+              <header className="flex flex-wrap items-center gap-3 border-b-[1.5px] border-line px-5 py-3"><span className="rounded-chip bg-info-soft px-2.5 py-0.5 text-caption font-semibold text-info">Detail lines</span><span className="text-small text-fg-muted">Lines inside a task&rsquo;s detail view where you are the responsible person</span><span className="ml-auto text-small font-medium tabular">{myLines.length}</span></header>
+              <ul>{myLines.map((r) => lineRow(r))}</ul>
             </section>
           )}
           {appr && appr.asked_by_me.length > 0 && <p className="text-small text-fg-muted">You are waiting on {appr.asked_by_me.length} approval{appr.asked_by_me.length === 1 ? "" : "s"}: {appr.asked_by_me.slice(0, 3).map((a) => `${a.task_title} (${a.approver})`).join(", ")}{appr.asked_by_me.length > 3 ? " and more" : ""}.</p>}
@@ -170,13 +208,20 @@ export default function MyTasks() {
             ))}
           </div>
 
+          {projects.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by project">
+              <span className="text-small text-fg-muted">Project</span>
+              <button type="button" aria-pressed={!project} onClick={() => setProject("")} className={cn("rounded-full px-3 py-1 text-small font-medium transition-colors", !project ? "bg-brand text-brand-on" : "bg-surface-2 text-fg-muted hover:bg-surface-3")}>All ({res.items.length})</button>
+              {projects.map(([id, label]) => <button key={id} type="button" aria-pressed={project === id} onClick={() => setProject(project === id ? "" : id)} title={label} className={cn("rounded-full px-3 py-1 text-small font-medium transition-colors", project === id ? "bg-brand text-brand-on" : "bg-surface-2 text-fg-muted hover:bg-surface-3")}>{label.split(" · ")[0]} ({res.items.filter((x) => x.project.id === id).length})</button>)}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search my tasks" aria-label="Search my tasks" className="h-10 w-64 rounded-ctl border-[1.5px] border-line-strong bg-surface-2 pl-9 pr-3 text-small text-fg outline-none focus:border-brand" /></div>
-            <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-10 rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 text-small text-fg"><option value="">All projects</option>{projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
             <select aria-label="My role" value={role} onChange={(e) => setRole(e.target.value)} className="h-10 rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 text-small text-fg"><option value="">Any role</option><option value="responsible">I am responsible</option><option value="notification">I am following</option><option value="assigned">Assigned to me</option></select>
             <label className="flex items-center gap-2 text-small text-fg-muted"><input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />Show completed</label>
             <span role="group" aria-label="View" className="inline-flex rounded-full bg-surface-2 p-0.5">{(["list", "week"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={cn("rounded-full px-3.5 py-1.5 text-small font-medium", mode === m ? "bg-primary text-brand-on" : "text-fg-muted")}>{m === "list" ? "List" : "My week"}</button>)}</span>
+            <span role="group" aria-label="Group by" className="inline-flex rounded-full bg-surface-2 p-0.5">{([["project", "By project"], ["due", "By due date"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={group === k} onClick={() => setGroup(k)} className={cn("rounded-full px-3 py-1 text-small font-medium transition-colors", group === k ? "bg-surface text-primary shadow-sm" : "text-fg-muted hover:text-fg")}>{l}</button>)}</span>
             <span className="ml-auto text-small text-fg-muted" aria-live="polite">{shown.length} of {res.total} task{res.total === 1 ? "" : "s"}</span>
           </div>
 
@@ -186,6 +231,19 @@ export default function MyTasks() {
             <EmptyState title="No task matches" description="Try a different filter, or clear the search." actionLabel="Clear filters" onAction={() => { setBucket("all"); setProject(""); setRole(""); setQ(""); }} />
           ) : mode === "week" ? (
             <WeekView items={shown} at={weekAt} onAt={setWeekAt} asOf={res.as_of} />
+          ) : group === "project" ? (
+            byProject.length === 0 ? <EmptyState title="Nothing here" description="No task or detail line matches. Try a different filter." actionLabel="Clear filters" onAction={() => { setBucket("all"); setProject(""); setRole(""); setQ(""); }} /> : (
+              byProject.map((g) => (
+                <section key={g.id} aria-label={g.code} className="rounded-card border-[1.5px] border-card-edge bg-surface shadow-card">
+                  <header className="flex flex-wrap items-center gap-3 border-b-[1.5px] border-line px-5 py-3">
+                    <Badge tone="brand">{g.code}</Badge><Link href={`/projects/${g.id}?tab=Plan`} className="text-body font-semibold hover:underline">{g.name || g.code}</Link>
+                    <span className="ml-auto text-small text-fg-muted">{g.tasks.filter((t) => !t.is_closed).length} open{g.tasks.some((t) => t.overdue) ? <b className="ml-2 font-medium text-danger">{g.tasks.filter((t) => t.overdue).length} overdue</b> : null}{g.lines.length ? ` · ${g.lines.filter((l) => !l.done).length} detail lines` : ""}</span>
+                  </header>
+                  {g.tasks.length > 0 && <ul>{g.tasks.map((i, n) => renderTask(i, n))}</ul>}
+                  {g.lines.length > 0 && <div className="border-t border-line"><p className="px-5 pt-2.5 text-caption font-semibold uppercase tracking-wide text-fg-muted">Detail lines</p><ul>{g.lines.map((r) => lineRow(r))}</ul></div>}
+                </section>
+              ))
+            )
           ) : (
             BUCKETS.map((b) => {
               const rows = shown.filter((i) => i.bucket === b.key);
@@ -197,24 +255,7 @@ export default function MyTasks() {
                     <span className="text-small text-fg-muted">{b.hint}</span><span className="ml-auto text-small font-medium tabular">{rows.length}</span>
                   </header>
                   <ul>
-                    {rows.map((i, n) => (
-                      <li key={i.id} className="wfx-row flex items-center border-b border-line/70 last:border-0" style={{ animationDelay: `${Math.min(n, 10) * 25}ms` }}>
-                        <Link href={`/projects/${i.project.id}?tab=Plan&task=${i.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-brand/[0.04] focus-visible:outline-none focus-visible:shadow-glow">
-                          <CheckCircle2 className={cn("size-5 shrink-0", i.is_closed ? "text-success" : "text-line-strong")} aria-hidden="true" />
-                          <span className="min-w-0 flex-1"><span className={cn("block truncate text-body font-medium", i.is_closed && "text-fg-muted line-through")}>{i.kind === "milestone" ? "◆ " : ""}{i.title}</span>
-                            <span className="block truncate text-small text-fg-muted">{i.phase_name ?? "No milestone"}{i.status ? ` · ${i.status}` : ""}{(i.waiting_count ?? 0) > 0 && <b className="ml-2 font-medium text-warning" title={(i.waiting ?? []).join(", ")}>{i.waiting_count} waiting on this</b>}</span></span>
-                          <Badge tone="brand">{i.project.code}</Badge>
-                          {i.roles.map((r) => <Badge key={r} tone="neutral">{ROLE[r] ?? r}</Badge>)}
-                          <span className={cn("w-28 shrink-0 text-right text-small", i.overdue ? "font-semibold text-danger" : "text-fg-muted")}><span className="block">{when(i, res.as_of)}</span>{i.finish && <span className="block text-caption">{fmt(i.finish)}</span>}</span>
-                        </Link>
-                        {!i.is_closed && i.kind !== "milestone" && (i.roles.includes("responsible") || i.roles.includes("assigned")) && (i.status_category === "blocked"
-                          ? <button type="button" onClick={() => void setBlocked(i)} className="mr-2 shrink-0 rounded-full bg-warning-soft px-3.5 py-1.5 text-small font-medium text-warning hover:opacity-80" aria-label={`Unblock ${i.title}`}>Unblock</button>
-                          : <button type="button" onClick={() => { setBlockFor(i); setReason(""); }} className="mr-2 shrink-0 rounded-full bg-surface-2 px-3.5 py-1.5 text-small font-medium text-fg-muted hover:bg-warning-soft hover:text-warning" aria-label={`I am blocked on ${i.title}`}>I&rsquo;m blocked</button>)}
-                        {!i.is_closed && i.kind !== "milestone" && (i.roles.includes("responsible") || i.roles.includes("assigned")) && (
-                          <button type="button" onClick={() => void markDone(i)} className="mr-4 shrink-0 rounded-full bg-success-soft px-3.5 py-1.5 text-small font-medium text-success transition-colors hover:bg-success hover:text-brand-on" aria-label={`Mark ${i.title} done`}>Done</button>
-                        )}
-                      </li>
-                    ))}
+                    {rows.map((i, n) => renderTask(i, n))}
                   </ul>
                 </section>
               );
