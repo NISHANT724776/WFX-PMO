@@ -50,3 +50,17 @@ def test_group_assign_needs_a_responsible_or_notification_user(client, admin):
     ok = client.post(f"{API}/projects/{pid}/setup/customer-email", json={"email": "real.contact@tegra.example"}, headers=admin)
     assert ok.status_code == 200
     assert get(client, admin, f"/projects/{pid}/setup")["customer"]["email_missing"] is False
+
+
+def test_setup_suggests_the_existing_record_a_draft_looks_like(client, admin):
+    pid, prods = setup_project(client, admin)  # PLM, ERP and the others exist and are approved
+    with SessionLocal() as db:
+        near = Product(code="NEW-PLM", name="plm.", status="DRAFT")  # same word, different case and punctuation
+        other = Product(code="ZZ-GIZMO", name="Gizmo Workshop", status="DRAFT")  # nothing like it
+        db.add_all([near, other])
+        db.flush()
+        db.add_all([ProjectProduct(project_id=uuid.UUID(pid), product_id=near.id), ProjectProduct(project_id=uuid.UUID(pid), product_id=other.id)])
+        db.commit()
+    by = {p["code"]: p for p in get(client, admin, f"/projects/{pid}/setup")["masters"]["products"]}
+    assert by["NEW-PLM"]["suggest"] and by["NEW-PLM"]["suggest"]["code"] == "PLM"
+    assert by["ZZ-GIZMO"]["suggest"] is None

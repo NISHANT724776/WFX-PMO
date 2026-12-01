@@ -20,6 +20,39 @@ router = APIRouter()
 OPEN = or_(WorkItem.status_category.is_(None), WorkItem.status_category.notin_(["done", "cancelled"]))
 
 
+_NOISE = {"pvt", "ltd", "limited", "private", "inc", "llp", "co", "the", "and"}
+
+
+def _norm(text: str) -> str:
+    import re
+
+    return "".join(w for w in re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).split() if w not in _NOISE)
+
+
+def _suggest(name: str, code: str, pool: list[dict]) -> dict | None:
+    """The existing record that looks most like a draft: same words ignoring case and punctuation, one name inside the other, or a close spelling."""
+    from difflib import SequenceMatcher
+
+    a = [_norm(name), _norm(code)]
+    best, score = None, 0.0
+    for c in pool:
+        b = [_norm(c["name"]), _norm(c["code"])]
+        s = 0.0
+        for x in a:
+            for y in b:
+                if not x or not y:
+                    continue
+                r = SequenceMatcher(None, x, y).ratio()
+                if x == y:
+                    r = 1.0
+                elif (x in y or y in x) and min(len(x), len(y)) >= 3:
+                    r = max(r, 0.85)
+                s = max(s, r)
+        if s > score:
+            best, score = c, s
+    return {**best, "score": round(score, 2)} if best and score >= 0.72 else None
+
+
 def _fake(email: str | None) -> bool:
     return not email or any(x in email for x in ("@replace-me.example", "@placeholder.invalid", "needs-email"))
 
@@ -33,8 +66,13 @@ def setup(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Dep
     dep_ids = set(db.scalars(select(ProjectDepartment.department_id).where(ProjectDepartment.project_id == project_id)))
     pick = lambda model, ids: [{"id": str(o.id), "code": o.code, "name": o.name} for o in db.scalars(select(model).where(model.id.in_(ids), model.status == "DRAFT").order_by(model.name))] if ids else []  # noqa: E731
     cust = db.get(Customer, p.customer_id)
+    pools = {k: [{"id": str(o.id), "code": o.code, "name": o.name} for o in db.scalars(select(m).where(m.status == "ACTIVE"))] for k, m in (("customers", Customer), ("products", Product), ("locations", Location), ("departments", Department))}
+    pools["people"] = [{"id": str(u.id), "code": u.email, "name": u.full_name} for u in db.scalars(select(User).where(User.status == "ACTIVE"))]
     masters = {"customers": [{"id": str(cust.id), "code": cust.code, "name": cust.name}] if cust and cust.status == "DRAFT" else [], "products": pick(Product, prod_ids),
                "locations": pick(Location, loc_ids), "departments": pick(Department, dep_ids)}
+    for k, items in masters.items():
+        for it in items:
+            it["suggest"] = _suggest(it["name"], it["code"], pools[k])
     wi_ids = list(db.scalars(select(WorkItem.id).where(*live)))
     people_ids = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id.in_(wi_ids)))) if wi_ids else set()
     if p.manager_id:
@@ -56,6 +94,8 @@ def setup(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Dep
     loose = [w for w in tasks if w.phase_id not in phases]
     if loose:
         groups.append({"phase_id": None, "name": "No milestone", "open": len(loose), "unassigned": sum(1 for w in loose if w in unassigned)})
+    for pr in people:
+        pr["suggest"] = _suggest(pr["name"], "", pools["people"])
     owner = db.get(User, p.manager_id) if p.manager_id else None
     team = db.get(HierarchyTeam, p.team_id) if p.team_id else None
     return {"project": {"id": str(p.id), "code": p.code, "name": p.name}, "masters": masters, "people": people,

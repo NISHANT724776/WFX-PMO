@@ -14,10 +14,11 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 
 type M = { id: string; code: string; name: string };
-type Person = { id: string; name: string; email: string; account_type: string; designation: string | null; needs_email: boolean; tasks: number };
+type Hit = (M & { score: number }) | null;
+type Person = { suggest: Hit; id: string; name: string; email: string; account_type: string; designation: string | null; needs_email: boolean; tasks: number };
 type Setup = {
   project: { id: string; code: string; name: string };
-  masters: { customers: M[]; products: M[]; locations: M[]; departments: M[] };
+  masters: { customers: (M & { suggest: Hit })[]; products: (M & { suggest: Hit })[]; locations: (M & { suggest: Hit })[]; departments: (M & { suggest: Hit })[] };
   people: Person[];
   owner: { id: string; name: string } | null; team: { id: string; name: string } | null;
   customer: { id: string; name: string; email: string | null; email_missing: boolean } | null;
@@ -104,8 +105,10 @@ export default function ProjectSetup({ projectId, onChanged }: { projectId: stri
                 <ul className="divide-y divide-line rounded-ctl border border-line">
                   {s.masters[k].map((r) => (
                     <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                      <span className="min-w-0"><b className="text-body">{r.name}</b> <span className="text-caption text-fg-muted">{r.code}</span></span>
+                      <span className="min-w-0"><b className="text-body">{r.name}</b> <span className="text-caption text-fg-muted">{r.code}</span>
+                        {r.suggest && <span className="block text-caption text-fg-muted">Looks like <b className="text-fg">{r.suggest.name}</b> ({r.suggest.code}), which you already have.</span>}</span>
                       {editMasters && <span className="flex flex-wrap items-center gap-2">
+                        {r.suggest && <Button size="sm" variant="secondary" onClick={() => setConfirm({ kind: k, id: r.id, name: r.name, target: r.suggest! })}>Use {r.suggest.name.length > 18 ? "it" : r.suggest.name}</Button>}
                         <div className="w-56"><Combobox value="" placeholder={`Map to an existing ${one}…`} searchPlaceholder={`Search ${label.toLowerCase()}`} options={(opts[k] ?? []).map((o) => ({ value: o.id, label: `${o.name} (${o.code})` }))} onValueChange={(v) => { const t = (opts[k] ?? []).find((o) => o.id === v); if (t) setConfirm({ kind: k, id: r.id, name: r.name, target: t }); }} /></div>
                         <Button size="sm" loading={busy === r.id} onClick={() => void approve(k, r.id)}>Approve</Button></span>}
                     </li>
@@ -122,8 +125,10 @@ export default function ProjectSetup({ projectId, onChanged }: { projectId: stri
           <ul className="divide-y divide-line rounded-ctl border border-line">
             {s.people.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                <span className="min-w-0"><b className="text-body">{p.name}</b> <span className="text-caption text-fg-muted">{p.account_type === "customer" ? "client" : "WFX"}{p.designation ? ` · ${p.designation}` : ""} · {p.tasks} task{p.tasks === 1 ? "" : "s"}</span></span>
+                <span className="min-w-0"><b className="text-body">{p.name}</b> <span className="text-caption text-fg-muted">{p.account_type === "customer" ? "client" : "WFX"}{p.designation ? ` · ${p.designation}` : ""} · {p.tasks} task{p.tasks === 1 ? "" : "s"}</span>
+                  {p.suggest && <span className="block text-caption text-fg-muted">Looks like <b className="text-fg">{p.suggest.name}</b> ({p.suggest.code}), who is already a user.</span>}</span>
                 {editMasters && <span className="flex flex-wrap items-center gap-2">
+                  {p.suggest && <Button size="sm" variant="secondary" onClick={() => setConfirm({ kind: "people", id: p.id, name: p.name, target: p.suggest! })}>Use {p.suggest.name.split(" ")[0]}</Button>}
                   <div className="w-52"><Combobox value="" placeholder="Map to an existing user…" searchPlaceholder="Search users" options={everyone.map((o) => ({ value: o.id, label: `${o.name} (${o.code})` }))} onValueChange={(v) => { const t = everyone.find((o) => o.id === v); if (t) setConfirm({ kind: "people", id: p.id, name: p.name, target: t }); }} /></div>
                   <div className="w-52"><Input aria-label={`E-mail for ${p.name}`} type="email" placeholder="or a real e-mail" value={emails[p.id] ?? (p.needs_email ? "" : p.email)} onChange={(e) => setEmails({ ...emails, [p.id]: e.target.value })} /></div>
                   <Button size="sm" loading={busy === p.id} onClick={() => void approve("people", p.id, { email: emails[p.id] ?? (p.needs_email ? "" : p.email) })}>Approve</Button></span>}
@@ -135,7 +140,7 @@ export default function ProjectSetup({ projectId, onChanged }: { projectId: stri
 
       <Step n={3} done={steps[2]} title="Project owner and team" hint="Delay notices and date approvals go to the owner. The team gives people access and says who is above whom when work runs late.">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-small font-medium">Project owner
+          <label className="text-small font-medium">Project owner{s.owner && s.people.some((p) => p.id === s.owner!.id) && <span className="ml-1 font-normal text-warning">(now {s.owner.name}, not approved yet: approve them in step 2 or choose someone else)</span>}
             <div className="mt-1 flex gap-2"><div className="min-w-0 flex-1"><Combobox value={owner} disabled={!edit} onValueChange={setOwner} placeholder="Choose the owner" searchPlaceholder="Search people" options={everyone.map((o) => ({ value: o.id, label: o.name }))} /></div>
               <Button size="sm" disabled={!edit || !owner || owner === s.owner?.id} loading={busy === "owner"} onClick={() => void run("owner", () => api(`/projects/${projectId}`, { method: "PATCH", body: { owner_user_id: owner } }), "Owner saved")}>Save</Button></div></label>
           <label className="text-small font-medium">Hierarchy team
