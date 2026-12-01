@@ -283,7 +283,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
           {showHist && <div className="min-h-0 flex-1 overflow-auto"><LogPanel projectId={projectId} areas={["details"]} entityId={task.id} size={30} empty="Nothing has been changed in this grid yet." /></div>}
           <div className={cn("min-h-0 flex-1 overflow-auto rounded-card border border-line", showHist && "hidden")}>
             {!sheet ? <p className="p-6 text-small text-fg-muted">Loading…</p> : (
-              <table className="w-full min-w-max border-separate border-spacing-0 text-small">
+              <table data-colorder="off" className="w-full min-w-max border-separate border-spacing-0 text-small">
                 <thead className="sticky top-0 z-[4] bg-surface-2 text-[11px] uppercase tracking-wider text-fg-muted shadow-[0_1px_0_var(--line)]">
                   <tr><th className="sticky left-0 z-[5] w-14 min-w-14 border-b border-r border-line bg-surface-2 py-3 pl-3 text-left font-semibold">#</th>
                     {sheet.columns.map((c, ci) => <th key={c.key} className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH[c.type], ci === 0 && "sticky left-14 z-[5] shadow-[1px_0_0_var(--line)]", c.type === "number" && "text-right")}>{c.label}</th>)}

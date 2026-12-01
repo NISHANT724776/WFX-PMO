@@ -1,62 +1,71 @@
 "use client";
 
-import { ArrowUp, Crown } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { Crown } from "lucide-react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 
-export type TreePerson = { id: string; full_name: string; designation?: string | null; is_owner?: boolean };
+export type TreePerson = { id: string; full_name: string; designation?: string | null; is_owner?: boolean; reports_to?: string | null };
 export type TreeLevel = { id?: string; name: string; members: TreePerson[] };
 
-const COLORS = ["#f4b860", "#7cb7a8", "#8f8cf0", "#f2c25a", "#a5b8c9", "#9fd3c7", "#c9b29a", "#b99ad8", "#e0a96d"];
-const colorOf = (s: string) => COLORS[[...s].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
+const COLORS = ["#4f46e5", "#0891b2", "#059669", "#b45309", "#db2777", "#7c3aed", "#0d9488", "#2563eb"];
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
+type Node = { p: TreePerson; level: string; depth: number; kids: Node[] };
 
-function Person({ p, level }: { p: TreePerson; level: string }) {
+/** Turns levels (top first) into a tree. A person hangs under the person they report to; with none chosen, under the first person of the level above. */
+function build(levels: TreeLevel[]): Node[] {
+  const filled = levels.filter((l) => l.members.length > 0);
+  const byId = new Map<string, Node>();
+  const roots: Node[] = [];
+  filled.forEach((l, depth) => {
+    l.members.forEach((p) => {
+      const n: Node = { p, level: l.name, depth, kids: [] };
+      byId.set(p.id, n);
+      const boss = depth > 0 ? (p.reports_to && byId.get(p.reports_to)?.depth! < depth ? byId.get(p.reports_to) : byId.get(filled[depth - 1].members[0].id)) : undefined;
+      (boss ? boss.kids : roots).push(n);
+    });
+  });
+  return roots;
+}
+const count = (n: Node): number => n.kids.reduce((s, k) => s + 1 + count(k), 0);
+
+function Branch({ node, index }: { node: Node; index: number }) {
+  const [open, setOpen] = useState(true);
+  const color = COLORS[node.depth % COLORS.length];
+  const under = count(node);
   return (
-    <li className="flex min-w-0 items-center gap-3 rounded-card border-[1.5px] border-card-edge bg-surface px-3 py-2.5 shadow-card">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full text-small font-semibold text-white" style={{ background: colorOf(p.full_name) }} aria-hidden="true">{initials(p.full_name)}</span>
-      <span className="min-w-0 flex-1">
-        <b className="flex items-center gap-1 truncate text-body text-fg">{p.full_name}{p.is_owner && <Crown className="size-3.5 shrink-0 text-warning" aria-label="Project owner" />}</b>
-        <small className="block truncate text-caption text-fg-muted">{p.designation || level}</small>
-      </span>
+    <li style={{ ["--d" as string]: `${node.depth * 0.18 + index * 0.05}s` }}>
+      <m.button type="button" onClick={() => node.kids.length && setOpen(!open)} aria-expanded={node.kids.length ? open : undefined}
+        title={node.kids.length ? (open ? "Click to fold the people under this person" : "Click to show the people under this person") : undefined}
+        initial={{ opacity: 0, scale: 0.8, y: -10 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 260, damping: 22, delay: node.depth * 0.18 + index * 0.05 }} whileHover={{ y: -3 }}
+        className={cn("relative z-10 flex w-44 flex-col items-center gap-1 rounded-card border-[1.5px] bg-surface px-3 pb-3 pt-6 text-center shadow-card", node.kids.length ? "cursor-pointer" : "cursor-default")} style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--line))` }}>
+        <span className="absolute -top-5 grid size-10 place-items-center rounded-full text-small font-semibold text-white shadow-card ring-4 ring-surface" style={{ background: color }} aria-hidden="true">{initials(node.p.full_name)}</span>
+        <b className="flex max-w-full items-center justify-center gap-1 text-body leading-tight text-fg"><span className="truncate">{node.p.full_name}</span>{node.p.is_owner && <Crown className="size-3.5 shrink-0 text-warning" aria-label="Project owner" />}</b>
+        <small className="max-w-full truncate text-caption text-fg-muted">{node.p.designation || node.level}</small>
+        <span className="mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ background: `color-mix(in srgb, ${color} 14%, transparent)`, color }}>{node.level}</span>
+        {node.kids.length > 0 && <span className="absolute -bottom-2.5 grid min-w-6 place-items-center rounded-full bg-surface px-1.5 text-[11px] font-semibold text-fg-muted ring-1 ring-line">{open ? under : `+${under}`}</span>}
+      </m.button>
+      <AnimatePresence initial={false}>
+        {open && node.kids.length > 0 && (
+          <m.ul initial={{ opacity: 0, scaleY: 0.6 }} animate={{ opacity: 1, scaleY: 1 }} exit={{ opacity: 0, scaleY: 0.6 }} style={{ originY: 0 }} transition={{ duration: 0.28 }}>
+            {node.kids.map((k, i) => <Branch key={k.p.id} node={k} index={i} />)}
+          </m.ul>
+        )}
+      </AnimatePresence>
     </li>
   );
 }
 
 /**
- * The team as an org chart, top down. Each level is a band; the arrow between two bands says what happens when work is late:
- * it is escalated to the level directly above, and the people there are told by notification and e-mail.
+ * The team as a tree, top down, with connecting lines. It builds itself level by level; click a person to fold or unfold the people under them.
+ * Delays escalate to the level directly above, so the lines are also the escalation path.
  */
 export default function HierarchyTree({ levels, className }: { levels: TreeLevel[]; className?: string }) {
-  const filled = levels.filter((l) => l.members.length > 0);
-  if (filled.length === 0) return <p className="rounded-card border border-dashed border-line p-6 text-center text-small text-fg-muted">Nobody is on this team yet.</p>;
+  const roots = useMemo(() => build(levels), [levels]);
+  if (roots.length === 0) return <p className="rounded-card border border-dashed border-line p-6 text-center text-small text-fg-muted">Nobody is on this team yet.</p>;
   return (
-    <ol className={cn("mx-auto flex max-w-3xl flex-col items-stretch", className)} aria-label="Team hierarchy">
-      {filled.map((l, i) => {
-        const above = filled[i - 1];
-        return (
-          <li key={l.id ?? l.name} className="flex flex-col items-stretch">
-            {above && (
-              <div className="flex flex-col items-center py-1.5" aria-hidden={false}>
-                <span className="h-3 w-px bg-line-strong" aria-hidden="true" />
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 text-caption text-fg-muted">
-                  <ArrowUp className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="truncate">Delays here are escalated to <b className="text-fg">{above.name}</b>: {above.members.map((m) => m.full_name).join(", ")}</span>
-                </span>
-                <span className="h-3 w-px bg-line-strong" aria-hidden="true" />
-              </div>
-            )}
-            <section aria-label={`Level ${i + 1}: ${l.name}`} className="rounded-card border border-line bg-surface-2/50 p-3">
-              <header className="mb-2 flex items-center gap-2 text-small">
-                <span className="grid size-6 place-items-center rounded-full bg-primary text-caption font-semibold text-brand-on">{i + 1}</span>
-                <b className="text-fg">{l.name}</b>
-                <span className="text-fg-subtle">{l.members.length} {l.members.length === 1 ? "person" : "people"}</span>
-                {i === 0 && <span className="ml-auto text-caption text-fg-subtle">Top of the team</span>}
-              </header>
-              <ul className="grid gap-2 sm:grid-cols-2">{l.members.map((m) => <Person key={m.id} p={m} level={l.name} />)}</ul>
-            </section>
-          </li>
-        );
-      })}
-    </ol>
+    <div className={cn("org-tree overflow-x-auto px-2 pb-6 pt-8", className)} role="tree" aria-label="Team hierarchy">
+      <ul className="mx-auto w-max">{roots.map((r, i) => <Branch key={r.p.id} node={r} index={i} />)}</ul>
+    </div>
   );
 }

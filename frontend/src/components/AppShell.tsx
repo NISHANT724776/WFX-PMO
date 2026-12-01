@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToastProvider } from "@/components/ui/toast";
 import { UnsavedProvider } from "@/components/Unsaved";
 import { PermissionDenied } from "@/components/ui/states";
+import TableColumns from "@/components/shell/TableColumns";
 import { useAuth } from "@/lib/auth";
 import { denied } from "@/lib/route-access";
 
@@ -74,6 +75,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider><UnsavedProvider><QuickAddProvider>
       <div className="flex min-h-screen bg-app text-fg">
+        <TableColumns />
         <a href="#main" className="sr-only z-[var(--z-toast)] rounded-ctl bg-brand px-3 py-2 text-brand-on focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
         <div key={path} className="wfx-progress pointer-events-none fixed inset-x-0 top-0 z-[var(--z-toast)] h-0.5 brand-gradient print:hidden" aria-hidden="true" />
         <Sidebar path={path} collapsed={collapsed} onToggle={toggle} />

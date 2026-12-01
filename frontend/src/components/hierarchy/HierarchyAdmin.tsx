@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState, PermissionDenied } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { api, type Page } from "@/lib/api";
+import { projectColor } from "@/lib/project-color";
 import HierarchyTree from "./HierarchyTree";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -36,6 +37,7 @@ export default function HierarchyAdmin() {
   const [err, setErr] = useState<string | null>(null);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [del, setDel] = useState<Team | null>(null);
+  const [open, setOpen] = useState<Team | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [stepsBase, setStepsBase] = useState("");
   const [busySteps, setBusySteps] = useState(false);
@@ -78,24 +80,27 @@ export default function HierarchyAdmin() {
             {teams.length === 0 ? (
               <EmptyState title="No teams yet" description={canEdit ? "Click Add team, give it a name and put people on its levels. Then choose the team when you create a project." : "An Admin has not added a team yet."} actionLabel={canEdit ? "Add team" : undefined} onAction={() => setEdit(blankDraft())} />
             ) : (
-              <ul className="grid gap-4">
-                {teams.map((t) => (
-                  <li key={t.id} className="rounded-card border border-line bg-surface p-4 shadow-card">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0"><h2 className="truncate text-h4 font-semibold">{t.name}</h2>{t.description && <p className="truncate text-small text-fg-muted">{t.description}</p>}
-                        <p className="mt-1 flex flex-wrap gap-2 text-caption text-fg-muted"><span className="inline-flex items-center gap-1"><Users className="size-3.5" aria-hidden="true" />{t.member_count} {t.member_count === 1 ? "person" : "people"}</span><span>{t.project_count} {t.project_count === 1 ? "project" : "projects"}</span></p></div>
-                      {canEdit && <div className="flex shrink-0 gap-1">
+              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {teams.map((t) => {
+                  const hue = projectColor(t.id);
+                  const people = t.levels.flatMap((l) => l.members);
+                  return (
+                    <li key={t.id} className="group relative overflow-hidden rounded-card border bg-surface p-5 pt-6 text-center shadow-card transition-[transform,box-shadow] duration-[var(--dur-base)] hover:-translate-y-0.5 hover:shadow-pop" style={{ borderColor: `color-mix(in srgb, ${hue} 38%, var(--line))`, background: `linear-gradient(180deg, color-mix(in srgb, ${hue} 9%, var(--surface)) 0%, var(--surface) 65%)` }}>
+                      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{ background: hue }} />
+                      <button type="button" onClick={() => setOpen(t)} aria-label={`Open the ${t.name} tree`} className="flex w-full flex-col items-center gap-2 rounded-ctl focus-visible:outline-none focus-visible:shadow-glow">
+                        <span className="flex -space-x-2" aria-hidden="true">{people.slice(0, 5).map((p) => <span key={p.id} className="grid size-9 place-items-center rounded-full text-caption font-semibold text-white ring-2 ring-surface" style={{ background: hue }}>{p.full_name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>)}{people.length > 5 && <span className="grid size-9 place-items-center rounded-full bg-surface-2 text-caption font-semibold text-fg-muted ring-2 ring-surface">+{people.length - 5}</span>}</span>
+                        <h2 className="max-w-full truncate text-h4 font-semibold" style={{ color: hue }}>{t.name}</h2>
+                        {t.description && <p className="line-clamp-2 text-small text-fg-muted">{t.description}</p>}
+                        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-caption text-fg-muted"><span className="inline-flex items-center gap-1"><Users className="size-3.5" aria-hidden="true" />{t.member_count} {t.member_count === 1 ? "person" : "people"}</span><span>{t.levels.length} levels</span><span>{t.project_count} project{t.project_count === 1 ? "" : "s"}</span></p>
+                        <span className="inline-flex items-center gap-1 text-small font-medium" style={{ color: hue }}>Open the tree <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></span>
+                      </button>
+                      {canEdit && <div className="mt-3 flex justify-center gap-1 border-t border-line pt-3">
                         <Button variant="secondary" size="sm" aria-label={`Edit ${t.name}`} onClick={() => setEdit(fromTeam(t))}><Pencil className="size-4" aria-hidden="true" />Edit</Button>
                         <Button variant="ghost" size="sm" aria-label={`Delete ${t.name}`} className="text-danger" onClick={() => setDel(t)}><Trash2 className="size-4" aria-hidden="true" /></Button>
                       </div>}
-                    </div>
-                    <ol className="mt-3 flex flex-wrap gap-1.5" aria-label="Levels, top to bottom">
-                      {t.levels.map((l, i) => <li key={l.id}><Badge tone="brand">{i + 1} · {l.name} ({l.members.length})</Badge></li>)}
-                    </ol>
-                    <HierarchyTree levels={t.levels} className="mt-3" />
-                    <p className="mt-1 text-caption text-fg-muted">Click a person to open the people who report to them. The number is how many sit under them.</p>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -120,6 +125,13 @@ export default function HierarchyAdmin() {
         </div>
       )}
 
+      {open && (
+        <Dialog open onOpenChange={(o) => { if (!o) setOpen(null); }}>
+          <DialogContent title={open.name} description="The team from the top down. Click a person to fold or unfold the people under them. A late task is escalated to the level directly above." className="max-h-[92vh] max-w-[min(96vw,72rem)] overflow-y-auto">
+            <HierarchyTree levels={open.levels} />
+          </DialogContent>
+        </Dialog>
+      )}
       {edit && <TeamDialog draft={edit} people={people} onClose={() => setEdit(null)} onSaved={async (name) => { setEdit(null); toast.success(`${name} saved.`); await load(); }} />}
       {del && <ConfirmDialog open onOpenChange={(o) => { if (!o) setDel(null); }} destructive title={`Delete “${del.name}”?`} confirmLabel="Delete team" description={del.project_count ? `This team is used by ${del.project_count} project(s), so it cannot be deleted. Choose another team on those projects first.` : "The team is removed. This cannot be undone."} onConfirm={remove} />}
     </PageContainer>
@@ -159,9 +171,9 @@ function TeamDialog({ draft, people, onClose, onSaved }: { draft: Draft; people:
             {d.levels.map((l, i) => {
               const options = free;
               return (
-                <li key={i} className="rounded-card border border-line bg-surface-2/40 p-3">
+                <li key={i} onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-level")) e.preventDefault(); }} onDrop={(e) => { const from = Number(e.dataTransfer.getData("application/x-level")); if (Number.isInteger(from) && from !== i) { e.preventDefault(); move(from, i); } }} className="rounded-card border border-line bg-surface-2/40 p-3">
                   <div className="flex items-center gap-2">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-caption font-semibold text-brand-fg">{i + 1}</span>
+                    <span draggable title="Drag to move this level" aria-label="Drag to move this level" onDragStart={(e) => { e.dataTransfer.setData("application/x-level", String(i)); e.dataTransfer.effectAllowed = "move"; const li = e.currentTarget.closest("li"); if (li) e.dataTransfer.setDragImage(li, 12, 12); }} className="grid size-6 shrink-0 cursor-grab place-items-center rounded-full bg-brand-soft text-caption font-semibold text-brand-fg active:cursor-grabbing">{i + 1}</span>
                     <Input aria-label={`Name of level ${i + 1}`} value={l.name} placeholder="Level name" onChange={(e) => setLevel(i, { name: e.target.value })} />
                     <span className="flex shrink-0">
                       <button type="button" aria-label={`Move ${l.name || "level"} up`} disabled={i === 0} onClick={() => move(i, i - 1)} className="rounded p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"><ArrowUp className="size-4" /></button>
