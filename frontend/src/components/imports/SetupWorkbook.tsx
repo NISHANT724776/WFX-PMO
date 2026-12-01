@@ -7,11 +7,12 @@ import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { api, apiForm, downloadFile } from "@/lib/api";
+import ImportReview, { type Decisions, type Review } from "./ImportReview";
 import { cn } from "@/lib/cn";
 
 type Issue = { severity: string; sheet: string | null; row: number | null; column: string | null; message: string };
 type Counts = { users_new: number; users_existing: number; team: boolean; team_people: number; calendar: boolean; holidays: number; project: boolean; milestones: number; tasks: number; subtasks: number; dependencies: number; assigned: number; unassigned: number; teggra_rows: number; details: number; register: number; rules: number; approvals: number; updating: boolean };
-type Rep = { masters: { sheets: { name: string; entity_label: string | null; summary: { create: number; update: number; skip: number; rejected: number } }[]; can_commit: boolean; rejected: number }; counts: Counts; issues: Issue[]; blocking: string[]; can_commit: boolean };
+type Rep = { review?: Review | null; masters: { sheets: { name: string; entity_label: string | null; summary: { create: number; update: number; skip: number; rejected: number } }[]; can_commit: boolean; rejected: number }; counts: Counts; issues: Issue[]; blocking: string[]; can_commit: boolean };
 type Done = {
   mode?: "created" | "updated"; project?: { id: string; code: string; name: string }; tasks?: number; users: number; team: string | null; calendar: string | null; warnings: string[]; credentials: { name: string; email: string; password: string }[];
   drafts?: Record<string, number>; matched?: Record<string, number>; draft_people?: { name: string; email: string }[];
@@ -27,7 +28,9 @@ export default function SetupWorkbook() {
   const [customer, setCustomer] = useState("");
   const [customers, setCustomers] = useState<{ id: string; code: string; name: string }[]>([]);
   useEffect(() => { api<{ items: { id: string; code: string; name: string }[] }>("/customers?size=200").then((r) => setCustomers(r.items)).catch(() => {}); }, []);
-  const cfg = () => ({ project_name: pname.trim() || undefined, customer: customer || undefined });
+  const [decisions, setDecisions] = useState<Decisions>({});
+  const [asDrafts, setAsDrafts] = useState(false);
+  const cfg = (withDecisions = false) => ({ project_name: pname.trim() || undefined, customer: customer || undefined, ...(withDecisions && rep?.review ? { decisions, draft: asDrafts } : {}) });
   const [rep, setRep] = useState<Rep | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState<"" | "preview" | "commit">("");
@@ -37,8 +40,8 @@ export default function SetupWorkbook() {
     if (!file) return;
     setBusy(kind); setErr(null);
     try {
-      if (kind === "preview") { setRep(await apiForm<Rep>("/setup-workbook/preview", file, cfg())); setDone(null); }
-      else { setDone(await apiForm<Done>("/setup-workbook/commit", file, cfg())); setRep(null); toast.success("Everything was created."); }
+      if (kind === "preview") { setDecisions({}); setRep(await apiForm<Rep>("/setup-workbook/preview", file, cfg())); setDone(null); }
+      else { setDone(await apiForm<Done>("/setup-workbook/commit", file, cfg(true))); setRep(null); toast.success("Everything was created."); }
     } catch (e) { setErr(e instanceof Error ? e.message : "Something went wrong"); } finally { setBusy(""); }
   }
   const pick = (f: File | null) => { setFile(f); setRep(null); setDone(null); setErr(null); };
@@ -68,6 +71,8 @@ export default function SetupWorkbook() {
           {file && <span className="inline-flex items-center gap-1.5 text-small text-fg-muted"><FileSpreadsheet className="size-4" aria-hidden />{file.name}</span>}
         </div>
       </section>
+
+      {rep?.review && !done && <ImportReview review={rep.review} decisions={decisions} setDecisions={setDecisions} drafts={asDrafts} setDrafts={setAsDrafts} />}
 
       {file && !done && (
         <div className="flex flex-wrap gap-2">

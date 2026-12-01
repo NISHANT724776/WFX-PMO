@@ -168,23 +168,124 @@ def _key(text: Any) -> str:
     return "".join(words)
 
 
-def _match_existing(db: Session, data: bytes) -> tuple[bytes, dict]:
-    """Smart mapping for a converted tracker: a customer, product, location, department or person that already exists (by code or by a name that matches once
-    case, punctuation and 'Pvt Ltd' are ignored) is used as it is; the rows for it are taken out of the master sheets and every reference is rewritten to it.
-    Only what is left over is created, as drafts. Returns the workbook and how many of each were matched."""
+_MASTER_SHEETS = (("customers", "Customers", Customer), ("products", "Products", Product), ("locations", "Locations", Location), ("departments", "Departments", Department))
+
+
+def _suggest_for(name: str, code: str, pool: list[tuple[str, str]]) -> dict | None:
+    """The existing record a new name looks most like (same words, one name inside the other, or a close spelling); None when nothing is close."""
+    from difflib import SequenceMatcher
+
+    best, score = None, 0.0
+    for pc, pn in pool:
+        sc = 0.0
+        for x in (_key(name), _key(code)):
+            for y in (_key(pn), _key(pc)):
+                if not x or not y:
+                    continue
+                r = 1.0 if x == y else max(SequenceMatcher(None, x, y).ratio(), 0.85 if ((x in y or y in x) and min(len(x), len(y)) >= 3) else 0.0)
+                sc = max(sc, r)
+        if sc > score:
+            best, score = (pc, pn), sc
+    return {"code": best[0], "name": best[1], "score": round(score, 2)} if best and score >= 0.72 else None
+
+
+def build_review(db: Session, data: bytes) -> dict:
+    """What the upload would do with every customer, product, location, department and person, so it can be checked before anything is created.
+    Each item says what it is in the file, what it matches on its own (an exact match or a likely one) and how many tasks use it."""
     import openpyxl
 
+    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=False)
+
+    def sheet(name: str):
+        return next((w for w in wb.worksheets if _n(w.title) == _n(name)), None)
+
+    def rows_of(ws):
+        head = [_n(c.value) for c in ws[1]]
+        return head, [[c.value for c in r] for r in ws.iter_rows(min_row=2)]
+
+    tasks_ws = sheet("Tasks")
+    th, trows = rows_of(tasks_ws) if tasks_ws is not None else ([], [])
+
+    def used(col: str, token_keys: set[str]) -> int:
+        if _n(col) not in th:
+            return 0
+        i = th.index(_n(col))
+        return sum(1 for r in trows if i < len(r) and any(_key(x) in token_keys for x in re.split(r"[,;\n]", str(r[i] or ""))))
+
+    out: dict[str, list[dict]] = {}
+    for kind, sheet_name, model in _MASTER_SHEETS:
+        ws = sheet(sheet_name)
+        if ws is None:
+            out[kind] = []
+            continue
+        head, rows = rows_of(ws)
+        if "code" not in head or "name" not in head:
+            out[kind] = []
+            continue
+        ci, ni = head.index("code"), head.index("name")
+        pool = [(str(c), str(n)) for c, n in db.execute(select(model.code, model.name)).all()]
+        exact: dict[str, tuple[str, str]] = {}
+        for pc, pn in pool:
+            exact.setdefault(_key(pc), (pc, pn))
+            exact.setdefault(_key(pn), (pc, pn))
+        items = []
+        for r in rows:
+            code, name = _s(r[ci]) if ci < len(r) else "", _s(r[ni]) if ni < len(r) else ""
+            if not code and not name:
+                continue
+            hit = exact.get(_key(code)) or exact.get(_key(name))
+            sug = None if hit else _suggest_for(name, code, pool)
+            keys = {_key(code), _key(name)}
+            uses = used("Product", keys) if kind == "products" else used("Location", keys) if kind == "locations" else None
+            items.append({"key": f"{kind}|{code}", "code": code, "name": name, "uses": uses,
+                          "match": {"code": hit[0], "name": hit[1]} if hit else None, "suggest": sug})
+        out[kind] = items
+    people = []
+    uws = sheet("Users")
+    if uws is not None:
+        head, rows = rows_of(uws)
+        if "name" in head and ("e-mail" in head or "e mail" in head):
+            ni = head.index("name")
+            ei = head.index("e-mail") if "e-mail" in head else head.index("e mail")
+            ti = head.index("account type") if "account type" in head else None
+            di = head.index("designation") if "designation" in head else None
+            by_name: dict[str, list[tuple[str, str]]] = {}
+            for fn, em in db.execute(select(User.full_name, User.email).where(User.status == "ACTIVE")).all():
+                by_name.setdefault(_key(fn), []).append((em, fn))
+            pool = [(em, fn) for fn, em in db.execute(select(User.full_name, User.email).where(User.status == "ACTIVE")).all()]
+            for r in rows:
+                name, email = _s(r[ni]) if ni < len(r) else "", _s(r[ei]) if ei < len(r) else ""
+                if not name:
+                    continue
+                hit = by_name.get(_key(name), [])
+                hit = hit[0] if len(hit) == 1 else None
+                sug = None if hit else _suggest_for(name, "", [(em, fn) for em, fn in pool])
+                n_tasks = sum(1 for tr in trows if any(email and email in str(c or "") for c in tr))
+                people.append({"key": f"people|{email}", "code": email, "name": name, "uses": n_tasks, "account_type": _s(r[ti]) if ti is not None and ti < len(r) else "internal",
+                               "designation": (_s(r[di]) if di is not None and di < len(r) else "") or None,
+                               "match": {"code": hit[0], "name": hit[1]} if hit else None, "suggest": {"code": sug["code"], "name": sug["name"], "score": sug["score"]} if sug else None})
+    out["people"] = people
+    return out
+
+
+def _match_existing(db: Session, data: bytes, decisions: dict | None = None) -> tuple[bytes, dict]:
+    """Smart mapping for a converted tracker. Each customer, product, location, department and person is handled by the decision the user made in the review
+    (use an existing record, create it new, or leave it out); with no decision, an exact match (code, or a name that matches once case, punctuation and 'Pvt Ltd'
+    are ignored) is used and the rest is created. References in the sheets are rewritten to follow. Returns the workbook and how many of each were matched."""
+    import openpyxl
+
+    decisions = decisions or {}
     wb = openpyxl.load_workbook(io.BytesIO(data))
-    found = {"customers": 0, "products": 0, "locations": 0, "departments": 0, "people": 0}
+    found = {"customers": 0, "products": 0, "locations": 0, "departments": 0, "people": 0, "skipped": 0, "renamed": 0}
     index: dict[str, dict[str, str]] = {}
-    for kind, model in (("customers", Customer), ("products", Product), ("locations", Location), ("departments", Department)):
+    tokmap: dict[str, dict[str, str | None]] = {k: {} for k, _, _ in _MASTER_SHEETS}
+    for kind, _sn, model in _MASTER_SHEETS:
         idx: dict[str, str] = {}
         for code, name in db.execute(select(model.code, model.name)).all():
             idx.setdefault(_key(code), code)
             idx.setdefault(_key(name), code)
         index[kind] = idx
-    sheet_of = {"customers": "Customers", "products": "Products", "locations": "Locations", "departments": "Departments"}
-    for kind, sheet in sheet_of.items():
+    for kind, sheet, _model in _MASTER_SHEETS:
         ws = next((w for w in wb.worksheets if _n(w.title) == _n(sheet)), None)
         if ws is None:
             continue
@@ -193,7 +294,26 @@ def _match_existing(db: Session, data: bytes) -> tuple[bytes, dict]:
             continue
         ci, ni = head.index("code"), head.index("name")
         for r in range(ws.max_row, 1, -1):
-            code, name = ws.cell(r, ci + 1).value, ws.cell(r, ni + 1).value
+            code, name = _s(ws.cell(r, ci + 1).value), _s(ws.cell(r, ni + 1).value)
+            d = decisions.get(f"{kind}|{code}")
+            if d:
+                act = d.get("action")
+                if act == "map" and d.get("target"):
+                    tokmap[kind][_key(code)] = tokmap[kind][_key(name)] = d["target"]
+                    ws.delete_rows(r)
+                    found[kind] += 1
+                    continue
+                if act == "skip":
+                    tokmap[kind][_key(code)] = tokmap[kind][_key(name)] = None
+                    ws.delete_rows(r)
+                    found["skipped"] += 1
+                    continue
+                new_name = _s(d.get("name"))
+                if act == "new" and new_name and new_name != name:
+                    ws.cell(r, ni + 1).value = new_name
+                    tokmap[kind][_key(name)] = new_name
+                    found["renamed"] += 1
+                continue  # create it as it is (or renamed)
             if index[kind].get(_key(code)) or index[kind].get(_key(name)):
                 ws.delete_rows(r)
                 found[kind] += 1
@@ -211,7 +331,14 @@ def _match_existing(db: Session, data: bytes) -> tuple[bytes, dict]:
             if not v:
                 continue
             parts = [x.strip() for x in re.split(r"[,;\n]", str(v)) if x.strip()]
-            new = [index[kind].get(_key(x)) or x for x in parts]
+            new = []
+            for x in parts:
+                k = _key(x)
+                if k in tokmap[kind]:
+                    if tokmap[kind][k]:
+                        new.append(tokmap[kind][k])
+                else:
+                    new.append(index[kind].get(k) or x)
             if new != parts:
                 ws.cell(r, ci).value = ", ".join(new)
 
@@ -220,21 +347,41 @@ def _match_existing(db: Session, data: bytes) -> tuple[bytes, dict]:
     remap("Tasks", "Product", "products")
     remap("Tasks", "Location", "locations")
 
-    # people: a name that is already a user replaces the placeholder person everywhere
+    # people: map onto a user, give a new person their real e-mail, or leave them out; with no decision a user with the same full name is used
     users_ws = next((w for w in wb.worksheets if _n(w.title) == "users"), None)
     if users_ws is not None:
         head = [_n(c.value) for c in users_ws[1]]
-        if "name" in head and "e mail" in head or "name" in head and "e-mail" in head:
+        if "name" in head and ("e mail" in head or "e-mail" in head):
             ni = head.index("name") + 1
             ei = (head.index("e-mail") if "e-mail" in head else head.index("e mail")) + 1
             by_name: dict[str, list[str]] = {}
             for fn, em in db.execute(select(User.full_name, User.email).where(User.status == "ACTIVE")).all():
                 by_name.setdefault(_key(fn), []).append(em)
-            swaps: dict[str, str] = {}
+            swaps: dict[str, str | None] = {}
             for r in range(users_ws.max_row, 1, -1):
+                email = str(users_ws.cell(r, ei).value)
+                d = decisions.get(f"people|{email}")
+                if d:
+                    act = d.get("action")
+                    if act == "map" and d.get("target"):
+                        swaps[email] = d["target"]
+                        users_ws.delete_rows(r)
+                        found["people"] += 1
+                    elif act == "skip":
+                        swaps[email] = None
+                        users_ws.delete_rows(r)
+                        found["skipped"] += 1
+                    elif act == "new":
+                        real = _s(d.get("email")).lower()
+                        if real and "@" in real and "replace-me" not in real:
+                            swaps[email] = real
+                            users_ws.cell(r, ei).value = real
+                        if _s(d.get("name")):
+                            users_ws.cell(r, ni).value = _s(d.get("name"))
+                    continue
                 hit = by_name.get(_key(users_ws.cell(r, ni).value), [])
                 if len(hit) == 1:
-                    swaps[str(users_ws.cell(r, ei).value)] = hit[0]
+                    swaps[email] = hit[0]
                     users_ws.delete_rows(r)
                     found["people"] += 1
             if swaps:
@@ -244,11 +391,11 @@ def _match_existing(db: Session, data: bytes) -> tuple[bytes, dict]:
                     for row in ws.iter_rows():
                         for c in row:
                             if isinstance(c.value, str) and "@" in c.value:
-                                v = c.value
-                                for old, new in swaps.items():
-                                    v = v.replace(old, new)
-                                if v != c.value:
-                                    c.value = v
+                                parts = [x.strip() for x in re.split(r"[,;\n]", c.value) if x.strip()]
+                                new = [swaps[x] if x in swaps else x for x in parts]
+                                new = [x for x in new if x]
+                                if new != parts:
+                                    c.value = ", ".join(new) if new else None
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue(), found
@@ -256,8 +403,10 @@ def _match_existing(db: Session, data: bytes) -> tuple[bytes, dict]:
 
 def prepare(db: Session, filename: str, data: bytes, cfg: dict | None) -> tuple[bytes, dict]:
     data, cfg = _as_setup(filename, data, cfg)
+    if cfg.get("tracker") and "review" not in cfg:
+        cfg["review"] = build_review(db, data)  # what the upload would do, before any decision is applied: shown on the screen for the user to check
     if cfg.get("tracker") and not cfg.get("matched"):
-        data, found = _match_existing(db, data)
+        data, found = _match_existing(db, data, cfg.get("decisions"))
         cfg["matched"] = found
     return _add_masters(db, filename, data, cfg), cfg
 
@@ -964,7 +1113,8 @@ def analyze(db: Session, user: User, filename: str, data: bytes, cfg: dict | Non
               "assigned": sum(1 for t in P["tasks"] if t["responsible"]), "unassigned": sum(1 for t in P["tasks"] if not t["responsible"]),
               "teggra_rows": sum(1 for t in P["tasks"] if t.get("source") == "teggra"), "rules": len(P["rules"]), "approvals": len(P["approvals"]), "updating": bool(P["project"] and P["project"]["update"]), "details": sum(len(t["details"]) for t in P["tasks"]), "grids": len(P["grids"]), "grid_rows": sum(len(x["rows"]) for x in P["grids"]), "register": len(P["register"])}
     needs = any(sh["summary"].get("create", 0) or sh["summary"].get("update", 0) for sh in entity_sheets)
-    return {"masters": {"sheets": entity_sheets, "can_commit": mrep["can_commit"], "rejected": mrep["rejected"], "needs_commit": needs}, "counts": counts, "issues": P["issues"][:300], "blocking": blocking, "can_commit": not blocking}
+    out_review = cfg.get("review")
+    return {"review": out_review, "masters": {"sheets": entity_sheets, "can_commit": mrep["can_commit"], "rejected": mrep["rejected"], "needs_commit": needs}, "counts": counts, "issues": P["issues"][:300], "blocking": blocking, "can_commit": not blocking}
 
 
 # ------------------------------------------------------------------------------------------------ creating it all
@@ -991,7 +1141,8 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
     if not rep["can_commit"]:
         raise SetupError("Problems remain: " + "; ".join(rep["blocking"]))
     result: dict[str, Any] = {"masters": None, "credentials": [], "warnings": []}
-    before = {m: set(db.scalars(select(m.id))) for m in (Customer, Product, Location, Department)} if cfg.get("tracker") else None
+    reviewed = bool(cfg.get("decisions") is not None and not cfg.get("draft"))  # the user checked the mapping on the review screen, so what is new is approved
+    before = {m: set(db.scalars(select(m.id))) for m in (Customer, Product, Location, Department)} if cfg.get("tracker") and not reviewed else None
     if rep["masters"]["needs_commit"]:  # a master sheet whose rows all exist already needs no saving
         result["masters"] = masters.commit(db, user, filename, data, _mcfg(cfg, grids))  # saved on its own; harmless and reusable if the rest fails
     if before is not None:  # what a tracker upload created is a draft until someone reviews it
@@ -1004,6 +1155,8 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
                 drafts[kind] += 1
         db.commit()
         result["drafts"] = drafts
+        result["matched"] = cfg.get("matched") or {}
+    elif cfg.get("tracker"):
         result["matched"] = cfg.get("matched") or {}
     grids = masters.load_grids(filename, data)
     P = parse(db, grids, None, cfg)
@@ -1022,10 +1175,10 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
                 cust = _find(db, Customer, d["customer"]) if d["customer"] else None
                 u = User(email=d["email"], full_name=d["name"], password_hash=hash_password(pw), role_id=role.id, account_type=d["type"], designation=d["designation"],
                          whatsapp_number=d["whatsapp"], customer_id=cust.id if cust else None, must_change_password=True, password_changed_at=utcnow(),
-                         status="PENDING" if cfg.get("tracker") else "ACTIVE")  # a person found in a tracker cannot sign in or be notified until someone approves them
+                         status="PENDING" if cfg.get("tracker") and not (reviewed and "replace-me" not in d["email"]) else "ACTIVE")  # a person found in a tracker cannot sign in or be notified until someone approves them
                 db.add(u)
                 db.flush()
-                if not cfg.get("tracker"):
+                if u.status == "ACTIVE":
                     result["credentials"].append({"name": d["name"], "email": d["email"], "password": pw})
                 else:
                     result.setdefault("draft_people", []).append({"name": d["name"], "email": d["email"]})

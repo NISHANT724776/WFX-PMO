@@ -105,3 +105,33 @@ def test_drafts_can_be_listed_and_approved(client, admin):
     assert ok.status_code == 200 and ok.json()["status"] == "ACTIVE"
     with SessionLocal() as db:
         assert db.scalar(select(Product.status).where(Product.code == "DRAFT-P1")) == "ACTIVE"
+
+
+@pytest.mark.skipif(not os.path.exists(SRC), reason="the tracker workbook is not on this machine")
+def test_review_before_import_lets_the_user_decide_each_item(client, admin):
+    import json
+
+    data = open(SRC, "rb").read()
+    pv = client.post(f"{API}/setup-workbook/preview", files={"file": ("Tegra Tracker (3).xlsx", data, "application/octet-stream")}, headers=admin)
+    assert pv.status_code == 200, pv.text
+    rev = pv.json()["review"]
+    assert rev and {"customers", "products", "locations", "departments", "people"} <= set(rev)
+    assert rev["products"] and all({"key", "code", "name", "match", "suggest"} <= set(i) for i in rev["products"])
+    people = rev["people"]
+    assert len(people) == 6
+    decisions = {i["key"]: {"action": "new"} for i in rev["products"]}
+    decisions[people[0]["key"]] = {"action": "new", "email": "new.person@wfx.example", "name": "New Person"}
+    decisions[people[1]["key"]] = {"action": "skip"}
+    out = client.post(f"{API}/setup-workbook/commit", files={"file": ("Tegra Tracker (3).xlsx", data, "application/octet-stream")}, data={"config": json.dumps({"decisions": decisions})}, headers=admin)
+    assert out.status_code == 200, out.text
+    o = out.json()
+    assert "drafts" not in o or not any(o["drafts"].values())  # reviewed on the screen, so what is new is approved, not a draft
+    assert any(c["email"] == "new.person@wfx.example" for c in o["credentials"])  # a new person with a real e-mail is a real user with a first password
+    from sqlalchemy import select
+
+    from app.db.session import SessionLocal
+    from app.models import User
+
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.email == "new.person@wfx.example"))
+        assert u is not None and u.status == "ACTIVE" and u.full_name == "New Person"
