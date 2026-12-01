@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import HomeDashboard from "@/components/insights/HomeDashboard";
-import ProjectsList from "@/components/projects/ProjectsList";
 import { ErpFlow } from "@/components/illustrations";
 import { Badge, CountUp, PageHeader } from "@/components/ui";
 import { fmt } from "@/lib/plan";
@@ -23,10 +22,6 @@ export default function Home() {
   const [counts, setCounts] = useState<Record<string, number | null>>({});
   const [projects, setProjects] = useState<Row[]>([]);
   const [customers, setCustomers] = useState<Row[]>([]);
-  type View = "Overview" | "Dashboard";
-  const [view, setViewState] = useState<View>("Overview");
-  useEffect(() => { try { const v = window.localStorage.getItem("wfx_home_view"); if (v === "Dashboard" || v === "Overview") setViewState(v); } catch { /* optional */ } }, []);
-  const setView = (v: View) => { setViewState(v); try { window.localStorage.setItem("wfx_home_view", v); } catch { /* optional */ } };
 
   useEffect(() => {
     COUNTS.filter((c) => can(c.perm)).forEach((c) =>
@@ -44,13 +39,8 @@ export default function Home() {
       {/* the welcome header and the tab strip are the same on both views: same place, same size, and they stay put when the tab changes */}
       <div className="mx-auto w-full max-w-[1400px]">
         <PageHeader title={first ? `Welcome back, ${first}` : "Home"} subtitle={me?.email ? `Signed in as ${me.email}` : undefined} />
-        {can("projects:read") && (
-          <div className="mb-5 flex"><div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Home views">
-            {(["Overview", "Dashboard"] as const).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => setView(t)} className={`w-28 rounded-md border border-transparent py-1 text-center text-sm font-medium transition-colors duration-150 ${view === t ? "bg-surface text-primary shadow-sm" : "text-fg-muted hover:text-fg"}`}>{t}</button>)}
-          </div></div>
-        )}
       </div>
-      {view === "Dashboard" && can("projects:read") ? <div className="mx-auto w-full max-w-[1400px]"><HomeDashboard /></div> : view === "Overview" && can("projects:read") ? <ProjectsList /> : <>
+      {can("projects:read") ? <div className="mx-auto w-full max-w-[1400px]"><HomeDashboard /></div> : <>
       <div className="wfx-enter mb-6 flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950 via-blue-950 to-blue-800 px-6 py-5 text-white shadow-sm">
         <div className="max-w-md">
           <div className="text-xs font-medium uppercase tracking-wider text-blue-200">ERP implementation tracker</div>

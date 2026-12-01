@@ -18,7 +18,7 @@ import Workload from "./Workload";
 import { BulkBar } from "./BulkBar";
 import { AssignDialog, AttachmentsDialog, MilestoneDialog, ReviseDialog } from "./TaskDialogs";
 import { Button } from "@/components/ui/button";
-import { Columns3, Download, Plus } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, Columns3, Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/navigation";
 
 type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number; can_revise?: boolean };
@@ -36,6 +36,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [status, setStatus] = useState("");
   const [late, setLate] = useState(false);
   const filtersLoaded = useRef(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [q, setQ] = useState("");
   const [asOf, setAsOf] = useState(today());
   const [res, setRes] = useState<Res | null>(null);
@@ -361,44 +362,62 @@ ${remarks}` : remarks });
     return () => window.removeEventListener("keydown", onKey);
   }, [view, undoLast, selected, gridCopy]);
 
+  const activeFilters = (productId ? 1 : 0) + (status ? 1 : 0) + (late ? 1 : 0);
   const taskOf = (id: string) => ({ id, title: res?.items.find((x) => x.id === id)?.title ?? "Task" });
 
   return (
     <>
       <ErrorBox message={error} />
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3">
-        {!hideViews && <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">{VIEWS.map((v) => <button key={v} onClick={() => setView(v)} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${view === v ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>{v}</button>)}</div>}
-        <Label text="Product"><Select value={productId} onChange={(e) => setProductId(e.target.value)}><option value="">All products</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
-        {productId && <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={onlyTagged} onChange={(e) => setOnlyTagged(e.target.checked)} /> only tasks tagged to this product</label>}
-        <Label text="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></Select></Label>
-        <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> delayed only</label>
-        <Label text="Search"><Input data-plan-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task…" title="Press / to search" /></Label>
-        <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
-        {pview?.can_choose && planViews.length > 0 && <label className="flex items-center gap-1.5 text-small text-fg-muted">View
-          <select aria-label="Plan view" value={pview.chosen ?? ""} onChange={(e) => void choosePview(e.target.value)} className="h-9 max-w-48 rounded-ctl border border-line bg-surface px-2 text-small text-fg outline-none focus:border-brand">
-            <option value="">{planViews.find((v) => v.is_default)?.name ? `Default (${planViews.find((v) => v.is_default)?.name})` : "All columns"}</option>
-            {planViews.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+      {/* above the grid: search, the view, and the filters (which float beside the grid) */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-60 flex-1 sm:max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
+          <input data-plan-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks…  (press /)" aria-label="Search tasks" className="h-10 w-full rounded-ctl border border-line bg-surface pl-9 pr-3 text-sm outline-none focus:border-brand" />
+        </div>
+        {!hideViews && <label className="flex items-center gap-1.5 text-sm text-fg-muted">View
+          <select aria-label="Plan view type" value={view} onChange={(e) => setView(e.target.value as (typeof VIEWS)[number])} className="h-10 rounded-ctl border border-line bg-surface px-2 text-sm font-medium text-fg outline-none focus:border-brand">
+            {VIEWS.map((v) => <option key={v} value={v}>{v}</option>)}
           </select></label>}
-        {canWrite && view === "Table" && <Button variant="secondary" onClick={() => setMAdd({ before: null, after: null })}><Plus className="size-4" aria-hidden="true" />Add milestone</Button>}
-        {view === "Table" && (
-          <span className="flex gap-1">
-            <Button variant="ghost" size="sm" onClick={() => { setOpenGroups(new Set(groups.map((g) => g.key))); setOpenTasks(new Set((res?.items ?? []).map((x) => x.id))); }}>Expand all</Button>
-            <Button variant="ghost" size="sm" onClick={() => { setOpenGroups(new Set()); setOpenTasks(new Set()); }}>Collapse all</Button>
+        <Button variant={filtersOpen ? "primary" : "secondary"} onClick={() => setFiltersOpen((o) => !o)} aria-expanded={filtersOpen}><SlidersHorizontal className="size-4" aria-hidden="true" />Filters{activeFilters ? ` (${activeFilters})` : ""}</Button>
+        <span className="ml-auto flex items-center gap-2">
+          <Button variant="secondary" onClick={() => void downloadFile(`/projects/${projectId}/plan-export`, "plan.xlsx").catch((e) => toast.err(e instanceof Error ? e.message : "Export failed"))}><Download className="size-4" aria-hidden="true" />Export</Button>
+        </span>
+      </div>
+      {filtersOpen && (
+        <aside aria-label="Filters" className="fixed right-5 top-28 z-40 w-72 space-y-3 rounded-card border-[1.5px] border-card-edge bg-elevated p-4 shadow-raised">
+          <div className="flex items-center justify-between"><h3 className="text-small font-semibold text-fg">Filters</h3><button type="button" onClick={() => setFiltersOpen(false)} aria-label="Close the filters" className="rounded p-1 text-fg-muted hover:bg-surface-2"><X className="size-4" /></button></div>
+          <Label text="Product"><Select value={productId} onChange={(e) => setProductId(e.target.value)}><option value="">All products</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>
+          {productId && <label className="flex items-center gap-1.5 text-xs text-fg-muted"><input type="checkbox" checked={onlyTagged} onChange={(e) => setOnlyTagged(e.target.checked)} />Only tasks tagged to this product</label>}
+          <Label text="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></Select></Label>
+          <label className="flex items-center gap-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} />Delayed only</label>
+          <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
+          {pview?.can_choose && planViews.length > 0 && <Label text="Plan view (columns)">
+            <Select aria-label="Plan view" value={pview.chosen ?? ""} onChange={(e) => void choosePview(e.target.value)}>
+              <option value="">{planViews.find((v) => v.is_default)?.name ? `Default (${planViews.find((v) => v.is_default)?.name})` : "All columns"}</option>
+              {planViews.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </Select></Label>}
+          {activeFilters > 0 && <button type="button" onClick={() => { setProductId(""); setStatus(""); setLate(false); setOnlyTagged(false); }} className="text-small font-medium text-brand-fg hover:underline">Clear filters</button>}
+        </aside>
+      )}
+      {/* on the grid: add a milestone, open or fold every milestone, and the columns */}
+      {view === "Table" && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface-2/70 px-3 py-2">
+          {canWrite && <Button size="sm" onClick={() => setMAdd({ before: null, after: null })}><Plus className="size-4" aria-hidden="true" />Add milestone</Button>}
+          <span className="ml-auto inline-flex overflow-hidden rounded-ctl border border-line bg-surface" role="group" aria-label="Expand or collapse">
+            <button type="button" onClick={() => { setOpenGroups(new Set(groups.map((g) => g.key))); setOpenTasks(new Set((res?.items ?? []).map((x) => x.id))); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-small font-medium text-fg transition-colors hover:bg-brand-soft hover:text-brand-fg"><ChevronsUpDown className="size-4" aria-hidden="true" />Expand all</button>
+            <button type="button" onClick={() => { setOpenGroups(new Set()); setOpenTasks(new Set()); }} className="inline-flex items-center gap-1.5 border-l border-line px-3 py-1.5 text-small font-medium text-fg transition-colors hover:bg-brand-soft hover:text-brand-fg"><ChevronsDownUp className="size-4" aria-hidden="true" />Collapse all</button>
           </span>
-        )}
-        <Button variant="secondary" onClick={() => void downloadFile(`/projects/${projectId}/plan-export`, "plan.xlsx").catch((e) => toast.err(e instanceof Error ? e.message : "Export failed"))}><Download className="size-4" aria-hidden="true" />Export to Excel</Button>
-        {view === "Table" && (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="secondary"><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length})` : ""}</Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-60">
+            <DropdownMenuTrigger asChild><Button variant="secondary" size="sm"><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length})` : ""}</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuLabel>Show these columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {cols.filter((c) => !offByView.has(c)).map((c) => <DropdownMenuCheckboxItem key={c} checked={!hiddenCols.includes(c)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => toggleCol(c)}>{c}</DropdownMenuCheckboxItem>)}
               {hiddenCols.length > 0 && <><DropdownMenuSeparator /><button type="button" onClick={resetCols} className="w-full rounded-ctl px-2.5 py-1.5 text-left text-small text-brand-fg hover:bg-brand-soft">Show all and reset the order</button></>}
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-      </div>
+        </div>
+      )}
       {res && (
         <p className="mb-3 text-sm text-fg-muted">
           {res.total} items · <Badge tone="green">{done} done</Badge> <Badge tone={overdue ? "red" : "slate"}>{overdue} overdue</Badge> <Badge tone={startLate ? "amber" : "slate"}>{startLate} start delayed</Badge>

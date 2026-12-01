@@ -177,6 +177,12 @@ def portfolio(db: Session, user: User, as_of: date, customer_id: uuid.UUID | Non
         stmt = stmt.where(Project.id.in_(select(ProjectProduct.project_id).where(ProjectProduct.product_id == product_id)))
     projects = list(db.scalars(stmt.limit(60)))
     items = [project_insight(db, metrics.load(db, p, as_of)) for p in projects]
+    # for grouping on the dashboard: the products and the people of each project (customer and project are already on it)
+    from app.api.hierarchy import team_users
+    from app.models import Product
+    for p, i in zip(projects, items):
+        i["products"] = [{"id": str(x.id), "name": x.name} for x in db.scalars(select(Product).join(ProjectProduct, ProjectProduct.product_id == Product.id).where(ProjectProduct.project_id == p.id).order_by(Product.name))]
+        i["people"] = [{"id": str(u.id), "name": u.full_name} for u in team_users(db, p) if u.account_type != "customer"]
     light = Counter(i["health"]["light"] for i in items)
     src: Counter = Counter(); ageing: Counter = Counter(); prod: Counter = Counter(); phase_states: Counter = Counter(); party: dict[str, dict] = defaultdict(lambda: {"count": 0, "days": 0})
     src_label: dict[str, str] = {}
