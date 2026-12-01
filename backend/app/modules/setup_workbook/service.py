@@ -159,8 +159,106 @@ def _as_setup(filename: str, data: bytes, cfg: dict | None) -> tuple[bytes, dict
     return out, cfg
 
 
+_NOISE = {"pvt", "ltd", "limited", "private", "inc", "llp", "co", "the", "and"}
+
+
+def _key(text: Any) -> str:
+    """A name reduced to what matters for matching: 'KS Fashion Pvt. Ltd' and 'ks fashion' are the same."""
+    words = [w for w in re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).split() if w not in _NOISE]
+    return "".join(words)
+
+
+def _match_existing(db: Session, data: bytes) -> tuple[bytes, dict]:
+    """Smart mapping for a converted tracker: a customer, product, location, department or person that already exists (by code or by a name that matches once
+    case, punctuation and 'Pvt Ltd' are ignored) is used as it is; the rows for it are taken out of the master sheets and every reference is rewritten to it.
+    Only what is left over is created, as drafts. Returns the workbook and how many of each were matched."""
+    import openpyxl
+
+    wb = openpyxl.load_workbook(io.BytesIO(data))
+    found = {"customers": 0, "products": 0, "locations": 0, "departments": 0, "people": 0}
+    index: dict[str, dict[str, str]] = {}
+    for kind, model in (("customers", Customer), ("products", Product), ("locations", Location), ("departments", Department)):
+        idx: dict[str, str] = {}
+        for code, name in db.execute(select(model.code, model.name)).all():
+            idx.setdefault(_key(code), code)
+            idx.setdefault(_key(name), code)
+        index[kind] = idx
+    sheet_of = {"customers": "Customers", "products": "Products", "locations": "Locations", "departments": "Departments"}
+    for kind, sheet in sheet_of.items():
+        ws = next((w for w in wb.worksheets if _n(w.title) == _n(sheet)), None)
+        if ws is None:
+            continue
+        head = [_n(c.value) for c in ws[1]]
+        if "code" not in head or "name" not in head:
+            continue
+        ci, ni = head.index("code"), head.index("name")
+        for r in range(ws.max_row, 1, -1):
+            code, name = ws.cell(r, ci + 1).value, ws.cell(r, ni + 1).value
+            if index[kind].get(_key(code)) or index[kind].get(_key(name)):
+                ws.delete_rows(r)
+                found[kind] += 1
+
+    def remap(ws_name: str, col: str, kind: str) -> None:
+        ws = next((w for w in wb.worksheets if _n(w.title) == _n(ws_name)), None)
+        if ws is None:
+            return
+        head = [_n(c.value) for c in ws[1]]
+        if _n(col) not in head:
+            return
+        ci = head.index(_n(col)) + 1
+        for r in range(2, ws.max_row + 1):
+            v = ws.cell(r, ci).value
+            if not v:
+                continue
+            parts = [x.strip() for x in re.split(r"[,;\n]", str(v)) if x.strip()]
+            new = [index[kind].get(_key(x)) or x for x in parts]
+            if new != parts:
+                ws.cell(r, ci).value = ", ".join(new)
+
+    for col, kind in (("Customer", "customers"), ("Products", "products"), ("Sites", "locations"), ("Primary site", "locations"), ("Departments", "departments")):
+        remap("Project", col, kind)
+    remap("Tasks", "Product", "products")
+    remap("Tasks", "Location", "locations")
+
+    # people: a name that is already a user replaces the placeholder person everywhere
+    users_ws = next((w for w in wb.worksheets if _n(w.title) == "users"), None)
+    if users_ws is not None:
+        head = [_n(c.value) for c in users_ws[1]]
+        if "name" in head and "e mail" in head or "name" in head and "e-mail" in head:
+            ni = head.index("name") + 1
+            ei = (head.index("e-mail") if "e-mail" in head else head.index("e mail")) + 1
+            by_name: dict[str, list[str]] = {}
+            for fn, em in db.execute(select(User.full_name, User.email).where(User.status == "ACTIVE")).all():
+                by_name.setdefault(_key(fn), []).append(em)
+            swaps: dict[str, str] = {}
+            for r in range(users_ws.max_row, 1, -1):
+                hit = by_name.get(_key(users_ws.cell(r, ni).value), [])
+                if len(hit) == 1:
+                    swaps[str(users_ws.cell(r, ei).value)] = hit[0]
+                    users_ws.delete_rows(r)
+                    found["people"] += 1
+            if swaps:
+                for ws in wb.worksheets:
+                    if ws is users_ws:
+                        continue
+                    for row in ws.iter_rows():
+                        for c in row:
+                            if isinstance(c.value, str) and "@" in c.value:
+                                v = c.value
+                                for old, new in swaps.items():
+                                    v = v.replace(old, new)
+                                if v != c.value:
+                                    c.value = v
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue(), found
+
+
 def prepare(db: Session, filename: str, data: bytes, cfg: dict | None) -> tuple[bytes, dict]:
     data, cfg = _as_setup(filename, data, cfg)
+    if cfg.get("tracker") and not cfg.get("matched"):
+        data, found = _match_existing(db, data)
+        cfg["matched"] = found
     return _add_masters(db, filename, data, cfg), cfg
 
 
@@ -236,7 +334,7 @@ def parse(db: Session, grids: list, mrep: dict | None, cfg: dict | None = None) 
 
     # ---- users
     rows, P["found"]["Users"] = table(grids, "Users")
-    if rows and lenient:
+    if rows and lenient and not (cfg or {}).get("tracker"):
         add("warning", "Users", rows[0]["_row"], None, "The Users sheet is ignored: people must already be in the system. Add them under Users and access.")
         rows = []
     emails_in_file: dict[str, dict] = {}
@@ -893,8 +991,20 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
     if not rep["can_commit"]:
         raise SetupError("Problems remain: " + "; ".join(rep["blocking"]))
     result: dict[str, Any] = {"masters": None, "credentials": [], "warnings": []}
+    before = {m: set(db.scalars(select(m.id))) for m in (Customer, Product, Location, Department)} if cfg.get("tracker") else None
     if rep["masters"]["needs_commit"]:  # a master sheet whose rows all exist already needs no saving
         result["masters"] = masters.commit(db, user, filename, data, _mcfg(cfg, grids))  # saved on its own; harmless and reusable if the rest fails
+    if before is not None:  # what a tracker upload created is a draft until someone reviews it
+        from app.core.master_rules import set_status
+
+        drafts = {"customers": 0, "products": 0, "locations": 0, "departments": 0}
+        for m, kind in ((Customer, "customers"), (Product, "products"), (Location, "locations"), (Department, "departments")):
+            for o in db.scalars(select(m).where(m.id.not_in(before[m]) if before[m] else m.id.is_not(None))):
+                set_status(o, "DRAFT")
+                drafts[kind] += 1
+        db.commit()
+        result["drafts"] = drafts
+        result["matched"] = cfg.get("matched") or {}
     grids = masters.load_grids(filename, data)
     P = parse(db, grids, None, cfg)
     if any(i["severity"] == "error" for i in P["issues"]):  # references to masters just created now resolve from the database
@@ -911,10 +1021,14 @@ def commit(db: Session, user: User, filename: str, data: bytes, cfg: dict | None
                 pw = secrets.token_urlsafe(9) + "aA1"
                 cust = _find(db, Customer, d["customer"]) if d["customer"] else None
                 u = User(email=d["email"], full_name=d["name"], password_hash=hash_password(pw), role_id=role.id, account_type=d["type"], designation=d["designation"],
-                         whatsapp_number=d["whatsapp"], customer_id=cust.id if cust else None, must_change_password=True, password_changed_at=utcnow())
+                         whatsapp_number=d["whatsapp"], customer_id=cust.id if cust else None, must_change_password=True, password_changed_at=utcnow(),
+                         status="PENDING" if cfg.get("tracker") else "ACTIVE")  # a person found in a tracker cannot sign in or be notified until someone approves them
                 db.add(u)
                 db.flush()
-                result["credentials"].append({"name": d["name"], "email": d["email"], "password": pw})
+                if not cfg.get("tracker"):
+                    result["credentials"].append({"name": d["name"], "email": d["email"], "password": pw})
+                else:
+                    result.setdefault("draft_people", []).append({"name": d["name"], "email": d["email"]})
             by_email[d["email"]] = u
 
         def user_of(email: str) -> User:

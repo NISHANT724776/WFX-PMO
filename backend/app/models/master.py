@@ -82,6 +82,7 @@ class Department(IdMixin, TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(50), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(String(10), default="ACTIVE", server_default="ACTIVE")  # ACTIVE | INACTIVE | DRAFT
 
 
 class Location(IdMixin, TimestampMixin, Base):

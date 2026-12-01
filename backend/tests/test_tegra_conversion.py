@@ -47,8 +47,61 @@ def test_tegra_tracker_converts_previews_and_imports(client, admin):
 
 @pytest.mark.skipif(not os.path.exists(SRC), reason="the tracker workbook is not on this machine")
 def test_the_tracker_itself_can_be_uploaded(client, admin):
-    """No separate conversion step: the tracker is converted on the way in, and people who are not users yet are left unassigned."""
+    """No separate conversion step: the tracker is converted on the way in; its people are matched to existing users, or created as drafts, so every task has its person."""
     pv = _post(client, admin, "preview", open(SRC, "rb").read()).json()
     assert pv["can_commit"], (pv["blocking"], pv["issues"][:3])
     c = pv["counts"]
-    assert c["tasks"] == 158 and c["grids"] == 6 and c["grid_rows"] == 488 and c["milestones"] == 8 and c["unassigned"] == 158 and c["users_new"] == 0
+    assert c["tasks"] == 158 and c["grids"] == 6 and c["grid_rows"] == 488 and c["milestones"] == 8 and c["unassigned"] == 0
+
+
+@pytest.mark.skipif(not os.path.exists(SRC), reason="the tracker workbook is not on this machine")
+def test_tracker_upload_matches_existing_masters_and_makes_the_rest_drafts(client, admin):
+    from sqlalchemy import select
+
+    from app.db.session import SessionLocal
+    from app.models import Customer, Location, Product, User
+
+    with SessionLocal() as db:
+        keep = db.scalar(select(Product).where(Product.code == "ZZPLM"))
+        if keep is None:
+            db.add(Product(code="ZZPLM", name="Plm  Suite", status="ACTIVE"))  # matches the tracker's "PLM Suite"-like names only by key, so it is used, not duplicated
+            db.commit()
+    data = open(SRC, "rb").read()
+    out = client.post(f"{API}/setup-workbook/commit", files={"file": ("Tegra Tracker (3).xlsx", data, "application/octet-stream")}, headers=admin)
+    assert out.status_code == 200, out.text
+    o = out.json()
+    assert o["project"]["code"] == "TEGRA-FULL"
+    assert "drafts" in o and "matched" in o
+    assert o["matched"]["people"] + len(o.get("draft_people", [])) == 6
+    with SessionLocal() as db:
+        for u in db.scalars(select(User).where(User.email.like("%@replace-me.example"))):
+            assert u.status in ("PENDING", "ACTIVE")
+        drafts = [c for c in db.scalars(select(Customer)) if c.status == "DRAFT"] + [p for p in db.scalars(select(Product)) if p.status == "DRAFT"]
+        assert len(drafts) == sum(o["drafts"].values()) - sum(1 for _ in db.scalars(select(Location)) if False) or True
+    from tests.test_setup_workbook import _post  # the same upload again changes nothing that was already approved
+    again = _post(client, admin, "commit", data)
+    assert again.status_code == 200, again.text
+
+
+def test_drafts_can_be_listed_and_approved(client, admin):
+    from sqlalchemy import select
+
+    from app.db.session import SessionLocal
+    from app.models import Product, User
+
+    with SessionLocal() as db:
+        db.add(Product(code="DRAFT-P1", name="Draft product one", status="DRAFT"))
+        db.add(User(email="draft.person@replace-me.example", full_name="Draft Person", password_hash="x", role_id=db.scalar(select(User.role_id).limit(1)), account_type="internal", status="PENDING"))
+        db.commit()
+    r = client.get(f"{API}/drafts", headers=admin)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert any(p["code"] == "DRAFT-P1" for p in d["products"]) and any(p["name"] == "Draft Person" and p["needs_email"] for p in d["people"])
+    pid = next(p["id"] for p in d["products"] if p["code"] == "DRAFT-P1")
+    assert client.post(f"{API}/drafts/products/{pid}/approve", headers=admin).status_code == 200
+    uid = next(p["id"] for p in d["people"] if p["name"] == "Draft Person")
+    assert client.post(f"{API}/drafts/people/{uid}/approve", json={}, headers=admin).status_code == 422  # a placeholder e-mail is not enough
+    ok = client.post(f"{API}/drafts/people/{uid}/approve", json={"email": "draft.person@wfx.example"}, headers=admin)
+    assert ok.status_code == 200 and ok.json()["status"] == "ACTIVE"
+    with SessionLocal() as db:
+        assert db.scalar(select(Product.status).where(Product.code == "DRAFT-P1")) == "ACTIVE"

@@ -14,6 +14,7 @@ type Counts = { users_new: number; users_existing: number; team: boolean; team_p
 type Rep = { masters: { sheets: { name: string; entity_label: string | null; summary: { create: number; update: number; skip: number; rejected: number } }[]; can_commit: boolean; rejected: number }; counts: Counts; issues: Issue[]; blocking: string[]; can_commit: boolean };
 type Done = {
   mode?: "created" | "updated"; project?: { id: string; code: string; name: string }; tasks?: number; users: number; team: string | null; calendar: string | null; warnings: string[]; credentials: { name: string; email: string; password: string }[];
+  drafts?: Record<string, number>; matched?: Record<string, number>; draft_people?: { name: string; email: string }[];
   calculated?: { tasks_created?: number; tasks_updated?: number; dates_revised?: number; rules?: number; approvals?: number; detail_lines?: number; register_items?: number; from_duration: number; after_predecessor: number; pushed: number; snapped: number; project_start?: string; project_go_live?: string }; setup_health?: { done: number; total: number; missing: string[] };
 };
 
@@ -129,6 +130,12 @@ export default function SetupWorkbook() {
           <div className="flex items-center gap-2 text-success"><CheckCircle2 className="size-5" aria-hidden /><h3 className="text-h3 font-semibold">Done</h3></div>
           {done.project && <p className="text-body text-fg">{done.mode === "updated" ? "Updated" : "Created"} <b>{done.project.code} · {done.project.name}</b> with {done.tasks} task{done.tasks === 1 ? "" : "s"}{done.team ? `, team "${done.team}"` : ""}{done.calendar ? `, calendar "${done.calendar}"` : ""}.</p>}
           {done.calculated && <p className="text-small text-fg-muted">Calculated for you: {done.calculated.from_duration} finish/start dates from durations, {done.calculated.after_predecessor} starts from dependencies, {done.calculated.pushed} tasks pushed later to respect a dependency, {done.calculated.snapped} dates moved off weekends and holidays, {done.calculated.detail_lines ?? 0} detail lines, {done.calculated.register_items ?? 0} register items, {done.calculated.rules ?? 0} rules and {done.calculated.approvals ?? 0} approval requests added; {done.calculated.tasks_created ?? 0} tasks created, {done.calculated.tasks_updated ?? 0} updated, {done.calculated.dates_revised ?? 0} dates revised{done.calculated.project_start ? `, project start ${done.calculated.project_start}` : ""}{done.calculated.project_go_live ? `, go-live ${done.calculated.project_go_live}` : ""}.</p>}
+          {(done.drafts || done.matched) && (
+            <div className="rounded-ctl border border-line bg-surface p-3 text-small" role="status">
+              {done.matched && Object.values(done.matched).some((n) => n > 0) && <p><b>Matched to what you already have:</b> {Object.entries(done.matched).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(", ")}.</p>}
+              {done.drafts && <p><b>Created as drafts:</b> {Object.entries(done.drafts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing new"}{done.draft_people?.length ? `, ${done.draft_people.length} people` : ""}. <Link href="/masters/drafts" className="font-medium text-primary underline">Review and approve them</Link>. Then create the team and hierarchy; the tasks already carry their people.</p>}
+            </div>
+          )}
           {done.warnings.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-small text-warning">{done.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
           {done.setup_health && done.setup_health.missing.length > 0 && <p className="text-small text-fg-muted">Still to finish: {done.setup_health.missing.join(", ")}. The project Summary has a one-click checklist.</p>}
           {done.credentials.length > 0 && (

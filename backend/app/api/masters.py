@@ -30,7 +30,7 @@ locations_router = APIRouter()
 countries_router = APIRouter()
 
 PLACEHOLDER = "@placeholder.invalid"
-Status = Literal["ACTIVE", "INACTIVE"]
+Status = Literal["ACTIVE", "INACTIVE", "DRAFT"]
 
 
 def _unprocessable(msg: str) -> HTTPException:

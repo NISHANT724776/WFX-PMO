@@ -55,6 +55,6 @@ def check_version(obj, expected: int) -> None:
 
 
 def set_status(obj, new: str) -> None:
-    """ACTIVE / INACTIVE (soft delete). is_active, which older code reads, follows."""
+    """ACTIVE / INACTIVE (soft delete) / DRAFT (made by an import, waiting for review). is_active, which older code reads, follows."""
     obj.status = new
     obj.is_active = new == "ACTIVE"
