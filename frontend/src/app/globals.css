@@ -21,8 +21,8 @@
   --color-blue-900: #1f2a44;
   --color-blue-950: #1a2236;
 
-  --color-canvas: #eeece7;
-  --color-nav: #eeece7;
+  --color-canvas: #eef1f5;
+  --color-nav: #eef1f5;
 }
 
 /* Semantic tokens as Tailwind utilities: bg-surface, text-fg, border-line, text-brand-fg, bg-brand ... (values live in tokens.css) */
@@ -300,7 +300,7 @@ table.table-fixed > tbody > tr > td:not(:first-child) { overflow: hidden; text-o
 .wfx-enter:is(.rounded-xl, .rounded-lg), .wfx-tile { transition: transform .25s ease, box-shadow .25s ease, background-color .2s ease, border-color .2s ease; }
 .wfx-enter:is(.rounded-xl, .rounded-lg):hover, .wfx-tile:hover { transform: translateY(-4px); box-shadow: var(--sh-hover); }
 
-/* KPI tiles: one quiet paper card with a hairline edge and a thin brass rule on top; the number carries the weight. */
+/* KPI tiles: one crisp white card with a hairline edge and a thin slate rule on top; the number carries the weight. */
 .wfx-tile { border-radius: var(--r-tile); border: 1px solid var(--line); background: var(--surface); color: var(--fg); box-shadow: var(--sh-card) , inset 0 2px 0 var(--accent); }
 .dark .wfx-tile { background: var(--surface); }
 
@@ -309,7 +309,7 @@ table.table-fixed > tbody > tr > td:not(:first-child) { overflow: hidden; text-o
 .wfx-grow-y { transform-origin: bottom center; animation: wfx-grow-y .9s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes wfx-ring { from { stroke-dasharray: 0 400; } }
 .wfx-ring { animation: wfx-ring 1.2s cubic-bezier(.2, .8, .2, 1) both; }
-.wfx-hatch { background: repeating-linear-gradient(135deg, rgba(150, 150, 140, .3) 0 3px, transparent 3px 9px); }
+.wfx-hatch { background: repeating-linear-gradient(135deg, rgba(140, 150, 165, .3) 0 3px, transparent 3px 9px); }
 
 @media (prefers-reduced-motion: reduce) {
   :where(main) :is(.rounded-card, .rounded-xl.border, .rounded-2xl.border, .wfx-tile), .wfx-grow-y, .wfx-ring { animation: none; }
@@ -389,10 +389,10 @@ th.col-drop-right { box-shadow: inset -3px 0 0 var(--brand); }
 .auth-in { opacity: 0; animation: auth-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .auth-card { animation: auth-card 8s ease-in-out infinite; }
 .auth-fade { animation: auth-fade 0.9s 0.25s both; }
-.auth-panel { background: linear-gradient(180deg, #faf9f6, #f2f0eb); transition: background-color 0.4s ease; }
+.auth-panel { background: linear-gradient(180deg, #f8fafc, #eef1f5); transition: background-color 0.4s ease; }
 .dark .auth-panel { background: #11151c; }
-.auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(156, 122, 67, 0.07), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(31, 42, 68, 0.06), transparent 70%); }
-.dark .auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(201, 169, 106, 0.08), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(59, 85, 131, 0.14), transparent 70%); }
+.auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(74, 100, 136, 0.07), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(31, 42, 68, 0.06), transparent 70%); }
+.dark .auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(127, 155, 196, 0.1), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(59, 85, 131, 0.14), transparent 70%); }
 @keyframes auth-drift-a { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(60px, 40px, 0) scale(1.08); } }
 @keyframes auth-drift-b { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-70px, -50px, 0) scale(1.06); } }
 @keyframes auth-dash { to { stroke-dashoffset: -420; } }

@@ -31,14 +31,14 @@ export const LIGHT: Record<Light, { label: string; dot: string; chip: string }> 
   red: { label: "Off track", dot: "bg-[var(--health-red)]", chip: "border-danger-line bg-danger-soft text-danger" },
   none: { label: "No data yet", dot: "bg-[var(--st-not-started)]", chip: "border-line bg-surface-2 text-fg-muted" },
 };
-export const PARTY_COLOR: Record<string, string> = { customer: "#9c7a43", wfx: "#1f2a44", joint: "#5d5683", other: "#6b7280", unassigned: "#a3a8b2" };
+export const PARTY_COLOR: Record<string, string> = { customer: "#4a6488", wfx: "#1f2a44", joint: "#5d5683", other: "#6b7280", unassigned: "#a3a8b2" };
 const SEV = { high: "border-red-200 bg-red-50 text-red-800", medium: "border-amber-200 bg-amber-50 text-amber-800", low: "border-blue-200 bg-blue-50 text-blue-800" };
 
 export const radarHref = (r: Radar) => `/projects/${r.project_id}?tab=${encodeURIComponent(r.target.tab)}&kind=${encodeURIComponent(r.target.kind)}`;
 
 export function HealthPill({ light, title }: { light: Light; title?: string }) {
   const l = LIGHT[light];
-  return <span title={title} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${l.chip}`}><span className={`h-2 w-2 rounded-full ${l.dot}`} />{l.label}</span>;
+  return <span title={title} className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${l.chip}`}><span className={`h-2 w-2 rounded-full ${l.dot}`} />{l.label}</span>;
 }
 
 /** Horizontal bars; every bar is a link when `href` is given (drill-down). */

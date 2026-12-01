@@ -89,7 +89,7 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
   const tiles: { key: Metric; label: string; value: number; pct: number; sub: string; color: string }[] = [
     { key: "user", label: "Overdue by user", value: k.late.length, pct: pct(k.late.length), sub: `${k.byUser.length} ${k.byUser.length === 1 ? "person" : "people"} · ${top(k.byUser)}`, color: "#a8403c" },
     { key: "product", label: "Overdue by product", value: k.late.length, pct: pct(k.late.length), sub: `${k.byProduct.length} product${k.byProduct.length === 1 ? "" : "s"} · ${top(k.byProduct)}`, color: "#b0843a" },
-    { key: "project", label: "Overdue by project", value: k.late.length, pct: pct(k.late.length), sub: d.project.name, color: "#8a6a3a" },
+    { key: "project", label: "Overdue by project", value: k.late.length, pct: pct(k.late.length), sub: d.project.name, color: "#4a6488" },
     { key: "customer", label: "Overdue by customer", value: k.late.length, pct: pct(k.late.length), sub: d.project.customer ?? "No customer", color: "#5d5683" },
     { key: "week", label: "Planned next week", value: k.nextWeek.length, pct: pct(k.nextWeek.length), sub: k.weekLabel, color: "#2f5a7a" },
     { key: "month", label: "Planned this month", value: k.month.length, pct: pct(k.month.length), sub: k.monthLabel, color: "#3e6b5c" },

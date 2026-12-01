@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 export type TreePerson = { id: string; full_name: string; designation?: string | null; is_owner?: boolean; reports_to?: string | null };
 export type TreeLevel = { id?: string; name: string; members: TreePerson[] };
 
-const COLORS = ["#1f2a44", "#2f5a7a", "#3e6b5c", "#8a6a3a", "#5d5683", "#7a3b3b", "#4a5568", "#2e5e5a"];
+const COLORS = ["#1f2a44", "#2f5a7a", "#3e6b5c", "#4a6488", "#5d5683", "#7a3b3b", "#4a5568", "#2e5e5a"];
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
 
 function Person({ p, level, color, delay }: { p: TreePerson; level: string; color: string; delay: number }) {

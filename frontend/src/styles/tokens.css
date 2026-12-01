@@ -14,44 +14,44 @@
 .light {
   color-scheme: light;
 
-  /* ---- "classic" palette: deep navy ink, warm ivory paper, charcoal text, a muted brass accent; status colours are muted (sage, ochre, burgundy) ---- */
+  /* ---- "crisp" palette: deep navy ink, white cards on a cool grey page, slate accents; status colours are muted ---- */
   --ink: #1d2330;  --ink-2: #4b5263;  --muted: #5f6676;
   --primary: #1f2a44;
-  --blue-soft: #e6ebf2; --lavender-soft: #eceef3; --peach-soft: #f3ece0;
+  --blue-soft: #e8eef6; --lavender-soft: #eef1f6; --peach-soft: #f1f3f7;
   --purple: #5d5683; --orange: #a87b3b; --sky: #4a6f96; --slate: #b8c0cc;
-  --accent: #9c7a43;         /* brass: a thin accent for milestones, highlights and the odd rule, never a fill behind text */
+  --accent: #4a6488;         /* slate blue: a thin accent for milestones, highlights and the odd rule, never a fill behind text */
 
   /* brand: deep navy */
   --brand: #1f2a44;          /* solid fills: primary buttons, the active pill (white text on it: 14:1) */
   --brand-2: #34466b;        /* gradient end */
   --brand-fg: #1f2a44;       /* brand-coloured text and icons */
-  --brand-soft: #e7ebf2;     /* selected rows, active chips */
+  --brand-soft: #e6ecf5;     /* selected rows, active chips */
   --brand-on: #ffffff;
   --brand-gradient: linear-gradient(135deg, var(--brand), var(--brand-2));
 
-  /* surfaces: warm ivory paper; cards stay opaque so sticky grid columns never show scrolled text through them */
-  --bg: #eeece7;
-  --bg-page: linear-gradient(180deg, #f3f1ec 0%, #eceae4 100%);
-  --bg-shell: rgba(246, 244, 240, 0.86);
-  --surface: #fbfaf7;        /* default card */
-  --surface-2: #f4f2ed;      /* table heads, inputs, secondary buttons */
-  --surface-3: #e9e6df;
+  /* surfaces: white cards on a cool grey page; cards stay opaque so sticky grid columns never show scrolled text through them */
+  --bg: #eef1f5;
+  --bg-page: linear-gradient(180deg, #f3f5f8 0%, #eaeef3 100%);
+  --bg-shell: rgba(246, 248, 251, 0.88);
+  --surface: #ffffff;        /* default card */
+  --surface-2: #f5f7fa;      /* table heads, inputs, secondary buttons */
+  --surface-3: #e9edf2;
   --elevated: #ffffff;       /* popovers, menus, dialogs, the highlighted card */
   --overlay: rgba(20, 24, 34, 0.38);
-  --glass-bg: rgba(250, 249, 246, 0.86);
+  --glass-bg: rgba(255, 255, 255, 0.88);
   --glass-border: rgba(255, 255, 255, 0.9);
-  --card-edge: #e3e0d8;
-  --line: #e3e0d8;
-  --line-strong: #8a8f9a;    /* input and control borders: 3:1 on a card */
+  --card-edge: #dfe4eb;
+  --line: #e1e6ed;
+  --line-strong: #8790a0;    /* input and control borders: 3:1 on a card */
 
   /* text */
   --fg: #1d2330;             /* 15:1 on a card */
   --fg-muted: #4b5263;       /* 8:1 */
-  --fg-subtle: #646b7a;      /* 5.3:1: captions, placeholders */
+  --fg-subtle: #5f6778;      /* 5.3:1: captions, placeholders */
 
   /* semantic (text colours chosen to pass AA on their soft fills) */
   --success: #2f6b4f; --success-soft: #e5efe8; --success-line: #c3d9cb;
-  --warning: #7d5418; --warning-soft: #f5ecda; --warning-line: #e4d0a8;
+  --warning: #7a5316; --warning-soft: #f6efe0; --warning-line: #e7d6b2;
   --danger: #962f2c;  --danger-soft: #f6e5e2;  --danger-line: #e5c4bf;  --danger-solid: #a23431;
   --info: #2c5378;    --info-soft: #e4ebf3;    --info-line: #c4d3e3;
 
@@ -83,13 +83,13 @@
 .dark {
   color-scheme: dark;
 
-  --accent: #c9a96a;
+  --accent: #7f9bc4;
   --brand: #3b5583;          /* white text on it: 7:1 */
   --brand-2: #4f6a99;
   --brand-fg: #a9bcdb;       /* 8:1 on the dark card */
   --brand-soft: #1c2534;
   --brand-on: #ffffff;
-  --blue-soft: #1f2a3a; --lavender-soft: #222736; --peach-soft: #2e2719;
+  --blue-soft: #1f2a3a; --lavender-soft: #222736; --peach-soft: #1e2532;
   --purple: #8b84b3; --orange: #c9a96a;
 
   --bg: #0f1218;
