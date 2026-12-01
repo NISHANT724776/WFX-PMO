@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import MasterImportButton from "@/components/imports/MasterImportButton";
 import { Badge, Button, Empty, ErrorBox, Input, Label, PageHeader, Pager, Select, Loading } from "@/components/ui";
 import CustomerProductsDialog from "@/components/governance/CustomerProductsDialog";
 import { api, downloadFile, qs, type Page, type Row } from "@/lib/api";
@@ -72,7 +73,7 @@ export default function MasterPage() {
     <>
       <PageHeader
         title={def.title}
-        actions={<><Button variant="ghost" onClick={() => downloadFile(`/master-import/export?entities=${entity.replace(/-/g, "_")}`, `${entity}.xlsx`).catch((e) => setError(e instanceof Error ? e.message : "Export failed"))}>Export to Excel</Button>{canWrite && <><Link href="/excel-intelligence?tab=masters" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50">Import from Excel</Link><Button onClick={() => setEditing("new")}>New</Button></>}</>}
+        actions={<><Button variant="ghost" onClick={() => downloadFile(`/master-import/export?entities=${entity.replace(/-/g, "_")}`, `${entity}.xlsx`).catch((e) => setError(e instanceof Error ? e.message : "Export failed"))}>Export to Excel</Button>{canWrite && <><MasterImportButton /><Button onClick={() => setEditing("new")}>New</Button></>}</>}
       />
       <ErrorBox message={error} />
       {products && <CustomerProductsDialog customer={products} canWrite={canWrite} onClose={() => setProducts(null)} />}
