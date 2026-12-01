@@ -89,17 +89,17 @@ export function Brand({ compact }: { compact?: boolean }) {
   );
 }
 
-/** Desktop sidebar. Collapsed it is an icon rail that opens over the page while hovered or focused; the width settles with a spring. */
+/** Desktop sidebar. Collapsed it is an icon rail; while it is hovered or focused it opens to the full menu and the page shifts to make room, then settles back. The width moves with a spring. */
 export function Sidebar({ path, collapsed, onToggle }: { path: string; collapsed: boolean; onToggle: () => void }) {
   const [hover, setHover] = useState(false);
   const compact = collapsed && !hover;
   return (
-    <m.div initial={false} animate={{ width: collapsed ? RAIL : WIDE }} transition={spring.gentle} className="relative z-[var(--z-sidebar)] hidden shrink-0 lg:block print:hidden">
+    <m.div initial={false} animate={{ width: compact ? RAIL : WIDE }} transition={spring.gentle} className="relative z-[var(--z-sidebar)] hidden shrink-0 lg:block print:hidden">
       <m.aside
         aria-label="Sidebar" initial={false} animate={{ width: compact ? RAIL : WIDE }} transition={spring.gentle}
         onMouseEnter={() => collapsed && setHover(true)} onMouseLeave={() => setHover(false)}
         onFocusCapture={() => collapsed && setHover(true)} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover(false); }}
-        className={cn("sticky top-0 flex h-screen flex-col overflow-hidden border-r-[1.5px] border-card-edge bg-[var(--bg-shell)] backdrop-blur-[18px]", collapsed && hover && "shadow-pop")}
+        className={cn("sticky top-0 flex h-screen flex-col overflow-hidden border-r-[1.5px] border-card-edge bg-[var(--bg-shell)] backdrop-blur-[18px]", collapsed && hover && "shadow-card")}
       >
         <Brand compact={compact} />
         <NavList path={path} compact={compact} />
