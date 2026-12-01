@@ -4,12 +4,14 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit
 from app.core.deps import get_db, require
 from app.core.master_rules import set_status
+from app.db.base import Base
 from app.models import Customer, Department, Location, Product, User
 
 router = APIRouter()
@@ -78,3 +80,69 @@ def approve_all(kind: str, db: Session = Depends(get_db), user: User = Depends(r
         n += 1
     db.commit()
     return {"approved": n}
+
+
+@router.get("/options/{kind}")
+def options(kind: str, db: Session = Depends(get_db), _: User = Depends(require("masters.view"))):
+    """The approved records a draft can be mapped onto."""
+    if kind == "people":
+        return {"items": [{"id": str(u.id), "code": u.email, "name": u.full_name} for u in db.scalars(select(User).where(User.status == "ACTIVE").order_by(User.full_name))]}
+    model = KINDS.get(kind)
+    if model is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown kind")
+    return {"items": [{"id": str(o.id), "code": o.code, "name": o.name} for o in db.scalars(select(model).where(model.status == "ACTIVE").order_by(model.name))]}
+
+
+class MapIn(BaseModel):
+    target_id: uuid.UUID
+
+
+def repoint(db: Session, model, src_id: uuid.UUID, dst_id: uuid.UUID) -> int:
+    """Every row that points at `src_id` is pointed at `dst_id` instead. A row that would then be a duplicate (the same person twice on a task, the same product twice
+    on a project) is dropped instead of moved. Returns how many rows moved."""
+    moved = 0
+    tbl = model.__table__
+    for t in Base.metadata.sorted_tables:
+        if t.name in ("audit_logs",):
+            continue
+        for fk in list(t.foreign_keys):
+            if fk.column.table is not tbl or fk.parent.table is not t:
+                continue
+            col = fk.parent
+            pks = list(t.primary_key.columns)
+            rows = db.execute(select(*pks).where(col == src_id)).all()
+            for r in rows:
+                cond = [c == v for c, v in zip(pks, r)]
+                try:
+                    with db.begin_nested():
+                        db.execute(update(t).where(*cond).values({col.key: dst_id}))
+                    moved += 1
+                except IntegrityError:
+                    db.execute(delete(t).where(*cond))
+    return moved
+
+
+@router.post("/{kind}/{rid}/map")
+def map_to_existing(kind: str, rid: uuid.UUID, body: MapIn, db: Session = Depends(get_db), user: User = Depends(require("masters.edit"))):
+    """The draft is the same thing as an approved record that already exists: everything that used the draft now uses the existing one, and the draft goes away."""
+    if kind == "people":
+        if "users.manage" not in user.permission_codes and not user.is_admin:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Missing permission: users.manage")
+        model, label = User, "person"
+        src, dst = db.get(User, rid), db.get(User, body.target_id)
+        ok = src is not None and src.status == "PENDING" and dst is not None and dst.status == "ACTIVE"
+    else:
+        model, label = KINDS.get(kind), kind[:-1]
+        if model is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown kind")
+        src, dst = db.get(model, rid), db.get(model, body.target_id)
+        ok = src is not None and src.status == "DRAFT" and dst is not None and dst.status == "ACTIVE"
+    if not ok or src.id == dst.id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Choose an approved {label} to map this draft onto")
+    name = getattr(src, "full_name", None) or src.name
+    moved = repoint(db, model, src.id, dst.id)
+    db.flush()
+    db.delete(src)
+    write_audit(db, user, "map", label, dst.id, after={"draft": name, "onto": getattr(dst, "full_name", None) or dst.name, "rows_moved": moved})
+    db.commit()
+    return {"mapped": True, "rows_moved": moved}

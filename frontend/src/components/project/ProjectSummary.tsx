@@ -72,7 +72,7 @@ function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: strin
     : <Link className="text-small font-medium text-primary hover:underline" href="/masters">Open customers</Link>;
   return (
     <section aria-label="Project setup" className="rounded-card border-[1.5px] border-l-[6px] border-card-edge border-l-warning bg-surface p-5 shadow-card">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-h3 font-semibold text-primary">Finish setting this project up</h3><span className="text-small text-fg-muted">{h.done} of {h.total} done</span></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-h3 font-semibold text-primary">Finish setting this project up</h3><span className="flex items-center gap-3 text-small text-fg-muted"><Button size="sm" onClick={() => onTab("Setup")}>Open setup and approval</Button>{h.done} of {h.total} done</span></div>
       <p className="text-small text-fg-muted">Until these are done, some people will not hear about their work.</p>
       <ul className="mt-2 divide-y divide-primary/10">
         {h.checks.filter((c) => !c.ok).map((c) => (

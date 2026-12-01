@@ -14,6 +14,7 @@ import { FloatingLog } from "@/components/project/LogPanel";
 import PendingTab from "@/components/project/PendingTab";
 import RegisterTab from "@/components/project/RegisterTab";
 import PlanSection from "@/components/project/PlanSection";
+import ProjectSetup from "@/components/project/ProjectSetup";
 import ArchiveTab from "@/components/manage/ArchiveTab";
 import DeliverablesTab from "@/components/qa/DeliverablesTab";
 import UatTab from "@/components/qa/UatTab";
@@ -32,11 +33,11 @@ type Project = {
   products: { id: string; go_live_date: string | null; product: { code: string; name: string } }[];
   sites: { id: string; entity_name: string | null; location: { code: string; name: string; country: string | null } }[];
 };
-const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "Register", "UAT", "Reports & integrations", "Files", "Chat", "Archive"] as const;
+const TABS = ["Summary", "Setup", "Dashboard", "Plan", "Delivery", "Pending", "Register", "UAT", "Reports & integrations", "Files", "Chat", "Archive"] as const;
 /** Older links and bookmarks: the tabs that were folded into others. */
 const TAB_ALIAS: Record<string, string> = { Log: "Summary", Rules: "Summary", Dashboards: "Dashboard", Overview: "Dashboard", Trackers: "Dashboard", RACI: "Dashboard" };
 type Tab = (typeof TABS)[number];
-const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Chat: "users", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
+const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Setup: "flag", Files: "box", Chat: "users", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
 
 /** What each tab's own activity log shows (Summary shows everything). */
 const HISTORY: Partial<Record<Tab, { label: string; areas?: string[]; actions?: string[] }>> = {
@@ -56,6 +57,7 @@ function tabAllowed(t: Tab, can: (p: string) => boolean, customer: boolean): boo
     case "Reports & integrations": return can("reports.view") || can("projects:read");
     case "Register": case "Files": case "Chat": return !customer;
     case "Archive": return !customer && can("projects:write");
+    case "Setup": return !customer && can("projects:write");
     default: return true;
   }
 }
@@ -155,6 +157,7 @@ export default function ProjectWorkspace() {
       )}
       {!hier && !tabAllowed(tab, can, customer) && <PermissionDenied title="This tab is not part of your access" description="Your account does not include this part of the project." />}
       {!hier && tabAllowed(tab, can, customer) && tab === "Chat" && <ChatTab projectId={id} />}
+      {!hier && tabAllowed(tab, can, customer) && tab === "Setup" && <ProjectSetup projectId={id} onChanged={loadKpi} />}
       {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} />}
       {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} onTab={(t) => go({ tab: t as Tab })} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
