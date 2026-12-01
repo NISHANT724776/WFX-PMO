@@ -19,6 +19,7 @@ function Card({ title, hint, right, children, className = "" }: { title: string;
   );
 }
 
+type Metric = "user" | "product" | "project" | "customer" | "week" | "month";
 type Group = { key: string; label: string; n: number; ids: string[] };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const due = (w: WorkItem) => (w.effective_finish ?? w.planned_finish ?? null) as string | null;
@@ -53,6 +54,7 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
   const [items, setItems] = useState<WorkItem[] | null>(null);
   const [view, setView] = useState<"Gantt" | "Phases">("Gantt");
   const [list, setList] = useState<{ title: string; ids: string[] } | null>(null);
+  const [sel, setSel] = useState<Metric | null>(null);
   useEffect(() => { api<{ items: WorkItem[] }>(`/projects/${projectId}/work-items${qs({ size: 500, as_of: d.as_of })}`).then((r) => setItems(r.items)).catch(() => setItems([])); }, [projectId, d.as_of, tick]);
 
   const k = useMemo(() => {
@@ -82,6 +84,18 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
   const byId = useMemo(() => new Map((items ?? []).map((w) => [w.id, w])), [items]);
   const openGroup = (what: string) => (g: Group) => setList({ title: `${g.label}: ${g.n} overdue (${what})`, ids: g.ids });
 
+  const pct = (n: number) => (k.open ? Math.round((n / k.open) * 100) : 0);
+  const top = (g: Group[]) => (g[0] ? `most: ${g[0].label} (${g[0].n})` : "none");
+  const tiles: { key: Metric; label: string; value: number; pct: number; sub: string; color: string }[] = [
+    { key: "user", label: "Overdue by user", value: k.late.length, pct: pct(k.late.length), sub: `${k.byUser.length} ${k.byUser.length === 1 ? "person" : "people"} · ${top(k.byUser)}`, color: "#dc2626" },
+    { key: "product", label: "Overdue by product", value: k.late.length, pct: pct(k.late.length), sub: `${k.byProduct.length} product${k.byProduct.length === 1 ? "" : "s"} · ${top(k.byProduct)}`, color: "#ea580c" },
+    { key: "project", label: "Overdue by project", value: k.late.length, pct: pct(k.late.length), sub: d.project.name, color: "#b45309" },
+    { key: "customer", label: "Overdue by customer", value: k.late.length, pct: pct(k.late.length), sub: d.project.customer ?? "No customer", color: "#7c3aed" },
+    { key: "week", label: "Planned next week", value: k.nextWeek.length, pct: pct(k.nextWeek.length), sub: k.weekLabel, color: "#2563eb" },
+    { key: "month", label: "Planned this month", value: k.month.length, pct: pct(k.month.length), sub: k.monthLabel, color: "#0891b2" },
+  ];
+  const groupsOf: Partial<Record<Metric, Group[]>> = { user: k.byUser, product: k.byProduct, project: k.byProject, customer: k.byCustomer };
+  const selTile = tiles.find((t) => t.key === sel) ?? null;
   const planned = (rows: WorkItem[], empty: string) => rows.length === 0 ? <p className="py-3 text-sm text-fg-muted">{empty}</p> : (
     <ul className="max-h-72 divide-y divide-line overflow-y-auto">{rows.map((w) => (
       <li key={w.id}><button type="button" onClick={() => onItem(w.id)} className="flex w-full items-center justify-between gap-3 px-1 py-2 text-left text-sm hover:bg-surface-2">
@@ -95,16 +109,28 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
 
       {!items ? <p className="text-sm text-fg-muted">Loading…</p> : (
         <>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <Card title="Overdue by user" hint="Who holds the overdue tasks"><GroupBars groups={k.byUser} color="#dc2626" empty="Nothing is overdue." onOpen={openGroup("by user")} /></Card>
-            <Card title="Overdue by product" hint="Which products are behind"><GroupBars groups={k.byProduct} color="#ea580c" empty="Nothing is overdue." onOpen={openGroup("by product")} /></Card>
-            <Card title="Overdue by project" hint="This project"><GroupBars groups={k.byProject} color="#b45309" empty="Nothing is overdue." onOpen={openGroup("by project")} /></Card>
-            <Card title="Overdue by customer" hint="The customer of this project"><GroupBars groups={k.byCustomer} color="#7c3aed" empty="Nothing is overdue." onOpen={openGroup("by customer")} /></Card>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" role="group" aria-label="Key figures">
+            {tiles.map((t) => (
+              <button key={t.key} type="button" onClick={() => { setSel(sel === t.key ? null : t.key); setList(null); }} aria-pressed={sel === t.key}
+                className={`wfx-tile relative overflow-hidden rounded-xl border bg-surface p-4 text-left transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-raised ${sel === t.key ? "border-brand ring-2 ring-brand/30" : "border-line"}`}>
+                <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1" style={{ background: t.color }} />
+                <span className="block text-xs font-medium text-fg-muted">{t.label}</span>
+                <span className="mt-1 flex items-baseline gap-2"><span className="text-3xl font-semibold tabular leading-none" style={{ color: t.value ? t.color : undefined }}>{t.value}</span><span className="text-sm font-medium text-fg-muted">{t.pct}%</span></span>
+                <span className="mt-1 block text-[11px] text-fg-subtle">of {k.open} open tasks</span>
+                <span className="mt-1 block truncate text-[11px] text-fg-muted" title={t.sub}>{t.sub}</span>
+              </button>
+            ))}
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card title={`Planned for next week · ${k.nextWeek.length}`} hint={k.weekLabel}>{planned(k.nextWeek, "Nothing is planned for next week.")}</Card>
-            <Card title={`Planned for this month · ${k.month.length}`} hint={k.monthLabel}>{planned(k.month, "Nothing is planned for this month.")}</Card>
-          </div>
+          {selTile && (
+            <Card title={`${selTile.label} · ${selTile.value} (${selTile.pct}% of open tasks)`} hint={selTile.key === "week" || selTile.key === "month" ? selTile.sub : "Click a bar to see its tasks; click a task to open it."} right={<button type="button" onClick={() => setSel(null)} className="text-xs text-fg-muted underline">Close</button>}>
+              {groupsOf[selTile.key]
+                ? <div className="grid gap-5 lg:grid-cols-2"><GroupBars groups={groupsOf[selTile.key]!} color={selTile.color} empty="Nothing is overdue." onOpen={openGroup(selTile.label.replace("Overdue ", ""))} />
+                    <div><p className="mb-1 text-xs font-medium text-fg-muted">All overdue tasks</p><ul className="max-h-72 divide-y divide-line overflow-y-auto">{k.late.length === 0 ? <li className="py-3 text-sm text-fg-muted">Nothing is overdue.</li> : k.late.map((w) => (
+                      <li key={w.id}><button type="button" onClick={() => onItem(w.id)} className="flex w-full items-center justify-between gap-3 px-1 py-2 text-left text-sm hover:bg-surface-2"><span className="min-w-0 flex-1 truncate">{w.title}</span><span className="shrink-0 text-xs font-medium text-danger">{w.days_late} d overdue</span></button></li>
+                    ))}</ul></div></div>
+                : planned(selTile.key === "week" ? k.nextWeek : k.month, selTile.key === "week" ? "Nothing is planned for next week." : "Nothing is planned for this month.")}
+            </Card>
+          )}
           {list && (
             <Card title={list.title} right={<button type="button" onClick={() => setList(null)} className="text-xs text-fg-muted underline">Close</button>}>
               <ul className="max-h-72 divide-y divide-line overflow-y-auto">{list.ids.map((id) => byId.get(id)).filter((w): w is WorkItem => !!w).map((w) => (
