@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import RecordsTab from "@/components/delivery/RecordsTab";
+import DeliverablesGantt from "./DeliverablesGantt";
+import ExportButtons from "./ExportButtons";
 import { Kpi } from "@/components/dash/parts";
 import { Empty, ErrorBox } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -17,6 +19,7 @@ export default function DeliverablesTab({ projectId, onChanged }: { projectId: s
   const [sum, setSum] = useState<Summary | null>(null);
   const [sub, setSub] = useState<(typeof KINDS)[number]>("integration-items");
   const [preset, setPreset] = useState<Record<string, string>>({});
+  const [view, setView] = useState<"Table" | "Gantt">("Table");
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try { setError(null); setSum(await api<Summary>(`/projects/${projectId}/deliverables/summary?as_of=${today()}`)); } catch (e) { setError(e instanceof Error ? e.message : "Failed to load"); }
@@ -40,15 +43,23 @@ export default function DeliverablesTab({ projectId, onChanged }: { projectId: s
           <Kpi value={sum.reports.due_in_14_days} label="Reports due in 14 days" color="#b45309" />
         </div>
       ) : <div className="mb-3"><Empty>No integrations or reports yet. Add them below, or import the integration register / reports inventory sheet under Smart Import.</Empty></div>)}
-      <div className="mb-3 inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-surface-2 p-0.5">
         {KINDS.map((k) => (
           <button key={k} onClick={() => { setSub(k); setPreset({}); }} className={`px-3 py-1 transition-colors duration-150 whitespace-nowrap text-sm ${sub === k ? "rounded-ctl bg-surface font-medium text-primary shadow-sm" : "rounded-ctl text-fg-muted hover:text-fg"}`}>
             {BY_SLUG[k].label} <span className={sub === k ? "text-fg-subtle" : "text-fg-subtle"}>{sum ? (k === "integration-items" ? sum.integrations.total : sum.reports.total) : ""}</span>
           </button>
         ))}
       </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="View">
+          {(["Table", "Gantt"] as const).map((v) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className="w-20 rounded-md border border-transparent py-1 text-center text-sm font-medium transition-colors duration-150">{v}</button>)}
+        </div>
+        <ExportButtons projectId={projectId} report="deliverables" name="reports-and-integrations" />
+      </div>
+      </div>
       {b && b.total > 0 && <p className="mb-2 text-xs text-fg-muted">{Object.entries(b.by_status).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(" · ")}</p>}
-      <RecordsTab key={sub} projectId={projectId} cfg={BY_SLUG[sub]} preset={preset} onChanged={changed} />
+      {view === "Gantt" ? <DeliverablesGantt key={sub} projectId={projectId} slug={sub} label={BY_SLUG[sub].label} /> : <RecordsTab key={sub} projectId={projectId} cfg={BY_SLUG[sub]} preset={preset} onChanged={changed} />}
     </div>
   );
 }

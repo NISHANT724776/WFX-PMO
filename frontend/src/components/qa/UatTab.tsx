@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import RecordsTab from "@/components/delivery/RecordsTab";
+import ExportButtons from "./ExportButtons";
 import { Kpi } from "@/components/dash/parts";
 import { Empty, ErrorBox } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -31,8 +32,8 @@ export default function UatTab({ projectId, onChanged }: { projectId: string; on
 
   return (
     <div>
-      <div className="mb-3"><h2 className="text-xl font-semibold text-primary">User acceptance testing</h2>
-        <p className="text-xs text-fg-muted">Passed and Failed need a tester and the date it was run; Failed needs the actual result; a scenario cannot be Passed while it has an open defect. Import a UAT sheet under Smart Import, or add scenarios here (Quick add also works).</p></div>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-xl font-semibold text-primary">User acceptance testing</h2>
+        <p className="text-xs text-fg-muted">Passed and Failed need a tester and the date it was run; Failed needs the actual result; a scenario cannot be Passed while it has an open defect. Import a UAT sheet under Smart Import, or add scenarios here (Quick add also works).</p></div><ExportButtons projectId={projectId} report="uat" name="uat-status" /></div>
       <ErrorBox message={error} />
       {sum && S && D && (sum.available ? (
         <div className="mb-4">
