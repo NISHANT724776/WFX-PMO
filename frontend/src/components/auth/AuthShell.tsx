@@ -22,7 +22,7 @@ function Emblem() {
       <svg aria-hidden="true" viewBox="0 0 200 200" className="auth-spin-rev absolute inset-[-8%] size-[116%] text-sky-300/30"><path d="M4 100 A96 96 0 0 1 100 4" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" /><path d="M196 100 A96 96 0 0 1 100 196" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" /></svg>
       <div className="auth-float relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/wfx-flow-mark.png" alt="WFX Flow" width={640} height={395} fetchPriority="high" className="relative block h-auto w-full select-none drop-shadow-[0_10px_36px_rgba(34,211,238,0.35)]" draggable={false} />
+        <img src="/brand/wfx-flow-mark.png" alt="WFX" width={560} height={380} fetchPriority="high" className="relative block h-auto w-full select-none drop-shadow-[0_10px_36px_rgba(34,211,238,0.35)]" draggable={false} />
         <span aria-hidden="true" className="auth-sweep pointer-events-none absolute inset-0" />
         {[0, 1, 2, 3].map((i) => <span key={i} aria-hidden="true" className="auth-rise absolute right-[8%] top-[22%] size-1.5 rounded-full bg-cyan-200" style={{ animationDelay: `${i * 0.9}s` }} />)}
       </div>
@@ -90,8 +90,8 @@ function Mark({ className = "" }: { className?: string }) {
   return (
     <Link href="/login" aria-label="WFX Flow" className={`inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:shadow-glow ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/wfx-flow-mark.png" alt="" width={46} height={28} className="h-7 w-auto" />
-      <span className="text-h4 font-semibold tracking-tight text-fg">WFX <span className="text-[#06b6c4]">Flow</span></span>
+      <img src="/brand/wfx-flow-logo.png" alt="WFX" width={100} height={29} className="h-8 w-auto" />
+      <span className="text-caption font-semibold uppercase tracking-[0.2em] text-fg-subtle">PMO</span>
     </Link>
   );
 }
