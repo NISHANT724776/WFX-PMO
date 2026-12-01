@@ -1415,6 +1415,13 @@ def person_email(P: dict, db: Session, text: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ the template
+def tracker_template_xlsx() -> bytes:
+    """The one template people download: the tracker layout (a master sheet of events over Planned/Actual dates per product, plus the Blue Printing Signoff, Gap Tracker, E2E, UAT, Reports and Integration tabs) with a few sample rows."""
+    from pathlib import Path
+
+    return (Path(__file__).parent / "WFX_Tracker_Template.xlsx").read_bytes()
+
+
 def template_xlsx() -> bytes:
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill

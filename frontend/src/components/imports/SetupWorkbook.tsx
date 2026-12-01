@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { api, ApiError, apiForm, downloadFile, rawFetch, saveBlob } from "@/lib/api";
+import { api, apiForm, downloadFile } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
 type Issue = { severity: string; sheet: string | null; row: number | null; column: string | null; message: string };
@@ -32,26 +32,6 @@ export default function SetupWorkbook() {
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState<"" | "preview" | "commit">("");
   const [err, setErr] = useState<string | null>(null);
-  const trackerInput = useRef<HTMLInputElement>(null);
-  const [conv, setConv] = useState<{ customer: string; events: number; tasks: number; users: number; products: number; grids: Record<string, number>; skipped?: string[] } | null>(null);
-  const [converting, setConverting] = useState(false);
-
-  /** A tracker-style workbook goes in; a Setup workbook comes out to review (people's e-mails) and then upload below. */
-  async function convertTracker(f: File) {
-    setConverting(true); setErr(null); setConv(null);
-    try {
-      const form = new FormData();
-      form.append("file", f);
-      const res = await rawFetch("/setup-workbook/from-tracker", { method: "POST", body: form });
-      if (!res.ok) {
-        const j = await res.json().catch(() => null) as { detail?: string } | null;
-        throw new ApiError(res.status, typeof j?.detail === "string" ? j.detail : "That file could not be converted.");
-      }
-      setConv(JSON.parse(decodeURIComponent(res.headers.get("X-Summary") ?? "{}")));
-      saveBlob(await res.blob(), `${f.name.replace(/\.[^.]+$/, "")}_setup.xlsx`);
-      toast.success("The setup workbook was downloaded. Check the Users sheet, then choose it above.");
-    } catch (e) { setErr(e instanceof Error ? e.message : "That file could not be converted."); } finally { setConverting(false); }
-  }
 
   async function run(kind: "preview" | "commit") {
     if (!file) return;
@@ -68,8 +48,8 @@ export default function SetupWorkbook() {
     <div className="space-y-5">
       <section className="rounded-card border-[1.5px] border-card-edge bg-lavender-soft p-5">
         <h2 className="text-h3 font-semibold text-primary">Set up everything from one Excel file</h2>
-        <p className="mt-1 text-body text-fg">Masters, users, the team, the working calendar, the project, milestones, tasks with owners and dates, and dependencies. Dates, notices, access and dashboards are calculated for you.</p>
-        <p className="mt-1 text-small text-fg-muted">People must already be in the system. A name or e-mail that is not a user is left unassigned (listed after the check), and the hierarchy and assignments can be set later from the project. A tracker workbook (a master sheet with Planned and Actual dates per product, such as the Tegra tracker) can be chosen as it is: it is converted for you.</p>
+        <p className="mt-1 text-body text-fg">Download the template, fill it in (a master sheet of events with Planned and Actual dates per product, plus the Blue Printing Signoff, Gap Tracker, E2E, UAT, Reports and Integration tabs), then upload it here. The customer, products, departments, locations and people are matched to what you already have; anything new is saved as a draft for you to approve.</p>
+        <p className="mt-1 text-small text-fg-muted">Dates, notices, access and dashboards are calculated for you. Set up the team and hierarchy afterwards from the project.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-small font-medium">Project name
             <input value={pname} onChange={(e) => setPname(e.target.value)} placeholder="e.g. KS Fashion ERP rollout" className="mt-1 h-10 w-full rounded-ctl border-[1.5px] border-line-strong bg-surface px-3 text-body font-normal outline-none focus:border-brand" />
@@ -82,22 +62,11 @@ export default function SetupWorkbook() {
           </label>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => void downloadFile("/setup-workbook/template", "WFX_Setup_Workbook_Template.xlsx").catch((e) => toast.error(e instanceof Error ? e.message : "Could not download"))}><Download className="size-4" aria-hidden />Download the template</Button>
+          <Button variant="secondary" onClick={() => void downloadFile("/setup-workbook/template", "WFX_Import_Template.xlsx").catch((e) => toast.error(e instanceof Error ? e.message : "Could not download"))}><Download className="size-4" aria-hidden />Download the template</Button>
           <input ref={input} type="file" accept=".xlsx,.xlsm" className="sr-only" aria-label="Choose the filled workbook" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
           <Button onClick={() => input.current?.click()}><Upload className="size-4" aria-hidden />{file ? "Choose another file" : "Choose your workbook"}</Button>
           {file && <span className="inline-flex items-center gap-1.5 text-small text-fg-muted"><FileSpreadsheet className="size-4" aria-hidden />{file.name}</span>}
         </div>
-      </section>
-
-      <section className="rounded-card border-[1.5px] border-card-edge bg-surface p-5 shadow-card">
-        <h3 className="text-body font-semibold">Have a tracker workbook instead?</h3>
-        <p className="mt-1 text-small text-fg-muted">A workbook with a master sheet (events down the side, a Planned and Actual date per product across the top) plus other tabs of lists. It is turned into a setup workbook for you to check; nothing is created yet.</p>
-        <input ref={trackerInput} type="file" accept=".xlsx,.xlsm" className="sr-only" aria-label="Choose a tracker workbook" onChange={(e) => { const f = e.target.files?.[0]; if (f) void convertTracker(f); e.target.value = ""; }} />
-        <Button variant="secondary" className="mt-3" disabled={converting} onClick={() => trackerInput.current?.click()}><FileSpreadsheet className="size-4" aria-hidden />{converting ? "Converting…" : "Convert a tracker workbook"}</Button>
-        {conv && (
-          <p className="mt-3 text-small text-fg" role="status">Converted: customer <b>{conv.customer}</b>, {conv.events} events and {conv.tasks} tasks, {conv.products} products, {conv.users} people, {Object.keys(conv.grids).length} detail grids ({Object.values(conv.grids).reduce((a, b) => a + b, 0)} rows).
-            {conv.skipped?.length ? ` Not placed (no free task): ${conv.skipped.join(", ")}.` : ""} Open the downloaded file, replace the placeholder e-mails on the Users sheet, then choose it with the button above.</p>
-        )}
       </section>
 
       {file && !done && (

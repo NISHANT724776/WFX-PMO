@@ -36,7 +36,7 @@ ALL = ("projects:create", "master:write", "imports:commit")  # it creates master
 
 @router.get("/template")
 def template(_: User = Depends(require(*ALL))):
-    return Response(svc.template_xlsx(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="WFX_Setup_Workbook_Template.xlsx"'})
+    return Response(svc.tracker_template_xlsx(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="WFX_Import_Template.xlsx"'})
 
 
 @router.post("/preview")

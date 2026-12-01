@@ -97,9 +97,9 @@ def test_full_setup_builds_everything_and_calculates(client, admin):
 
 
 def test_template_downloads_and_previews_clean(client, admin):
-    t = client.get(f"{API}/setup-workbook/template", headers=admin)
-    assert t.status_code == 200
-    r = _post(client, admin, "preview", t.content)
+    from app.modules.setup_workbook import service as svc
+
+    r = _post(client, admin, "preview", svc.template_xlsx())  # the multi-sheet setup layout still works for people who prepare it by hand
     assert r.status_code == 200
     rep = r.json()
     assert rep["can_commit"], rep["issues"][:5]
@@ -224,3 +224,19 @@ def test_one_tasks_sheet_creates_the_project_and_its_missing_masters(client, adm
     with SessionLocal() as db:
         assert db.scalar(select(Product.id).where(Product.name == "Brand New Product")) is not None
         assert db.scalar(select(Location.id).where(Location.name == "Brand New Site")) is not None
+
+
+def test_the_one_download_template_is_the_tracker_layout_and_imports_clean(client, admin):
+    t = client.get(f"{API}/setup-workbook/template", headers=admin)
+    assert t.status_code == 200 and "WFX_Import_Template" in t.headers["content-disposition"]
+    import io as _io
+
+    import openpyxl
+
+    names = openpyxl.load_workbook(_io.BytesIO(t.content)).sheetnames
+    assert names[0] == "Master Sheet" and "Gap Tracker" in names and "Integration" in names
+    r = _post(client, admin, "preview", t.content)
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    assert rep["can_commit"], (rep["blocking"], rep["issues"][:3])
+    assert rep["counts"]["tasks"] > 0 and rep["counts"]["grids"] == 6
