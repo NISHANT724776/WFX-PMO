@@ -22,7 +22,7 @@ export default function CloseTaskDialog({ projectId, task, onCancel, onConfirm }
   const [over, setOver] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const add = (list: FileList | File[]) => setFiles((f) => [...f, ...Array.from(list)].slice(0, 20));
+  const add = (list: FileList | File[]) => { const picked = Array.from(list); setFiles((f) => [...f, ...picked].slice(0, 20)); }; // copied at once: the browser empties a FileList when the input is reset
   const ready = remarks.trim().length >= 3 && (files.length > 0 || none);
 
   async function close() {
