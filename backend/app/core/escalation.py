@@ -317,6 +317,88 @@ def send_weekly_team_mail(db: Session, today: date, dry_run: bool = False) -> di
     return report
 
 
+# ------------------------------------------------------------------------------------------------ weekly: what was completed
+def send_weekly_completed(db: Session, today: date, dry_run: bool = False) -> dict:
+    """Once a week, tell the level above the people who did the work, and the notification users of each task, how many tasks and detail lines were completed in the last 7 days.
+    Nobody is told about their own completions. One notice per person, with a block per project."""
+    from datetime import timedelta
+
+    from app.models import TaskDetailRow, TaskDetailSheet
+
+    report: dict = {"as_of": today.isoformat(), "dry_run": dry_run, "notices": [], "completed": {"tasks": 0, "lines": 0}}
+    since = today - timedelta(days=7)
+    projects, _ = _projects(db, None)
+    per_user: dict[uuid.UUID, dict[uuid.UUID, dict]] = {}
+    names: dict[uuid.UUID, str] = {}
+
+    def name(uid: uuid.UUID) -> str:
+        if uid not in names:
+            u = db.get(User, uid)
+            names[uid] = u.full_name if u else "someone"
+        return names[uid]
+
+    for p in projects:
+        team = team_users(db, p)
+        lm = level_map(db, p, team)
+        levels = _levels(db, p, lm) if lm else []
+        done: list[tuple[str, str, set[uuid.UUID], set[uuid.UUID]]] = []  # (kind, title, who did it, who follows it)
+        for w in db.scalars(select(WorkItem).where(WorkItem.project_id == p.id, WorkItem.kind == "task", WorkItem.deleted_at.is_(None))):
+            on = w.actual_finish or (w.updated_at.date() if w.updated_at else None)
+            if w.status_category != "done" or on is None or not (since <= on <= today):
+                continue
+            who = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "responsible")))
+            if w.responsible_user_id:
+                who.add(w.responsible_user_id)
+            follow = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "notification")))
+            if w.notification_user_id:
+                follow.add(w.notification_user_id)
+            done.append(("task", w.title, who, follow))
+        for s, w in db.execute(select(TaskDetailSheet, WorkItem).join(WorkItem, WorkItem.id == TaskDetailSheet.work_item_id).where(WorkItem.project_id == p.id, WorkItem.deleted_at.is_(None))).all():
+            pcols = [c["key"] for c in (s.columns or []) if c.get("type") == "person"]
+            label = next((c["key"] for c in (s.columns or []) if c.get("type") in ("text", "longtext")), None)
+            follow = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "notification")))
+            for r in db.scalars(select(TaskDetailRow).where(TaskDetailRow.sheet_id == s.id)):
+                d = r.data or {}
+                if not d.get("_done") or not d.get("_done_on") or not (since.isoformat() <= str(d["_done_on"])[:10] <= today.isoformat()):
+                    continue
+                who = set()
+                for k in pcols:
+                    try:
+                        who.add(uuid.UUID(str(d.get(k) or "")))
+                    except ValueError:
+                        pass
+                done.append(("line", f"{w.title} › {d.get(label) or 'a line'}" if label else w.title, who, follow))
+        for kind, title, who, follow in done:
+            report["completed"]["tasks" if kind == "task" else "lines"] += 1
+            to = set(follow)
+            for h in who:
+                up = _next_up(db, p, h, lm, levels)
+                if up:
+                    to |= set(up[1])
+            for uid in to - who:
+                blk = per_user.setdefault(uid, {}).setdefault(p.id, {"project": p, "tasks": [], "lines": []})
+                blk["tasks" if kind == "task" else "lines"].append((title, ", ".join(sorted(name(x) for x in who)) or "someone"))
+    for uid, blocks in per_user.items():
+        u = db.get(User, uid)
+        if u is None or u.status != "ACTIVE":
+            continue
+        n_t = sum(len(b["tasks"]) for b in blocks.values())
+        n_l = sum(len(b["lines"]) for b in blocks.values())
+        lines = [f"Completed in the last 7 days, to {today.isoformat()}", ""]
+        for b in blocks.values():
+            p = b["project"]
+            lines.append(f"{p.code} · {p.name}: {len(b['tasks'])} task(s) and {len(b['lines'])} detail line(s) completed")
+            lines += [f"  - {t} (by {who})" for t, who in (b["tasks"] + b["lines"])[:12]]
+            if len(b["tasks"]) + len(b["lines"]) > 12:
+                lines.append(f"  … and {len(b['tasks']) + len(b['lines']) - 12} more")
+            lines.append("")
+        report["notices"].append({"to": u.full_name, "email": u.email, "tasks": n_t, "lines": n_l, "projects": len(blocks)})
+        if not dry_run:
+            first = next(iter(blocks.values()))["project"]
+            notify(db, u, "weekly", f"{n_t} task(s) and {n_l} detail line(s) completed this week", "\n".join(lines), f"/projects/{first.id}", first.id)
+    return report
+
+
 # ------------------------------------------------------------------------------------------------ 3-day and 5-day delay notices
 NOTICE_DAYS = (3, 5)
 

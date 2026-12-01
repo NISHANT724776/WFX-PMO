@@ -50,6 +50,12 @@ def tick(now: datetime | None = None) -> dict:
         with SessionLocal() as db:
             did["weekly_mail"] = len(send_weekly_team_mail(db, today)["mails"])
             db.commit()
+    if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("weekly_completed_last_run", today):  # who finished what last week, told to the level above and the notification users
+        from app.core.escalation import send_weekly_completed
+
+        with SessionLocal() as db:
+            did["completed_notices"] = len(send_weekly_completed(db, today)["notices"])
+            db.commit()
     if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("digest_last_run", today):
         with SessionLocal() as db:
             did["digest"] = len(send_weekly_digest(db, today)["digests"])

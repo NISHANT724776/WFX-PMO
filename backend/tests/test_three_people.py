@@ -608,3 +608,37 @@ def test_project_chat_for_the_team_with_mentions_and_an_admin_view_of_every_chat
     assert any(m["deleted"] and m["body"] == "No tag here" for m in thread["items"])
     assert [m["body"] for m in client.get(f"{API}/chats/search?q=totals", headers=w["g"]).json()["items"]] == ["@Vaibhav please look at the totals"]
     assert client.get(f"{API}/chats", headers=w["n"]).status_code == 403 and client.get(f"{API}/chats/{pid}", headers=w["n"]).status_code == 403
+
+
+def test_done_from_my_tasks_is_done_in_the_project_and_the_level_above_hears_weekly(client, admin):
+    from datetime import date
+
+    w = world(client, admin)
+    base = f"{API}/projects/{w['pid']}/work-items"
+    t = task(client, w, w["g"], "Ship the pack", responsible_user_ids=[w["vid"]], notification_user_ids=[w["gid"]])
+    cols = [{"key": "item", "label": "Item", "type": "text"}, {"key": "who", "label": "Who", "type": "person"}, {"key": "status", "label": "Status", "type": "select", "options": ["Open", "Done"]}]
+    assert client.put(f"{base}/{t['id']}/details", json={"title": "Lines", "columns": cols}, headers=w["g"]).status_code == 200
+    row = client.post(f"{base}/{t['id']}/details/rows", json={"data": {"item": "Check totals", "who": w["vid"], "status": "Open"}}, headers=w["g"]).json()
+    mine = client.get(f"{API}/my/detail-items", headers=w["v"]).json()
+    assert [r["item"] for r in mine["items"]] == ["Check totals"] and mine["items"][0]["project"]["name"]
+    # Vaibhav ticks the line and the task from My tasks
+    assert client.post(f"{API}/my/detail-items/{row['id']}/done", json={"done": True}, headers=w["v"]).status_code == 200
+    assert client.patch(f"{API}/projects/{w['pid']}/my-work/{t['id']}", json={"status": "done", "percent_complete": 100}, headers=w["v"]).status_code == 200
+    # the project shows both as done, with today's date
+    sheet = client.get(f"{base}/{t['id']}/details", headers=w["g"]).json()
+    line = sheet["rows"][0]["data"]
+    assert line["_done"] is True and line["status"] == "Done" and line["_done_on"] == date.today().isoformat()
+    item = client.get(f"{base}/{t['id']}", headers=w["g"]).json()
+    assert item["status_category"] == "done" and item["actual_finish"] == date.today().isoformat()
+    assert client.get(f"{API}/my/detail-items", headers=w["v"]).json()["items"] == []  # open ones only, by default
+    assert len(client.get(f"{API}/my/detail-items?include_done=true", headers=w["v"]).json()["items"]) == 1
+    # someone who is not on the line cannot tick it
+    assert client.post(f"{API}/my/detail-items/{row['id']}/done", json={"done": False}, headers=w["n"]).status_code == 403
+    # the weekly notice: Nishant (the level above Vaibhav) and Gaurav (notification user) are told; Vaibhav, who did it, is not
+    r = client.post(f"{API}/notifications/completed/run", json={"dry_run": False}, headers=admin)
+    assert r.status_code == 200, r.text
+    to = {x["to"]: x for x in r.json()["notices"]}
+    assert "Nishant" in to and "Gaurav" in to and "Vaibhav" not in to
+    assert to["Nishant"]["tasks"] == 1 and to["Nishant"]["lines"] == 1
+    assert any("completed this week" in n["title"] for n in notes(client, w["n"]))
+    assert not any("completed this week" in n["title"] for n in notes(client, w["v"]))

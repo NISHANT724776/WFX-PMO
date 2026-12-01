@@ -107,6 +107,16 @@ def digest_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(req
     return rep
 
 
+@router.post("/completed/run")
+def completed_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(require_account_type("admin"))):
+    """The weekly 'these many tasks were completed' notice to the level above and the notification users. dry_run lists who would get one."""
+    from app.core.escalation import send_weekly_completed
+
+    rep = send_weekly_completed(db, body.as_of or date.today(), dry_run=body.dry_run)
+    db.commit()
+    return rep
+
+
 @router.post("/weekly/run")
 def weekly_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(require_account_type("admin"))):
     """The per-person weekly mail (overdue, due next week, done last week). dry_run lists who would get one."""

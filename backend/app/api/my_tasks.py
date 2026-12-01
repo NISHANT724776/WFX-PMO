@@ -1,9 +1,10 @@
 """My tasks across every project I can open: what is mine, grouped by when it is due. Read-only; it reuses the plan's rules for 'mine' and 'late'."""
 import uuid
 from datetime import date, timedelta
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -85,8 +86,73 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
     return {"as_of": today.isoformat(), "counts": counts, "total": len(items), "items": items}
 
 
+DONE_WORDS = ("done", "complete", "completed", "closed", "approved", "signed off", "signed-off")
+OPEN_WORDS = ("in progress", "in_progress", "open", "pending", "not started", "planned")
+
+
+def _is_done(d: dict, st: Any) -> bool:
+    return bool(d.get("_done")) or str(st or "").strip().lower() in DONE_WORDS
+
+
+def _status_col(cols: list[dict]) -> dict | None:
+    return next((c for c in cols if c.get("type") == "select" and "status" in f"{c['key']} {c.get('label', '')}".lower()), None)
+
+
+def _done_date_col(cols: list[dict]) -> dict | None:
+    flagged = next((c for c in cols if c.get("type") == "date" and c.get("done_date")), None)
+    if flagged:
+        return flagged
+    return next((c for c in cols if c.get("type") == "date" and "actual" in f"{c['key']} {c.get('label', '')}".lower()
+                 and not any(x in f"{c['key']} {c.get('label', '')}".lower() for x in ("plan", "target", "due", "start", "revised"))), None)
+
+
+def set_line_done(cols: list[dict], data: dict, done: bool, today: date) -> dict:
+    """What a line looks like done (or open again): the tick, the day, a done status if the grid has a status column, and today in its completion date column."""
+    out = {"_done": True if done else None, "_done_on": today.isoformat() if done else None}
+    sc = _status_col(cols)
+    if sc is not None:
+        opts = [str(o) for o in (sc.get("options") or [])]
+        pick = next((o for o in opts if o.strip().lower() in DONE_WORDS), None) if done else next((o for o in opts if o.strip().lower() in OPEN_WORDS), None) or next((o for o in opts if o.strip().lower() not in DONE_WORDS), None)
+        if pick:
+            out[sc["key"]] = pick
+    dc = _done_date_col(cols)
+    if dc is not None and (not done or not data.get(dc["key"])):
+        out[dc["key"]] = today.isoformat() if done else None
+    return out
+
+
+class DoneIn(BaseModel):
+    done: bool = True
+
+
+@router.post("/detail-items/{row_id}/done")
+def tick_detail_item(row_id: uuid.UUID, body: DoneIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """Ticks a detail line done (or open again). It is the same line the project shows, so it is done there too, and the task's progress follows."""
+    from app.api.plan import project_or_404
+    from app.api.task_details import _after_row_change, _clean
+    from fastapi import HTTPException, status
+    from app.models import TaskDetailRow, TaskDetailSheet
+
+    r = db.get(TaskDetailRow, row_id)
+    s = db.get(TaskDetailSheet, r.sheet_id) if r is not None else None
+    w = db.get(WorkItem, s.work_item_id) if s is not None else None
+    if r is None or s is None or w is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Line not found")
+    project = project_or_404(db, user, w.project_id)
+    me = str(user.id)
+    pcols = [c["key"] for c in (s.columns or []) if c.get("type") == "person"]
+    if not (user.is_admin or any(str((r.data or {}).get(k) or "") == me for k in pcols)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This line is not assigned to you")
+    before = dict(r.data or {})
+    r.data = {**before, **_clean(s.columns, set_line_done(s.columns or [], before, body.done, date.today()))}
+    db.flush()
+    impact = _after_row_change(db, user, project, w, s, before, r.data, r.id)
+    db.commit()
+    return {"id": str(r.id), "done": body.done, "impact": impact}
+
+
 @router.get("/detail-items")
-def my_detail_items(db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+def my_detail_items(include_done: bool = False, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Rows of the detail grids where I am picked in a person column (open ones first, by planned date)."""
     from app.api.rollup import planned_key
     from app.models import TaskDetailRow, TaskDetailSheet
@@ -108,6 +174,7 @@ def my_detail_items(db: Session = Depends(get_db), user: User = Depends(require(
             if any(str(d.get(k) or "") == me for k in pcols):
                 st = d.get(skey) if skey else None
                 out.append({"row_id": str(r.id), "item": d.get(label) if label else None, "planned": d.get(pk) if pk else None, "status": st,
-                            "done": str(st or "").lower() in ("done", "complete", "completed", "closed"), "task_id": str(w.id), "task": w.title, "project": {"id": str(p.id), "code": p.code}})
+                            "done": _is_done(d, st), "done_on": d.get("_done_on"), "task_id": str(w.id), "task": w.title, "project": {"id": str(p.id), "code": p.code, "name": p.name}})
     out.sort(key=lambda x: (x["done"], x["planned"] or "9999"))
-    return {"items": out[:200], "open": sum(1 for x in out if not x["done"])}
+    shown = out if include_done else [x for x in out if not x["done"]]
+    return {"items": shown[:500], "open": sum(1 for x in out if not x["done"]), "done": sum(1 for x in out if x["done"])}
