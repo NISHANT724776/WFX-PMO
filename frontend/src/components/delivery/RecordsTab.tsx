@@ -47,6 +47,7 @@ export default function RecordsTab({ projectId, cfg, onChanged, preset }: { proj
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [q, setQ] = useState("");
   const [late, setLate] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [asOf, setAsOf] = useState(today());
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<{ kind: string; id: string | null; state?: State; initial?: Record<string, string> } | null>(null);
@@ -96,24 +97,39 @@ export default function RecordsTab({ projectId, cfg, onChanged, preset }: { proj
     await changed();
   }
 
+  const activeFilters = Object.values(filters).filter(Boolean).length + (late ? 1 : 0);
   return (
     <>
       <ErrorBox message={error} />
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3">
-        <Label text="Search"><Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Text, ID…" /></Label>
-        {cfg.filters.map((f) => (
-          <Label key={f.key} text={f.label}>
-            <Select value={filters[f.key] ?? ""} onChange={(e) => { setFilters((s) => ({ ...s, [f.key]: e.target.value })); setPage(1); }}>
-              <option value="">All</option>
-              {(facets[f.key] ?? []).map((o) => <option key={String(o.value)} value={o.value ?? "__none__"}>{(f.ref && o.value ? refs[f.ref]?.[o.value] : o.value) ?? "(blank)"} ({o.count})</option>)}
-            </Select>
-          </Label>
-        ))}
-        {hasDelay && <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => { setLate(e.target.checked); setPage(1); }} /> delayed only</label>}
-        {hasDelay && <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>}
-        <Label text="Show"><Select value={state} onChange={(e) => { setState(e.target.value as State); setPage(1); setPicked(new Set()); }}><option value="active">Active</option><option value="archived">Archived</option><option value="deleted">Trash</option></Select></Label>
-        {can("projects:write") && state === "active" && <Button onClick={() => setOpen({ kind: cfg.slug, id: null })}>New {cfg.singular}</Button>}
+      {/* search above the list; the other filters float beside it */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-60 flex-1 sm:max-w-md">
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Search text, ID…" aria-label={`Search ${cfg.label ?? "records"}`} className="h-10 w-full rounded-ctl border border-line bg-surface pl-9 pr-3 text-sm outline-none focus:border-brand" />
+        </div>
+        <Button variant={filtersOpen ? "primary" : "ghost"} onClick={() => setFiltersOpen((o) => !o)} aria-expanded={filtersOpen}>Filters{activeFilters ? ` (${activeFilters})` : ""}</Button>
+        {state !== "active" && <Badge tone="amber">{state === "archived" ? "Showing archived" : "Showing trash"}</Badge>}
+        <span className="ml-auto">{can("projects:write") && state === "active" && <Button onClick={() => setOpen({ kind: cfg.slug, id: null })}>New {cfg.singular}</Button>}</span>
       </div>
+      {filtersOpen && (
+        <BodyPortal>
+          <aside aria-label="Filters" className="fixed right-5 top-28 z-40 max-h-[75vh] w-72 space-y-3 overflow-y-auto rounded-card border-[1.5px] border-card-edge bg-elevated p-4 shadow-raised">
+            <div className="flex items-center justify-between"><h3 className="text-small font-semibold text-fg">Filters</h3><button type="button" onClick={() => setFiltersOpen(false)} aria-label="Close the filters" className="rounded px-1.5 text-lg leading-none text-fg-muted hover:bg-surface-2">×</button></div>
+            {cfg.filters.map((f) => (
+              <Label key={f.key} text={f.label}>
+                <Select value={filters[f.key] ?? ""} onChange={(e) => { setFilters((s) => ({ ...s, [f.key]: e.target.value })); setPage(1); }}>
+                  <option value="">All</option>
+                  {(facets[f.key] ?? []).map((o) => <option key={String(o.value)} value={o.value ?? "__none__"}>{(f.ref && o.value ? refs[f.ref]?.[o.value] : o.value) ?? "(blank)"} ({o.count})</option>)}
+                </Select>
+              </Label>
+            ))}
+            {hasDelay && <label className="flex items-center gap-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => { setLate(e.target.checked); setPage(1); }} />Delayed only</label>}
+            {hasDelay && <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>}
+            <Label text="Show"><Select value={state} onChange={(e) => { setState(e.target.value as State); setPage(1); setPicked(new Set()); }}><option value="active">Active</option><option value="archived">Archived</option><option value="deleted">Trash</option></Select></Label>
+            {activeFilters > 0 && <button type="button" onClick={() => { setFilters({}); setLate(false); setPage(1); }} className="text-small font-medium text-brand-fg hover:underline">Clear filters</button>}
+          </aside>
+        </BodyPortal>
+      )}
       {notice && <div role="status" className="mb-3 rounded-ctl border border-success/30 bg-success-soft px-3 py-2 text-sm text-success">{notice} <button className="ml-2 underline" onClick={() => setNotice(null)}>dismiss</button></div>}
       {can("projects:write") && picked.size > 0 && (
         <div className="mb-3 flex flex-wrap items-end gap-2 rounded-ctl border border-line bg-info-soft p-2 text-sm">

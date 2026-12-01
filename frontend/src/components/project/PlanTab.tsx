@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Empty, ErrorBox, Input, Label, Select, Loading } from "@/components/ui";
+import { Empty, ErrorBox, Input, Label, Select, Loading } from "@/components/ui";
 import { api, downloadFile, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt, today, type PlanLink, type Status, type WorkItem } from "@/lib/plan";
@@ -130,9 +130,6 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     return out;
   }, [res, phases]);
   useEffect(() => { itemsRef.current = res?.items ?? []; phasesRef.current = phases; }, [res, phases]);
-  const overdue = res?.items.filter((i) => i.is_overdue).length ?? 0;
-  const startLate = res?.items.filter((i) => i.is_start_delayed).length ?? 0;
-  const done = res?.items.filter((i) => i.is_closed).length ?? 0;
   const changed = async () => { await load(); onChanged(); };
   const softChanged = useCallback(() => setBump((n) => n + 1), []);
   useEffect(() => { if (!bump) return; const t = setTimeout(onChanged, 3000); return () => clearTimeout(t); }, [bump]); // eslint-disable-line react-hooks/exhaustive-deps -- the project header catches up without a reload of the plan
@@ -418,12 +415,6 @@ ${remarks}` : remarks });
           </DropdownMenu>
         </div>
       )}
-      {res && (
-        <p className="mb-3 text-sm text-fg-muted">
-          {res.total} items · <Badge tone="green">{done} done</Badge> <Badge tone={overdue ? "red" : "slate"}>{overdue} overdue</Badge> <Badge tone={startLate ? "amber" : "slate"}>{startLate} start delayed</Badge>
-          <span className="ml-2 text-xs text-fg-muted">as of {fmt(res.as_of)}, grace {res.grace_days} day(s)</span>
-        </p>
-      )}
       {!res ? <Loading /> : res.items.length === 0 && (view !== "Table" || phases.length === 0) ? <>{can("projects:write") && <QuickAddBar phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} onQuickCreate={quickCreate} />}<Empty>No plan items match. Import a project plan under Smart Import, or add a milestone (phase) from the Gantt view.</Empty></> : view === "Gantt" ? (
         <Gantt items={res.items} phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} links={links} asOf={asOf} canEdit={can("projects:write")} onOpen={setOpen} onReschedule={reschedule} onLink={link} onUnlink={unlink} onAdd={add} statuses={statuses} statusColors={statusColors} onPatch={can("projects:write") ? patch : undefined} onQuickCreate={can("projects:write") ? quickCreate : undefined} onRenamePhase={(id, name) => setPhaseDialog({ id, name })} />
       ) : view === "Workload" ? (
@@ -455,7 +446,7 @@ ${remarks}` : remarks });
                     {drafting && <DraftRow ctx={ctx} opt={opt} phaseId={g.id} afterId={adding.after} place={{ depth: 0, guides: [], last: true }} keepAdding onSaved={(w) => setAdding({ phase: g.id, parent: null, after: w.id })} onCancel={() => setAdding(null)} />}
                     {canWrite && !shut && g.id && (
                       <tr><td colSpan={COLS.length + 2} className="border-b border-line py-1 pl-3">
-                        <button type="button" onClick={() => (drafting ? (document.querySelector('input[aria-label="Write a task name"]') as HTMLInputElement | null)?.focus() : setAdding({ phase: g.id, parent: null, after: lastRoot }))} className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add task…</button>
+                        <button type="button" style={{ position: "sticky", left: 12 }} onClick={() => (drafting ? (document.querySelector('input[aria-label="Write a task name"]') as HTMLInputElement | null)?.focus() : setAdding({ phase: g.id, parent: null, after: lastRoot }))} className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add task…</button>
                       </td></tr>
                     )}
                     {mAdd?.after === g.id && g.id && <MilestoneDraft onSave={addMilestone} onCancel={() => setMAdd(null)} />}

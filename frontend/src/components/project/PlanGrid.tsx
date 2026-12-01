@@ -172,7 +172,7 @@ function TaskRowImpl({ w, place, ctx, opt, subCount, collapsed, onToggle, menuOp
   return (
     <tr className={cn("group border-b border-line/60 transition-colors hover:bg-surface-2/50", flash && "wfx-flash", isOver && "wfx-dragover")}
       onContextMenu={(e) => { e.preventDefault(); setMenu(w.id); }} onDragOver={dnd ? (e) => { e.preventDefault(); dnd.over(w.id); } : undefined} onDrop={dnd ? (e) => { e.preventDefault(); dnd.drop(w.id); } : undefined}>
-      <td className="sticky left-0 z-[1] h-11 min-w-[22rem] max-w-[30rem] bg-surface pr-2 group-hover:bg-surface-2">
+      <td className="sticky left-0 z-[1] h-11 w-[400px] min-w-[400px] max-w-[400px] overflow-hidden bg-surface pr-2 group-hover:bg-surface-2">
         <Guides place={place} />
         <div className="flex h-full items-center gap-1.5" style={{ paddingLeft: 8 + place.depth * STEP }}>
           {edit && onSelect ? <input type="checkbox" aria-label={`Select ${w.title}`} checked={!!sel} onChange={() => onSelect(w.id)} className={cn("size-4 shrink-0 cursor-pointer accent-[var(--brand)] transition-opacity", sel || anySel ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} /> : null}
@@ -272,7 +272,7 @@ export function DraftRow({ ctx, opt, phaseId, parentId, afterId, place, onSaved,
   };
   return (
     <tr className="wfx-draft border-b border-brand/40 bg-brand-soft/30">
-      <td className="sticky left-0 z-[1] h-12 min-w-[22rem] bg-brand-soft/60 pr-2">
+      <td className="sticky left-0 z-[1] h-12 w-[400px] min-w-[400px] max-w-[400px] overflow-hidden bg-brand-soft/60 pr-2">
         <Guides place={place} />
         <div className="flex h-full items-center gap-1.5" style={{ paddingLeft: 8 + place.depth * STEP + 26 }}>
           <span className="grid size-5 shrink-0 place-items-center rounded-full border border-line-strong" aria-hidden="true" />
@@ -370,7 +370,7 @@ export function MilestoneRow({ id, name, shut, stat, ctx, onToggle, acts, menuOp
   return (
     <tr className={cn("group border-y border-line bg-surface-2", isOver && "wfx-dragover")} onContextMenu={acts ? (e) => { e.preventDefault(); setMenu(key); } : undefined}
       onDragOver={dnd && id ? (e) => { e.preventDefault(); dnd.over(id); } : undefined} onDrop={dnd && id ? (e) => { e.preventDefault(); dnd.drop(id); } : undefined}>
-      <td className="sticky left-0 z-[1] h-12 min-w-[22rem] border-l-4 border-l-brand bg-surface-2 pr-2">
+      <td className="sticky left-0 z-[1] h-12 w-[400px] min-w-[400px] max-w-[400px] overflow-hidden border-l-4 border-l-brand bg-surface-2 pr-2">
         <div className="flex h-full items-center gap-1.5 pl-2">
           {dnd && id && canEdit ? <span draggable aria-label="Drag to move this milestone" title="Drag to move this milestone" onDragStart={(e) => { const tr = (e.currentTarget as HTMLElement).closest("tr"); if (tr) e.dataTransfer.setDragImage(tr, 24, 16); e.dataTransfer.effectAllowed = "move"; dnd.start(id); }} onDragEnd={dnd.end} className="grid size-5 shrink-0 cursor-grab place-items-center rounded text-fg-subtle opacity-0 transition-opacity active:cursor-grabbing group-hover:opacity-100"><GripVertical className="size-4" aria-hidden="true" /></span> : <span className="size-5 shrink-0" />}
           <button type="button" onClick={onToggle} aria-expanded={!shut} aria-label={`${shut ? "Expand" : "Collapse"} ${name}`} className="flex min-w-0 items-center gap-1 rounded-md px-1 font-semibold transition-colors hover:bg-surface-3">

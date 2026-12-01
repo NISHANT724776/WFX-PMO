@@ -94,7 +94,7 @@ export default function HierarchyAdmin() {
 
       {open && (
         <Dialog open onOpenChange={(o) => { if (!o) setOpen(null); }}>
-          <DialogContent title={open.name} description="The team from the top down. Click a person to fold or unfold the people under them. A late task is escalated to the level directly above." className="max-h-[92vh] max-w-[min(96vw,72rem)] overflow-y-auto">
+          <DialogContent title={open.name} description="The team from the top down. Everyone on the same level sits together. Click a level to fold the levels under it. A late task is escalated to the level directly above." className="max-h-[92vh] max-w-[min(96vw,72rem)] overflow-y-auto">
             <HierarchyTree levels={open.levels} />
           </DialogContent>
         </Dialog>
