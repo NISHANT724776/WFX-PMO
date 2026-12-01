@@ -19,8 +19,9 @@ export type GridCtx = {
   patch: (id: string, body: Record<string, unknown>) => Promise<WorkItem | null>;
   create: (body: Record<string, unknown>) => Promise<WorkItem | null>;
   copy: (id: string) => void; remove: (w: WorkItem) => void;
-  openTask: (id: string) => void; openDetails: (id: string) => void; copyLink: (id: string) => void; openSubTasks: (id: string) => void; addSubTask: (id: string) => void; openAssign: (id: string) => void; openAttach: (id: string) => void;
+  openTask: (id: string) => void; openDetails: (id: string) => void; copyLink: (id: string) => void; openAssign: (id: string) => void; openAttach: (id: string) => void;
   revise: (w: WorkItem) => void;
+  required?: readonly string[]; // the columns the plan view makes mandatory for a new task
 };
 export type Place = { depth: number; guides: boolean[]; last: boolean };
 export type Dnd = { start: (id: string) => void; over: (id: string) => void; drop: (id: string) => void; end: () => void };
@@ -176,15 +177,12 @@ function TaskRowImpl({ w, place, ctx, opt, subCount, collapsed, onToggle, menuOp
         <div className="flex h-full items-center gap-1.5" style={{ paddingLeft: 8 + place.depth * STEP }}>
           {edit && onSelect ? <input type="checkbox" aria-label={`Select ${w.title}`} checked={!!sel} onChange={() => onSelect(w.id)} className={cn("size-4 shrink-0 cursor-pointer accent-[var(--brand)] transition-opacity", sel || anySel ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} /> : null}
           {dnd && edit ? <span draggable aria-label="Drag to reorder" title="Drag to reorder" onDragStart={(e) => { const tr = (e.currentTarget as HTMLElement).closest("tr"); if (tr) e.dataTransfer.setDragImage(tr, 24, 16); e.dataTransfer.effectAllowed = "move"; dnd.start(w.id); }} onDragEnd={dnd.end} className="grid size-5 shrink-0 cursor-grab place-items-center rounded text-fg-subtle opacity-0 transition-opacity active:cursor-grabbing group-hover:opacity-100"><GripVertical className="size-4" aria-hidden="true" /></span> : <span className="size-5 shrink-0" />}
-          {onToggle ? <button type="button" aria-label={collapsed ? "Expand sub-tasks" : "Collapse sub-tasks"} aria-expanded={!collapsed} onClick={() => onToggle(w.id)} className="grid size-5 shrink-0 place-items-center rounded text-fg-muted transition-colors hover:bg-surface-2"><ChevronRight className={cn("size-4 transition-transform duration-200", !collapsed && "rotate-90")} aria-hidden="true" /></button> : <span className="size-5 shrink-0" />}
           <button type="button" disabled={!edit} aria-label={w.is_closed ? "Mark as not started" : "Mark as done"} aria-pressed={w.is_closed} onClick={toggleDone} className={cn("grid size-5 shrink-0 place-items-center rounded-full border transition-colors", w.is_closed ? "wfx-check border-success bg-success text-white" : "border-line-strong text-transparent hover:border-success hover:text-success/60", !edit && "cursor-default")} key={String(w.is_closed)}><Check className="size-3.5" aria-hidden="true" /></button>
           <span className={cn("min-w-0 flex-1 truncate text-sm", w.is_closed && "text-fg-muted line-through decoration-fg-subtle/60", w.kind === "milestone" && "font-semibold")}>
             {w.kind === "milestone" && "◆ "}<TextCell value={w.title} disabled={!edit} label={`Task name of ${w.title}`} onSave={(v) => ctx.patch(w.id, { title: v })} />
           </span>
-          {subCount > 0 && <button type="button" onClick={() => onToggle?.(w.id)} title={`${subCount} sub-task${subCount === 1 ? "" : "s"}`} aria-label={`View ${subCount} sub-tasks`} className="flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold text-brand-fg transition-colors hover:bg-brand-soft">{subCount}<GitBranch className="size-3.5" aria-hidden="true" /></button>}
           {!!w.attachment_count && <button type="button" onClick={() => ctx.openAttach(w.id)} title={`${w.attachment_count} attachment${w.attachment_count === 1 ? "" : "s"}`} aria-label={`View ${w.attachment_count} attachments`} className="flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold text-fg-muted transition-colors hover:bg-surface-2">{w.attachment_count}<Paperclip className="size-3.5" aria-hidden="true" /></button>}
           {w.is_overdue && <span className="shrink-0 rounded-full bg-danger-soft px-1.5 text-[10px] font-semibold text-danger">{w.days_late}d late</span>}
-          {edit && <button type="button" onClick={() => ctx.addSubTask(w.id)} title="Add a sub task" aria-label={`Add a sub task under ${w.title}`} className="grid size-6 shrink-0 place-items-center rounded-md text-fg-muted opacity-0 transition-[opacity,background-color,color] hover:bg-brand-soft hover:text-brand-fg focus-visible:opacity-100 group-hover:opacity-100"><Plus className="size-4" aria-hidden="true" /></button>}
           <button type="button" onClick={() => ctx.openDetails(w.id)} title={w.detail_rows ? `Details (${w.detail_rows} rows)` : "Open the detailed view of this task"} className={cn("flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs transition-[opacity,background-color,color] hover:bg-brand-soft hover:text-brand-fg focus-visible:opacity-100", w.detail_rows ? "text-brand-fg" : "text-fg-muted opacity-0 group-hover:opacity-100")}><LayoutGrid className="size-3.5" aria-hidden="true" /><span className="sr-only">Details</span>{w.detail_rows ? <span className="tabular-nums">{w.detail_rows}</span> : null}</button>
         </div>
       </td>
@@ -213,6 +211,8 @@ export function DraftRow({ ctx, opt, phaseId, parentId, afterId, place, onSaved,
     if (busy) { setAgain(true); return; }
     if (!v.title.trim()) { setErr("Write a task name"); titleRef.current?.focus(); return; }
     if (v.start && v.end && v.end < v.start) { setErr("The end date is before the start date"); return; }
+    const need = (ctx.required ?? []).filter((k) => ctx.cols.includes(k) && ({ Product: !v.product_id, Owner: !v.party, Responsible: !resp.length, "Notification user": !watch.length, Location: !locs.length, Mode: !v.mode, Planned: !v.start || !v.end } as Record<string, boolean>)[k]);
+    if (need.length) { setErr(`Fill in: ${need.join(", ")}`); return; }
     setBusy(true); setErr(null);
     const body: Record<string, unknown> = { title: v.title.trim(), kind: "task", status: v.status, ...(phaseId ? { phase_id: phaseId } : {}), ...(parentId ? { parent_id: parentId } : {}), ...(afterId ? { after_id: afterId } : {}) };
     if (v.product_id) body.product_id = v.product_id;
@@ -290,7 +290,7 @@ export function DraftRow({ ctx, opt, phaseId, parentId, afterId, place, onSaved,
   );
 }
 
-export function GridHead({ cols, onMove, onReset, custom }: { cols: readonly string[]; onMove?: (from: string, to: string) => void; onReset?: () => void; custom?: boolean }) {
+export function GridHead({ cols, onMove, onReset, custom, required = [] }: { cols: readonly string[]; required?: readonly string[]; onMove?: (from: string, to: string) => void; onReset?: () => void; custom?: boolean }) {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   return (
@@ -299,7 +299,7 @@ export function GridHead({ cols, onMove, onReset, custom }: { cols: readonly str
         {cols.map((c) => (
           <th key={c} draggable={!!onMove} title={onMove ? "Drag to move this column" : undefined} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDrag(c); }} onDragEnd={() => { setDrag(null); setOver(null); }}
             onDragOver={onMove ? (e) => { e.preventDefault(); setOver(c); } : undefined} onDrop={onMove ? (e) => { e.preventDefault(); if (drag && drag !== c) onMove(drag, c); setDrag(null); setOver(null); } : undefined}
-            style={{ width: PX[c] }} className={cn("px-1 text-left font-medium transition-colors", W[c], onMove && "cursor-grab select-none hover:text-fg", drag === c && "opacity-40", over === c && drag !== c && "shadow-[inset_2px_0_0_var(--brand)]")}>{c}</th>
+            style={{ width: PX[c] }} className={cn("px-1 text-left font-medium transition-colors", W[c], onMove && "cursor-grab select-none hover:text-fg", drag === c && "opacity-40", over === c && drag !== c && "shadow-[inset_2px_0_0_var(--brand)]")}>{c}{required.includes(c) && <span className="text-danger" title="Mandatory when a task is added"> *</span>}</th>
         ))}
         <th style={{ width: 44 }} className="sticky right-0 z-[3] bg-surface-2 text-right font-normal normal-case">{custom && onReset && <button type="button" onClick={onReset} title="Back to the standard column order" className="px-1 text-caption text-fg-muted hover:text-fg">reset</button>}</th></tr>
     </thead>

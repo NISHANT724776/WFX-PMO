@@ -93,3 +93,33 @@ def test_tracker_attach_only_keeps_the_plan(client, admin):
     g = client.get(f"{base}/work-items/{t['id']}/details", headers=admin).json()
     assert g["title"] == "Blue Printing Signoff" and len(g["rows"]) == 5
     assert client.get(f"{base}/work-items/{other['id']}/details", headers=admin).json()["exists"] is False
+
+
+def test_views_master_who_configures_what_and_required_columns(client, admin):
+    from tests.test_task_grid import _user
+    plan = {"kind": "plan", "name": "Lean plan", "is_default": True, "columns": [{"key": "Status", "label": "Status", "visible": True, "required": True}, {"key": "Remarks", "label": "Remarks", "visible": False}]}
+    r = client.post(f"{API}/views", json=plan, headers=admin)
+    assert r.status_code == 201, r.text
+    assert client.post(f"{API}/views", json={**plan, "name": "Bad cols", "columns": [{"key": "Nope", "label": "x"}]}, headers=admin).status_code == 422
+    assert client.post(f"{API}/views", json=plan, headers=admin).status_code == 409
+    # a developer may make detail views but not plan views
+    _user(client, admin, "dev.views@x.example", "developer")
+    dev = _login(client, "dev.views@x.example")
+    assert client.post(f"{API}/views", json=plan | {"name": "Mine"}, headers=dev).status_code == 403
+    d = client.post(f"{API}/views", json={"kind": "detail", "name": "Sign-off", "columns": [{"key": "item", "label": "Item", "type": "text", "required": True}, {"key": "note", "label": "Note", "type": "text", "visible": False}]}, headers=dev)
+    assert d.status_code == 201, d.text
+    assert client.get(f"{API}/views?kind=plan", headers=dev).json()["can_plan"] is False
+    # the project uses the default plan view until a manager picks another
+    p = _project(client, admin, "vw1")[0]
+    pv = client.get(f"{API}/projects/{p['id']}/plan-view", headers=admin).json()
+    assert pv["view"]["name"] == "Lean plan"
+    # applying a detail view sets the grid: required and hidden carry over, other columns stay hidden
+    t = _task(client, admin, p, "Prepare")
+    ap = client.post(f"{API}/projects/{p['id']}/work-items/{t['id']}/details/apply-view", json={"view_id": d.json()["id"]}, headers=admin)
+    assert ap.status_code == 200, ap.text
+    cols = {c["key"]: c for c in ap.json()["columns"]}
+    assert cols["item"].get("required") and cols["note"].get("hidden") and cols["status"].get("hidden")
+    base = f"{API}/projects/{p['id']}/work-items/{t['id']}/details/rows"
+    assert client.post(base, json={"data": {"note": "x"}}, headers=admin).status_code == 422
+    assert client.post(base, json={"data": {"item": "Blueprint", "note": "x"}}, headers=admin).status_code == 201
+    assert client.post(base, json={"data": {}}, headers=admin).status_code == 201  # a blank line to type into still works

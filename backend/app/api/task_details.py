@@ -34,6 +34,8 @@ class ColumnIn(BaseModel):
     label: str = Field(min_length=1, max_length=80)
     type: str = "text"
     options: Optional[list[str]] = Field(None, max_length=40)
+    required: Optional[bool] = None  # a line cannot be added without it
+    hidden: Optional[bool] = None  # kept (and its values kept) but not shown
     done_date: Optional[bool] = None  # a date column that is filled with today when a line is ticked done (any name will do)
 
 
@@ -133,6 +135,7 @@ def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session 
         if c.type not in TYPES:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown column type '{c.type}'")
         cols.append({"key": c.key, "label": c.label.strip(), "type": c.type, **({"options": [o.strip() for o in c.options if o.strip()]} if c.type == "select" and c.options else {}),
+                     **({"required": True} if c.required else {}), **({"hidden": True} if c.hidden else {}),
                      **({"done_date": True} if c.done_date and c.type == "date" and not any(x.get("done_date") for x in cols) else {})})
     s = _ensure(db, project_id, w)
     old_title, old_labels = s.title, [c["label"] for c in (s.columns or [])]
@@ -266,6 +269,29 @@ def _after_row_change(db: Session, user: User, project, w: WorkItem, s: TaskDeta
     return None
 
 
+class ApplyView(BaseModel):
+    view_id: uuid.UUID
+
+
+@router.post("/{project_id}/work-items/{wid}/details/apply-view")
+def apply_view(project_id: uuid.UUID, wid: uuid.UUID, body: ApplyView, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+    """Sets this task's grid columns from a detail view of the Views master. Columns the view does not name stay (hidden), so no values are lost."""
+    from app.models import ViewDef
+
+    _, w = _guard(db, user, project_id, wid, True)
+    v = db.get(ViewDef, body.view_id)
+    if v is None or v.kind != "detail":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "View not found")
+    s = _ensure(db, project_id, w)
+    cols = [{k: x[k] for k in ("key", "label", "type", "options", "done_date") if x.get(k) not in (None, False)} | ({"required": True} if x.get("required") else {}) | ({} if x.get("visible", True) else {"hidden": True}) for x in (v.columns or [])]
+    names = {c["key"] for c in cols}
+    cols += [{**c, "hidden": True} for c in (s.columns or []) if c["key"] not in names]
+    s.columns = cols
+    write_audit(db, user, "update", "task_detail_sheet", w.id, after={"project_id": str(project_id), "work_item_id": str(w.id), "task": w.title, "view": v.name}, project_id=project_id)
+    db.commit()
+    return _sheet_out(s, _rows(db, s))
+
+
 @router.post("/{project_id}/work-items/{wid}/details/rows", status_code=status.HTTP_201_CREATED)
 def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
     project, w = _guard(db, user, project_id, wid, True)
@@ -279,7 +305,12 @@ def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = De
             if r.sort_order > ref.sort_order:
                 r.sort_order += 1
         order = ref.sort_order + 1
-    r = TaskDetailRow(sheet_id=s.id, sort_order=order, data=_clean(s.columns, body.data))
+    data = _clean(s.columns, body.data)
+    if body.data:  # a line that comes with values (the Add task form) must have every required column; an empty row is still a blank line to type into
+        missing = [c["label"] for c in (s.columns or []) if c.get("required") and data.get(c["key"]) in (None, "")]
+        if missing:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Fill in: " + ", ".join(missing))
+    r = TaskDetailRow(sheet_id=s.id, sort_order=order, data=data)
     db.add(r)
     db.flush()
     impact = _after_row_change(db, user, project, w, s, {}, r.data or {}, r.id)

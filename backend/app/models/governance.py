@@ -180,6 +180,18 @@ class TaskDetailSheet(IdMixin, TimestampMixin, Base):
     columns: Mapped[list] = mapped_column(JSON, default=list)  # [{key,label,type: text|date|select|number|longtext,options?}]
 
 
+class ViewDef(IdMixin, TimestampMixin, Base):
+    """The Views master. A saved set of columns for the plan's task view (kind 'plan') or for a task's detailed view (kind 'detail'): which columns show, and which must be filled."""
+
+    __tablename__ = "view_defs"
+    kind: Mapped[str] = mapped_column(String(8), index=True)  # plan | detail
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(300))
+    columns: Mapped[list] = mapped_column(JSON, default=list)  # [{key, label, type, options?, visible: bool, required: bool}]
+    is_default: Mapped[bool] = mapped_column(default=False)  # the plan view projects use unless they pick another; the detail view new task grids start from
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
 class TaskDetailRow(IdMixin, TimestampMixin, Base):
     __tablename__ = "task_detail_rows"
     sheet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("task_detail_sheets.id", ondelete="CASCADE"), index=True)

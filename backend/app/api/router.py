@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.api import drafts, project_versions, setup_approval, chat, project_log, setup_workbook, reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
+from app.api import views, drafts, project_versions, setup_approval, chat, project_log, setup_workbook, reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
 from app.api.crud import build_crud
 from app.core.deps import internal_only, project_gate
 from fastapi import Depends
@@ -44,6 +44,8 @@ api.include_router(projects.router, prefix="/projects", dependencies=[Depends(pr
 api.include_router(dashboards.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["dashboards"])
 api.include_router(builder.router, tags=["dashboard-builder"])
 api.include_router(plan.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["plan"])
+api.include_router(views.router, prefix="/views", tags=["views"])
+api.include_router(views.project_router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["views"])
 api.include_router(task_details.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["task details"])
 api.include_router(pending.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["pending"])
 api.include_router(records.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["records"])

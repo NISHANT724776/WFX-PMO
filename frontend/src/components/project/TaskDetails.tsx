@@ -8,10 +8,11 @@ import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import LogPanel from "./LogPanel";
+import { ViewDialog, type View } from "@/components/masters/ViewsPage";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
-type Col = { key: string; label: string; type: "text" | "longtext" | "date" | "number" | "select" | "person"; options?: string[]; done_date?: boolean };
+type Col = { key: string; label: string; type: "text" | "longtext" | "date" | "number" | "select" | "person"; options?: string[]; done_date?: boolean; required?: boolean; hidden?: boolean };
 type Person = { id: string; name: string };
 type Val = string | number | null | undefined;
 type DRow = { id: string; data: Record<string, Val> };
@@ -81,6 +82,8 @@ function Designer({ sheet, onCancel, onSave }: { sheet: Sheet; onCancel: () => v
             <select value={c.type} aria-label="Column type" onChange={(e) => upd(i, { type: e.target.value as Col["type"] })} className={field}>{TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select>
             {c.type === "date" && <label className="flex items-center gap-1 text-caption text-fg-muted" title="When a line is ticked done, this column is filled with today's date"><input type="radio" name="done_date" checked={!!c.done_date} onChange={() => setCols((cs) => cs.map((x, j) => ({ ...x, done_date: j === i })))} className="accent-[var(--brand)]" />Filled on completion</label>}
             {c.type === "select" && <input aria-label="Choices, separated by commas" placeholder="Choices, separated by commas" value={(c.options ?? []).join(", ")} onChange={(e) => upd(i, { options: e.target.value.split(",").map((x) => x.trimStart()) })} className={cn(field, "min-w-64 flex-1")} />}
+            <label className="flex items-center gap-1 text-caption text-fg-muted" title="Show this column in the grid"><input type="checkbox" checked={!c.hidden} onChange={(e) => upd(i, { hidden: !e.target.checked, ...(e.target.checked ? {} : { required: false }) })} className="size-4 accent-[var(--brand)]" />Show</label>
+            <label className="flex items-center gap-1 text-caption text-fg-muted" title="A task line cannot be added without it"><input type="checkbox" checked={!!c.required} disabled={!!c.hidden} onChange={(e) => upd(i, { required: e.target.checked })} className="size-4 accent-[var(--brand)] disabled:opacity-40" />Mandatory</label>
             <button type="button" aria-label={`Remove ${c.label}`} onClick={() => setCols((cs) => cs.filter((_, j) => j !== i))} disabled={cols.length === 1} className="grid size-7 place-items-center rounded text-danger hover:bg-danger-soft disabled:opacity-30"><Trash2 className="size-4" /></button>
           </li>
         ))}
@@ -91,6 +94,40 @@ function Designer({ sheet, onCancel, onSave }: { sheet: Sheet; onCancel: () => v
           <Button size="sm" loading={busy} onClick={async () => { setBusy(true); try { await onSave(title.trim() || "Details", cols.map((c) => ({ ...c, label: c.label.trim() || "Column", options: c.type === "select" ? (c.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined }))); } finally { setBusy(false); } }}>Save columns</Button></span>
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------ add a task line, with every column the view shows */
+function AddTaskDialog({ cols, people, onClose, onAdd }: { cols: Col[]; people: Person[]; onClose: () => void; onAdd: (data: Record<string, Val>) => Promise<void> }) {
+  const [v, setV] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const missing = cols.filter((c) => c.required && !(v[c.key] ?? "").trim());
+  const field = "h-9 w-full rounded-ctl border border-line bg-surface px-2 text-small outline-none focus:border-brand";
+  async function submit() {
+    if (missing.length) { setErr(`Fill in: ${missing.map((c) => c.label).join(", ")}`); return; }
+    setBusy(true); setErr(null);
+    const data: Record<string, Val> = {};
+    cols.forEach((c) => { const x = (v[c.key] ?? "").trim(); if (x) data[c.key] = c.type === "number" ? Number(x) : x; });
+    try { await onAdd(data); } catch (e) { setErr(e instanceof Error ? e.message : "Could not add the task"); setBusy(false); }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+      <DialogContent title="Add task" description="A new line in this task's detailed view. Fields marked * are mandatory." className="max-h-[90vh] max-w-xl overflow-y-auto">
+        <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3">
+          {cols.map((c, i) => (
+            <label key={c.key} className="block text-small font-medium">{c.label}{c.required && <span className="text-danger"> *</span>}
+              {c.type === "longtext" ? <textarea autoFocus={i === 0} rows={3} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className="mt-1 w-full rounded-ctl border border-line bg-surface px-2 py-1.5 text-small outline-none focus:border-brand" />
+                : c.type === "select" ? <select autoFocus={i === 0} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className={cn(field, "mt-1")}><option value="">—</option>{(c.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
+                : c.type === "person" ? <select autoFocus={i === 0} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className={cn(field, "mt-1")}><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                : <input autoFocus={i === 0} type={c.type === "date" ? "date" : c.type === "number" ? "number" : "text"} value={v[c.key] ?? ""} onChange={(e) => setV({ ...v, [c.key]: e.target.value })} className={cn(field, "mt-1")} />}
+            </label>
+          ))}
+          {err && <p role="alert" className="text-small text-danger">{err}</p>}
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Add task</Button></div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -117,6 +154,19 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   useEffect(() => { void load(); }, [load]);
 
   const [people, setPeople] = useState<Person[]>([]);
+  const vcols = useMemo(() => (sheet?.columns ?? []).filter((c) => !c.hidden), [sheet]); // columns a view has switched off stay in the data but out of sight
+  const [adding, setAdding] = useState(false);
+  const [views, setViews] = useState<View[]>([]);
+  const [saveView, setSaveView] = useState(false);
+  useEffect(() => { if (canWrite) api<{ items: View[] }>("/views?kind=detail").then((r) => setViews(r.items)).catch(() => {}); }, [canWrite]);
+  async function applyView(id: string) {
+    if (!id) return;
+    try { setSheet(await api<Sheet>(`${base}/apply-view`, { method: "POST", body: { view_id: id } })); toast.success("View applied."); void onChanged(); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not apply the view"); }
+  }
+  async function addTask(data: Record<string, Val>) {
+    const r = await api<DRow>(`${base}/rows`, { method: "POST", body: { data } });
+    setSheet((s) => (s ? { ...s, exists: true, rows: [...s.rows, r] } : s)); setAdding(false); toast.success("Task added."); void onChanged();
+  }
   useEffect(() => { api<{ items: { id: string; full_name: string }[] }>(`/projects/${projectId}/team`).then((r) => setPeople(r.items.map((m) => ({ id: m.id, name: m.full_name })))).catch(() => {}); }, [projectId]);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [moreFilters, setMoreFilters] = useState(false);
@@ -221,7 +271,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   function exportCsv() {
     if (!sheet) return;
     const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-    const body = [sheet.columns.map((c) => esc(c.label)).join(","), ...sheet.rows.map((r) => sheet.columns.map((c) => esc(r.data[c.key] == null ? "" : String(r.data[c.key]))).join(","))].join("\r\n");
+    const body = [vcols.map((c) => esc(c.label)).join(","), ...sheet.rows.map((r) => vcols.map((c) => esc(r.data[c.key] == null ? "" : String(r.data[c.key]))).join(","))].join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + body], { type: "text/csv;charset=utf-8" })); a.download = `${task.title.replace(/[^\w.-]+/g, "_")}.csv`; a.click(); URL.revokeObjectURL(a.href);
   }
 
@@ -251,7 +301,10 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                 <label className="flex cursor-pointer items-center gap-1.5 text-small text-fg-muted"><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} className="size-4 accent-[var(--brand)]" />Hide done</label>
               </>); })()}
             <span className="ml-auto flex items-center gap-1">
+              {canWrite && <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" />Add task</Button>}
+              {canWrite && views.length > 0 && <select aria-label="Apply a view" value="" onChange={(e) => void applyView(e.target.value)} className="h-8 max-w-40 rounded-ctl border border-line bg-surface px-2 text-small text-fg outline-none focus:border-brand"><option value="">View…</option>{views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}
               {canWrite && <Button variant="secondary" size="sm" onClick={() => setDesign((d) => !d)}><Settings2 className="size-4" />Columns</Button>}
+              {canWrite && sheet && <Button variant="secondary" size="sm" onClick={() => setSaveView(true)} title="Keep these columns as a view in the Views master">Save as view</Button>}
               {!customerView && <Button variant="secondary" size="sm" onClick={() => setShowHist((h) => !h)} aria-pressed={showHist}><History className="size-4" />{showHist ? "Back to the grid" : "History"}</Button>}
               <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!sheet?.rows.length}><Download className="size-4" />Export</Button>
               <button type="button" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} className="grid size-8 place-items-center rounded-md text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">{full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
@@ -286,7 +339,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
               <table data-colorder="off" className="w-full min-w-max border-separate border-spacing-0 text-small">
                 <thead className="sticky top-0 z-[4] bg-surface-2 text-[11px] uppercase tracking-wider text-fg-muted shadow-[0_1px_0_var(--line)]">
                   <tr><th className="sticky left-0 z-[5] w-14 min-w-14 border-b border-r border-line bg-surface-2 py-3 pl-3 text-left font-semibold">#</th>
-                    {sheet.columns.map((c, ci) => <th key={c.key} className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH[c.type], ci === 0 && "sticky left-14 z-[5] shadow-[1px_0_0_var(--line)]", c.type === "number" && "text-right")}>{c.label}</th>)}
+                    {vcols.map((c, ci) => <th key={c.key} className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH[c.type], ci === 0 && "sticky left-14 z-[5] shadow-[1px_0_0_var(--line)]", c.type === "number" && "text-right")}>{c.label}{c.required && <span className="text-danger" title="Mandatory"> *</span>}</th>)}
                     {!flow.actual && <th className={cn("border-b border-r border-line/60 bg-surface-2 px-3 py-3 text-left font-semibold", WIDTH.date)}>Actual date</th>}
                     <th className="w-10 border-b border-line bg-surface-2" /></tr>
                 </thead>
@@ -300,23 +353,25 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
                           {(canWrite || mineRow(r)) && <button type="button" onClick={() => tick(r)} aria-pressed={isDone(r)} aria-label={isDone(r) ? `Mark line ${i + 1} as not done` : `Mark line ${i + 1} as done`} title={isDone(r) ? `Done${r.data._done_on ? ` on ${fmt(String(r.data._done_on))}` : ""}: click to reopen` : "Mark done and fill today's date"} className={cn("grid size-5 shrink-0 place-items-center rounded-full border transition-colors", isDone(r) ? "border-success bg-success text-white" : "border-line-strong text-transparent hover:border-success hover:text-success")}><Check className="size-3" aria-hidden="true" /></button>}
                           {i + 1}</span>
                       </td>
-                      {sheet.columns.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis && !(mineRow(r) && c.type !== "person")} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}
+                      {vcols.map((c, ci) => <td key={c.key} className={cn("border-b border-r border-line/50 px-2 py-1.5", ci === 0 && "sticky left-14 z-[2] bg-inherit font-medium shadow-[1px_0_0_var(--line)]")}><Cell col={c} people={people} value={r.data[c.key]} disabled={dis && !(mineRow(r) && c.type !== "person")} autoFocus={fresh === r.id && c.key === sheet.columns[0].key} onSave={(v) => void save(r, c.key, v)} /></td>)}
                       {!flow.actual && <td className="border-b border-r border-line/50 px-2 py-1.5"><Cell col={DONE_COL} people={people} value={r.data._done_on} disabled={dis && !mineRow(r)} onSave={(v) => void save(r, "_done_on", v)} /></td>}
                       <td className="border-b border-line/60 pr-2 text-right">{canWrite && <button type="button" onClick={() => void remove(r)} aria-label="Delete this row" className="grid size-7 place-items-center rounded-md text-fg-muted opacity-0 transition-opacity hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"><Trash2 className="size-4" /></button>}</td>
                     </tr>
                   ))}
                   {canWrite && (
-                    <tr><td colSpan={sheet.columns.length + 3} className="py-1 pl-3">
+                    <tr><td colSpan={vcols.length + 3} className="py-1 pl-3">
                       <button type="button" onClick={() => void add()} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add row…</button>
                     </td></tr>
                   )}
-                  {sheet.rows.length === 0 && !canWrite && <tr><td colSpan={sheet.columns.length + 3} className="p-8 text-center text-fg-muted">Nothing here yet.</td></tr>}
+                  {sheet.rows.length === 0 && !canWrite && <tr><td colSpan={vcols.length + 3} className="p-8 text-center text-fg-muted">Nothing here yet.</td></tr>}
                 </tbody>
               </table>
             )}
           </div>
           {sheet && !sheet.exists && sheet.rows.length === 0 && canWrite && <p className="mt-2 flex items-center gap-1 text-caption text-fg-muted">This task has no detail grid yet. Add a row to start one, or use Columns to design it.</p>}
         </div>
+        {adding && <AddTaskDialog cols={vcols} people={people} onClose={() => setAdding(false)} onAdd={addTask} />}
+        {saveView && sheet && <ViewDialog draft={{ id: null, kind: "detail", name: "", description: "", is_default: false, columns: sheet.columns.map((c) => ({ key: c.key, label: c.label, type: c.type, options: c.options, visible: !c.hidden, required: !!c.required })) }} onClose={() => setSaveView(false)} onSaved={async (n, v) => { setSaveView(false); setViews((x) => [...x, v]); toast.success(`${n} saved in the Views master.`); }} />}
       </DialogContent>
     </Dialog>
   );

@@ -12,18 +12,22 @@ import Calendar from "./Calendar";
 import Gantt, { QuickAddBar, type AddRequest, type QuickCreate } from "./Gantt";
 import WorkItemDrawer, { type Prefill } from "./WorkItemDrawer";
 import CloseTaskDialog from "./CloseTaskDialog";
-import { COLS, DraftRow, tableMin, GridHead, MilestoneDraft, MilestoneRow, SubGuides, TaskRow, flatten, summarise, useOptions, type Dnd, type GridCtx, type Loc, type Member, type MStat } from "./PlanGrid";
+import { COLS, DraftRow, tableMin, GridHead, MilestoneDraft, MilestoneRow, TaskRow, flatten, summarise, useOptions, type Dnd, type GridCtx, type Loc, type Member, type MStat } from "./PlanGrid";
 import { DetailsDialog } from "./TaskDetails";
 import Board from "./Board";
 import Workload from "./Workload";
 import { BulkBar } from "./BulkBar";
-import { AssignDialog, AttachmentsDialog, MilestoneDialog, ReviseDialog, SubTasksDialog } from "./TaskDialogs";
+import { AssignDialog, AttachmentsDialog, MilestoneDialog, ReviseDialog } from "./TaskDialogs";
 import { Button } from "@/components/ui/button";
 import { Columns3, Download, Plus } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/navigation";
 
 type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number; can_revise?: boolean };
 const VIEWS = ["Table", "Board", "Gantt", "Calendar", "Workload"] as const;
+
+type PView = { id: string; name: string; is_default?: boolean; columns: { key: string; visible: boolean; required: boolean }[] };
+const NO_COUNTS = new Map<string, number>();
+const NO_TASKS = new Set<string>();
 
 export default function PlanTab({ projectId, products, onChanged, initialView = "Table", hideViews = false }: { projectId: string; products: Row[]; onChanged: () => void; initialView?: (typeof VIEWS)[number]; hideViews?: boolean }) {
   const { can } = useAuth();
@@ -54,7 +58,14 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [views, setViews] = useState<SavedView[]>([]);
   const [viewName, setViewName] = useState<string | null>(null); // a name being typed to save the current filters
   const [hiddenCols, setHiddenCols] = useState<string[]>([]); // columns this person has switched off (kept per login)
-  const shownCols = useMemo(() => cols.filter((c) => !hiddenCols.includes(c)), [cols, hiddenCols]);
+  const [pview, setPview] = useState<{ view: PView | null; chosen: string | null; can_choose: boolean } | null>(null);
+  const [planViews, setPlanViews] = useState<PView[]>([]);
+  const loadPview = useCallback(() => { api<{ view: PView | null; chosen: string | null; can_choose: boolean }>(`/projects/${projectId}/plan-view`).then(setPview).catch(() => {}); }, [projectId]);
+  useEffect(() => { loadPview(); }, [loadPview]);
+  useEffect(() => { if (pview?.can_choose) api<{ items: PView[] }>("/views?kind=plan").then((r) => setPlanViews(r.items)).catch(() => {}); }, [pview?.can_choose]);
+  const offByView = useMemo(() => new Set((pview?.view?.columns ?? []).filter((c) => !c.visible).map((c) => c.key)), [pview]);
+  const required = useMemo(() => (pview?.view?.columns ?? []).filter((c) => c.visible && c.required).map((c) => c.key), [pview]);
+  const shownCols = useMemo(() => cols.filter((c) => !hiddenCols.includes(c) && !offByView.has(c)), [cols, hiddenCols, offByView]);
   const [mAdd, setMAdd] = useState<null | { before: string | null; after: string | null }>(null);
   const [mDlg, setMDlg] = useState<null | { kind: "rename" | "delete"; id: string }>(null);
   const [dragPhase, setDragPhase] = useState<string | null>(null);
@@ -70,6 +81,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [overId, setOverId] = useState<string | null>(null);
   const [bump, setBump] = useState(0);
   const toast = useToast();
+  async function choosePview(id: string) { try { setPview(await api(`/projects/${projectId}/plan-view`, { method: "PUT", body: { view_id: id || null } })); toast.success("Plan view changed."); } catch (e) { toast.err(e instanceof Error ? e.message : "Could not change the view"); } }
   const prodKey = products.map((x) => String(x.id)).join(",");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableProducts = useMemo(() => products, [prodKey]); // the page hands over a new list on every refresh; the rows should not redraw for that
@@ -113,7 +125,6 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     if (loose.length) out.push(mk("none", null, "(no phase)", loose));
     return out;
   }, [res, phases]);
-  const counts = useMemo(() => { const m = new Map<string, number>(); (res?.items ?? []).forEach((w) => { if (w.parent_id) m.set(w.parent_id, (m.get(w.parent_id) ?? 0) + 1); }); return m; }, [res]);
   useEffect(() => { itemsRef.current = res?.items ?? []; phasesRef.current = phases; }, [res, phases]);
   const overdue = res?.items.filter((i) => i.is_overdue).length ?? 0;
   const startLate = res?.items.filter((i) => i.is_start_delayed).length ?? 0;
@@ -257,23 +268,13 @@ ${remarks}` : remarks });
     catch (e) { setDel(null); toast.err(e instanceof Error ? e.message : "Could not delete"); }
   }
   const canWrite = can("projects:write");
-  const toggleTask = useCallback((id: string) => setOpenTasks((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }), []);
-  const shutTasks = useMemo(() => new Set((res?.items ?? []).map((x) => x.id).filter((id) => !openTasks.has(id))), [res, openTasks]);
-  const addSubTask = useCallback((id: string) => {
-    const all = itemsRef.current;
-    const kids = all.filter((x) => x.parent_id === id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-    setOpenTasks((s) => new Set(s).add(id));
-    setAdding({ phase: all.find((x) => x.id === id)?.phase_id ?? null, parent: id, after: kids[kids.length - 1]?.id ?? id });
-  }, []);
   const ctx: GridCtx = useMemo(() => ({
-    cols: shownCols, projectId, products: stableProducts, team, locations, statuses, canWrite, canRevise: !!res?.can_revise,
+    cols: shownCols, required, projectId, products: stableProducts, team, locations, statuses, canWrite, canRevise: !!res?.can_revise,
     patch: gridPatch, create: gridCreate, copy: (id) => { void gridCopy(id); }, remove: setDel, // eslint-disable-line react-hooks/refs -- gridPatch reads the items ref only when a cell is edited, never while drawing
     openTask: (id) => setOpen(id), copyLink, openDetails: (id) => setDlg({ kind: "details", id }),
-    openSubTasks: (id) => setDlg({ kind: "subs", id }),
-    addSubTask, // eslint-disable-line react-hooks/refs -- only called from a click, never while drawing
     openAssign: (id) => setDlg({ kind: "assign", id }), openAttach: (id) => setDlg({ kind: "attach", id }),
     revise: (w) => setDlg({ kind: "revise", id: w.id }),
-  }), [shownCols, projectId, stableProducts, team, locations, statuses, canWrite, res?.can_revise, gridPatch, gridCreate, gridCopy, addSubTask, copyLink]);
+  }), [shownCols, projectId, stableProducts, team, locations, statuses, canWrite, res?.can_revise, gridPatch, gridCreate, gridCopy, copyLink, required]);
   const opt = useOptions(ctx);
   const dnd: Dnd = useMemo(() => ({
     start: (id) => { dragRef.current = id; setDragId(id); }, over: (id) => setOverId(id), end: () => { dragRef.current = null; setDragId(null); setOverId(null); },
@@ -376,6 +377,11 @@ ${remarks}` : remarks });
         {views.length > 0 && viewName === null && <Button variant="ghost" size="sm" onClick={() => { const n = views.slice(0, -1); setViews(n); api("/prefs/plan.views", { method: "PUT", body: { value: n } }).catch(() => {}); }} title={`Remove "${views[views.length - 1].name}"`}>Remove last view</Button>}
         <Label text="Search"><Input data-plan-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task…" title="Press / to search" /></Label>
         <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
+        {pview?.can_choose && planViews.length > 0 && <label className="flex items-center gap-1.5 text-small text-fg-muted">View
+          <select aria-label="Plan view" value={pview.chosen ?? ""} onChange={(e) => void choosePview(e.target.value)} className="h-9 max-w-48 rounded-ctl border border-line bg-surface px-2 text-small text-fg outline-none focus:border-brand">
+            <option value="">{planViews.find((v) => v.is_default)?.name ? `Default (${planViews.find((v) => v.is_default)?.name})` : "All columns"}</option>
+            {planViews.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select></label>}
         {canWrite && view === "Table" && <Button variant="secondary" onClick={() => setMAdd({ before: null, after: null })}><Plus className="size-4" aria-hidden="true" />Add milestone</Button>}
         {view === "Table" && (
           <span className="flex gap-1">
@@ -390,7 +396,7 @@ ${remarks}` : remarks });
             <DropdownMenuContent align="start" className="w-60">
               <DropdownMenuLabel>Show these columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {cols.map((c) => <DropdownMenuCheckboxItem key={c} checked={!hiddenCols.includes(c)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => toggleCol(c)}>{c}</DropdownMenuCheckboxItem>)}
+              {cols.filter((c) => !offByView.has(c)).map((c) => <DropdownMenuCheckboxItem key={c} checked={!hiddenCols.includes(c)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => toggleCol(c)}>{c}</DropdownMenuCheckboxItem>)}
               {hiddenCols.length > 0 && <><DropdownMenuSeparator /><button type="button" onClick={resetCols} className="w-full rounded-ctl px-2.5 py-1.5 text-left text-small text-brand-fg hover:bg-brand-soft">Show all and reset the order</button></>}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -413,12 +419,12 @@ ${remarks}` : remarks });
       ) : (
         <div className="overflow-x-auto rounded-card border border-line">
           <table className="wfx-plain w-full table-fixed border-collapse text-sm" style={{ minWidth: tableMin(shownCols) }}>
-            <GridHead cols={shownCols} onMove={canWrite ? moveCol : undefined} onReset={resetCols} custom={cols.join() !== [...COLS].join() || hiddenCols.length > 0} />
+            <GridHead required={required} cols={shownCols} onMove={canWrite ? moveCol : undefined} onReset={resetCols} custom={cols.join() !== [...COLS].join() || hiddenCols.length > 0} />
             <tbody>
               {groups.map((g, gi) => {
                 const shut = openGroups ? !openGroups.has(g.key) : gi !== 0;
-                const roots = g.items.filter((w) => !w.parent_id || !g.items.some((x) => x.id === w.parent_id)).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-                const rows = shut ? [] : flatten([...g.items].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)), counts, shutTasks, canWrite);
+                const roots = [...g.items].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+                const rows = shut ? [] : flatten([...g.items].map((w) => ({ ...w, parent_id: null })).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)), NO_COUNTS, NO_TASKS, false);
                 const drafting = !shut && adding && adding.phase === g.id && !adding.parent;
                 const toggle = () => setOpenGroups((s) => { const n = new Set(s ?? (groups[0] ? [groups[0].key] : [])); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; });
                 const lastRoot = roots[roots.length - 1]?.id ?? null;
@@ -429,16 +435,7 @@ ${remarks}` : remarks });
                     {mAdd?.before === g.id && g.id && <MilestoneDraft onSave={addMilestone} onCancel={() => setMAdd(null)} />}
                     <MilestoneRow id={g.id} name={g.name} shut={shut} stat={g.stat} ctx={ctx} onToggle={toggle} acts={acts} menuOpen={menu === `m:${g.id}`} setMenu={setMenu} canEdit={canWrite}
                       dnd={canWrite && g.id ? phaseDnd : undefined} isOver={!!g.id && overPhase === g.id && dragPhase !== g.id} />
-                    {rows.map((f) => f.add ? (
-                      adding?.parent === f.w.id
-                        ? <DraftRow key={`add:${f.w.id}`} ctx={ctx} opt={opt} phaseId={f.w.phase_id} parentId={f.w.id} afterId={adding.after} place={f.place} keepAdding onSaved={(w) => setAdding({ phase: f.w.phase_id, parent: f.w.id, after: w.id })} onCancel={() => setAdding(null)} />
-                        : <tr key={`add:${f.w.id}`} className="border-b border-line/40"><td colSpan={COLS.length + 2} className="relative h-9 p-0">
-                            <SubGuides place={f.place} />
-                            <button type="button" onClick={() => { const kids = g.items.filter((x) => x.parent_id === f.w.id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); setAdding({ phase: f.w.phase_id, parent: f.w.id, after: kids[kids.length - 1]?.id ?? f.w.id }); }}
-                              style={{ marginLeft: 8 + f.place.depth * 22 + 26 }} className="mt-1 inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-muted transition-colors hover:bg-brand-soft hover:text-brand-fg"><Plus className="size-3.5" aria-hidden="true" />Add sub task…</button>
-                          </td></tr>
-                    ) : (
-                      <TaskRow key={f.w.id} w={f.w} place={f.place} subCount={f.subCount} ctx={ctx} opt={opt} collapsed={shutTasks.has(f.w.id)} onToggle={toggleTask} sel={selected.has(f.w.id)} anySel={selected.size > 0} onSelect={toggleSelect}
+                    {rows.map((f) => (                      <TaskRow key={f.w.id} w={f.w} place={f.place} subCount={0} ctx={ctx} opt={opt} collapsed={false} sel={selected.has(f.w.id)} anySel={selected.size > 0} onSelect={toggleSelect}
                         menuOpen={menu === f.w.id} setMenu={setMenu} dnd={canWrite ? dnd : undefined} isOver={overId === f.w.id && dragId !== f.w.id} flash={flash === f.w.id} />
                     ))}
                     {drafting && <DraftRow ctx={ctx} opt={opt} phaseId={g.id} afterId={adding.after} place={{ depth: 0, guides: [], last: true }} keepAdding onSaved={(w) => setAdding({ phase: g.id, parent: null, after: w.id })} onCancel={() => setAdding(null)} />}
@@ -467,10 +464,9 @@ ${remarks}` : remarks });
       {open && <WorkItemDrawer projectId={projectId} itemId={open === "new" ? null : open} prefill={open === "new" ? prefill : undefined} phases={phases} products={products} onClose={() => setOpen(null)} onChanged={changed} onOpen={(id) => setOpen(id)} />}
       {dlg?.kind === "assign" && <AssignDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
       {dlg?.kind === "details" && <DetailsDialog projectId={projectId} task={{ id: dlg.id, title: taskOf(dlg.id).title, milestone: res?.items.find((x) => x.id === dlg.id)?.phase_name }} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
-      {closing && <CloseTaskDialog projectId={projectId} task={{ id: closing.id, title: itemsRef.current.find((x) => x.id === closing.id)?.title ?? "Task" }} onCancel={() => setClosing(null)} onConfirm={closeTask} />}
+      {closing && <CloseTaskDialog projectId={projectId} task={{ id: closing.id, title: res?.items.find((x) => x.id === closing.id)?.title ?? "Task" }} onCancel={() => setClosing(null)} onConfirm={closeTask} />}
       {dlg?.kind === "attach" && <AttachmentsDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
       {dlg?.kind === "revise" && res?.items.find((x) => x.id === dlg.id) && <ReviseDialog task={res.items.find((x) => x.id === dlg.id)!} onClose={() => setDlg(null)} onApply={(st, fi, why) => reschedule(res.items.find((x) => x.id === dlg.id)!, st, fi, why)} />}
-      {dlg?.kind === "subs" && <SubTasksDialog key={dlg.id} ctx={ctx} opt={opt} rootId={dlg.id} rootTitle={taskOf(dlg.id).title} rootPhaseId={res?.items.find((x) => x.id === dlg.id)?.phase_id} startAdding={dlg.add} onClose={() => setDlg(null)} onReload={reloadItems} onSelfChanged={softChanged} />}
       {mDlg?.kind === "rename" && <MilestoneDialog name={String(phases.find((x) => String(x.id) === mDlg.id)?.name ?? "")} onClose={() => setMDlg(null)} onSave={(n) => renameMilestone(mDlg.id, n)} />}
       {mDlg?.kind === "delete" && (() => { const g = groups.find((x) => x.id === mDlg.id); return (
         <ConfirmDialog title="Delete this milestone?" confirmLabel="Delete milestone" danger reasonLabel="" minReason={0} onCancel={() => setMDlg(null)} onConfirm={deleteMilestone}>
