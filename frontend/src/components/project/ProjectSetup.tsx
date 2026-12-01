@@ -83,7 +83,7 @@ export default function ProjectSetup({ projectId, onChanged }: { projectId: stri
   if (!s) return <div className="space-y-3"><Skeleton className="h-32 w-full" /><Skeleton className="h-48 w-full" /></div>;
 
   const mastersLeft = KINDS.reduce((n, [k]) => n + s.masters[k].length, 0);
-  const steps = [mastersLeft === 0, s.people.length === 0, !!s.owner && !!s.team, s.tasks.unassigned === 0, !!s.customer && !s.customer.email_missing];
+  const steps = [mastersLeft === 0, s.people.length === 0, !!s.owner && !s.people.some((p) => p.id === s.owner!.id) && !!s.team, s.tasks.unassigned === 0, !!s.customer && !s.customer.email_missing];
   const doneCount = steps.filter(Boolean).length;
   const everyone = [...(opts.people ?? [])];
 

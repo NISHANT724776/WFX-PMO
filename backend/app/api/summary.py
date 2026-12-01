@@ -196,7 +196,12 @@ def setup_health(project_id: uuid.UUID, db: Session = Depends(get_db), user: Use
         if pid_ not in on_team and (uu := db.get(User, pid_)) is not None and uu.status == "ACTIVE":
             on_team[pid_] = uu
     blind = [u for u in on_team.values() if u.account_type not in ("admin", "customer") and (a := accessible_project_ids(db, u)) is not None and project_id not in a]
+    from app.api.setup_approval import setup as _setup
+
+    sa = _setup(project_id, db, user)
+    waiting = sum(len(v) for v in sa["masters"].values()) + len(sa["people"])  # drafts from an upload that nobody has approved or mapped yet
     checks = [
+        {"key": "drafts", "ok": waiting == 0, "label": "Approve the masters and people", "detail": f"{waiting} draft{'s' if waiting != 1 else ''} from the upload {'are' if waiting != 1 else 'is'} waiting to be approved or mapped onto existing records." if waiting else "All approved", "fix": "setup", "count": waiting},
         {"key": "access", "ok": not blind, "label": "People who cannot open the project", "detail": (", ".join(u.full_name for u in blind[:5]) + (f" and {len(blind) - 5} more" if len(blind) > 5 else "") + ": they are on the team or have tasks here but the project does not appear for them.") if blind else "Everyone on the team can open it", "fix": "access", "count": len(blind)},
         {"key": "owner", "ok": p.manager_id is not None, "label": "Project owner", "detail": "Delay notices and date approvals go to the owner." if p.manager_id is None else "Set", "fix": "edit"},
         {"key": "team", "ok": p.team_id is not None, "label": "Project team", "detail": "Pick the hierarchy team so people get access and escalations know who is above whom." if p.team_id is None else "Linked", "fix": "edit"},
