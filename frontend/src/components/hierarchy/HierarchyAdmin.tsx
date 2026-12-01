@@ -20,8 +20,6 @@ type Person = { id: string; full_name: string; email: string; designation: strin
 type TeamLevel = { id?: string; name: string; members: Person[]; reports?: Record<string, string | null> };
 type Team = { id: string; name: string; description: string | null; levels: { id: string; name: string; position: number; members: Person[] }[]; member_count: number; project_count: number };
 type Draft = { id: string | null; name: string; description: string; levels: TeamLevel[] };
-type Step = { id: string | null; name: string; description: string; response_hours: number | ""; hierarchy_level_id: string | null };
-type Admin = { escalation_levels: { id: string; name: string; description: string | null; response_hours: number | null; hierarchy_level_id: string | null }[] };
 
 const SUGGESTED = ["Management", "Project Manager", "Assistant Project Manager", "Team"];
 const blankDraft = (): Draft => ({ id: null, name: "", description: "", levels: SUGGESTED.map((name) => ({ name, members: [] })) });
@@ -38,29 +36,15 @@ export default function HierarchyAdmin() {
   const [edit, setEdit] = useState<Draft | null>(null);
   const [del, setDel] = useState<Team | null>(null);
   const [open, setOpen] = useState<Team | null>(null);
-  const [steps, setSteps] = useState<Step[] | null>(null);
-  const [stepsBase, setStepsBase] = useState("");
-  const [busySteps, setBusySteps] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setErr(null);
-      const [t, a] = await Promise.all([api<{ items: Team[] }>("/hierarchy/teams"), api<Admin>("/hierarchy")]);
-      setTeams(t.items);
-      const st = a.escalation_levels.map((s) => ({ id: s.id, name: s.name, description: s.description ?? "", response_hours: s.response_hours ?? ("" as const), hierarchy_level_id: s.hierarchy_level_id }));
-      setSteps(st); setStepsBase(JSON.stringify(st));
+      setTeams((await api<{ items: Team[] }>("/hierarchy/teams")).items);
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the hierarchy"); }
   }, []);
   useEffect(() => { if (canRead) { void load(); api<Page<Person>>("/users?size=200").then((r) => setPeople(r.items.filter((p) => p.status !== "DEACTIVATED" && p.status !== "SUSPENDED"))).catch(() => {}); } }, [canRead, load]);
 
-  async function saveSteps() {
-    if (!steps) return;
-    setBusySteps(true);
-    try {
-      await api("/hierarchy/escalation-levels", { method: "PUT", body: { levels: steps.map((s) => ({ id: s.id, name: s.name.trim(), description: s.description || null, response_hours: s.response_hours === "" ? null : Number(s.response_hours), hierarchy_level_id: s.hierarchy_level_id })) } });
-      toast.success("Escalation levels saved."); await load();
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); } finally { setBusySteps(false); }
-  }
   async function remove() {
     if (!del) return;
     await api(`/hierarchy/teams/${del.id}`, { method: "DELETE" });
@@ -105,23 +89,6 @@ export default function HierarchyAdmin() {
             )}
           </section>
 
-          {steps && (
-            <section aria-labelledby="h-esc">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div><h2 id="h-esc" className="text-h4 font-semibold">Escalation levels</h2><p className="text-small text-fg-muted">The steps of every project&rsquo;s escalation matrix and how fast each must answer. A new project fills them from its team, from the level just above the bottom upwards.</p></div>
-                {canEdit && <div className="flex gap-2"><Button variant="secondary" size="sm" onClick={() => setSteps([...steps, { id: null, name: `L${steps.length + 1}`, description: "", response_hours: 24, hierarchy_level_id: null }])}><Plus className="size-4" aria-hidden="true" />Add step</Button><Button size="sm" disabled={JSON.stringify(steps) === stepsBase} loading={busySteps} onClick={() => void saveSteps()}>Save steps</Button></div>}
-              </div>
-              <ol className="grid gap-2 md:grid-cols-3">
-                {steps.map((s, i) => (
-                  <li key={s.id ?? `n${i}`} className="rounded-card border border-line bg-surface p-3">
-                    <div className="flex items-center gap-2"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-warning-soft text-caption font-semibold text-warning">{i + 1}</span><Input aria-label={`Name of escalation level ${i + 1}`} disabled={!canEdit} value={s.name} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                      {canEdit && <button type="button" aria-label={`Remove ${s.name || "step"}`} onClick={() => setSteps(steps.filter((_, j) => j !== i))} className="rounded p-1 text-danger hover:bg-danger-soft"><Trash2 className="size-4" /></button>}</div>
-                    <label className="mt-2 block text-caption text-fg-muted">Respond within (hours)<Input type="number" min={1} disabled={!canEdit} value={s.response_hours} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, response_hours: e.target.value === "" ? "" : Number(e.target.value) } : x)))} /></label>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
         </div>
       )}
 

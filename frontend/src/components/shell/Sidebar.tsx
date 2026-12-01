@@ -81,9 +81,10 @@ function NavList({ path, compact, onNavigate }: { path: string; compact: boolean
 
 export function Brand({ compact }: { compact?: boolean }) {
   return (
-    <Link href="/" aria-label="WFX PMO home" className="flex h-16 shrink-0 items-center gap-3 px-4 focus-visible:outline-none focus-visible:shadow-glow">
-      <span className="brand-gradient grid size-9 shrink-0 place-items-center rounded-ctl text-body font-bold text-brand-on shadow-card">W</span>
-      {!compact && <span className="whitespace-nowrap text-h4 font-semibold tracking-tight text-fg">WFX PMO</span>}
+    <Link href="/" aria-label="WFX Flow home" className="flex h-16 shrink-0 items-center gap-2.5 px-4 focus-visible:outline-none focus-visible:shadow-glow">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/wfx-flow-mark.png" alt="" width={46} height={28} className={compact ? "h-6 w-auto" : "h-7 w-auto shrink-0"} />
+      {!compact && <span className="whitespace-nowrap text-h4 font-semibold tracking-tight text-fg">WFX <span className="text-[#06b6c4]">Flow</span><span className="ml-1.5 text-caption font-medium text-fg-subtle">PMO</span></span>}
     </Link>
   );
 }

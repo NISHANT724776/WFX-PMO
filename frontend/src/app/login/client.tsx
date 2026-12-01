@@ -103,13 +103,13 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to your WFX PMO workspace." banner={reason ? <Notice tone={reason.tone}>{reason.text}</Notice> : undefined}
+    <AuthShell title="Welcome back" subtitle="Sign in to continue to your WFX Flow workspace." banner={reason ? <Notice tone={reason.tone}>{reason.text}</Notice> : undefined}
       footer={<span>Trouble signing in? Ask your administrator, or use <Link href="/forgot-password" className="font-medium text-brand-fg hover:underline">forgot password</Link>.</span>}>
       <form onSubmit={submit} noValidate className="space-y-4">
         <div className={shaking ? "animate-shake space-y-4" : "space-y-4"}>
           {error && <Notice tone="danger">{error}</Notice>}
           <FormField label="Email" error={emailErr} required>
-            <EmailInput autoFocus value={email} onChange={(e) => { setEmail(e.target.value); setEmailErr(null); }} onBlur={() => { if (email) { const v = emailField("Email").safeParse(email); setEmailErr(v.success ? null : v.error.issues[0].message); } }} placeholder="you@company.com" />
+            <EmailInput autoFocus autoComplete="username" value={email} onChange={(e) => { setEmail(e.target.value); setEmailErr(null); }} onBlur={() => { if (email) { const v = emailField("Email").safeParse(email); setEmailErr(v.success ? null : v.error.issues[0].message); } }} placeholder="you@company.com" />
           </FormField>
           <FormField label="Password" required>
             <div className="relative">
@@ -126,7 +126,7 @@ export default function LoginPage() {
           <Checkbox label="Remember this device" checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
           <Link href="/forgot-password" className="text-small font-medium text-brand-fg hover:underline">Forgot password?</Link>
         </div>
-        <Button type="submit" size="lg" variant="gradient" className="w-full" loading={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
+        <Button type="submit" size="lg" variant="gradient" className="w-full transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-pop active:translate-y-0 active:scale-[0.99]" loading={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
         {remember && <p className="text-caption text-fg-subtle">Only tick this on a device you trust. You stay signed in for up to 7 days.</p>}
       </form>
     </AuthShell>

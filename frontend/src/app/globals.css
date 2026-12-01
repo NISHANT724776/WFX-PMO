@@ -371,3 +371,48 @@ th.col-drop-right { box-shadow: inset -3px 0 0 var(--brand); }
 .org-tree ul ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 26px; border-left: 2px solid var(--line-strong); animation: org-line 0.5s ease both; }
 @keyframes org-line { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .org-tree li::before, .org-tree li::after, .org-tree ul ul::before { animation: none; } }
+
+/* WFX Flow sign-in: slow light, flowing lines, a floating emblem. Transform and opacity only, and all of it stops for people who ask for less motion. */
+.auth-hero { background: #060a1d; }
+.auth-bg { background: radial-gradient(120% 90% at 18% 0%, #1c2170 0%, transparent 55%), radial-gradient(90% 80% at 100% 100%, #0b4a86 0%, transparent 62%), linear-gradient(160deg, #070c28, #0b1240 55%, #07163a); }
+.auth-layer { transition: transform 0.35s ease-out; }
+.auth-blob { filter: blur(110px); animation: auth-drift-a 22s ease-in-out infinite; will-change: transform; }
+.auth-blob-b { animation-name: auth-drift-b; animation-duration: 26s; }
+.auth-blob-c { animation-duration: 30s; animation-direction: reverse; }
+.auth-flowline { animation: auth-dash 30s linear infinite; }
+.auth-twinkle { animation: auth-twinkle 5s ease-in-out infinite; }
+.auth-cloud { animation: auth-cloud 32s ease-in-out infinite; }
+.auth-cloud-b { animation-direction: reverse; animation-duration: 40s; }
+.auth-particle { opacity: 0; animation: auth-particle linear infinite; }
+.auth-float { animation: auth-float 7s ease-in-out infinite; }
+.auth-halo { background: radial-gradient(closest-side, rgba(34, 211, 238, 0.4), rgba(56, 189, 248, 0.14) 55%, transparent 72%); animation: auth-halo 5.5s ease-in-out infinite; }
+.auth-spin { animation: auth-spin 70s linear infinite; }
+.auth-spin-rev { animation: auth-spin 90s linear infinite reverse; }
+.auth-sweep { -webkit-mask: url(/brand/wfx-flow-mark.png) center / 100% 100% no-repeat; mask: url(/brand/wfx-flow-mark.png) center / 100% 100% no-repeat; background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.7) 50%, transparent 60%) 100% 0 / 300% 100%; animation: auth-sweep 6.5s ease-in-out infinite; }
+.auth-rise { opacity: 0; animation: auth-rise 3.6s ease-out infinite; }
+.auth-in { opacity: 0; animation: auth-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.auth-card { animation: auth-card 8s ease-in-out infinite; }
+.auth-fade { animation: auth-fade 0.9s 0.25s both; }
+.auth-panel { background: linear-gradient(180deg, #f8f9fe, #f2f4fb); transition: background-color 0.4s ease; }
+.dark .auth-panel { background: #0a0f24; }
+.auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(99, 102, 241, 0.1), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(14, 165, 233, 0.08), transparent 70%); }
+.dark .auth-panel-glow { background: radial-gradient(60% 50% at 100% 0%, rgba(99, 102, 241, 0.18), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(14, 165, 233, 0.12), transparent 70%); }
+@keyframes auth-drift-a { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(60px, 40px, 0) scale(1.08); } }
+@keyframes auth-drift-b { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-70px, -50px, 0) scale(1.06); } }
+@keyframes auth-dash { to { stroke-dashoffset: -420; } }
+@keyframes auth-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.85; } }
+@keyframes auth-cloud { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(28px, -10px, 0); } }
+@keyframes auth-particle { 0% { opacity: 0; transform: translate3d(0, 0, 0); } 20% { opacity: 0.7; } 100% { opacity: 0; transform: translate3d(10px, -130px, 0); } }
+@keyframes auth-float { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(0, -9px, 0) scale(1.012); } }
+@keyframes auth-halo { 0%, 100% { opacity: 0.75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+@keyframes auth-sweep { 0%, 45% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@keyframes auth-rise { 0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.7); } 20% { opacity: 0.9; } 100% { opacity: 0; transform: translate3d(26px, -36px, 0) scale(0.2); } }
+@keyframes auth-in { from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes auth-card { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -4px, 0); } }
+@keyframes auth-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .auth-blob, .auth-flowline, .auth-twinkle, .auth-cloud, .auth-particle, .auth-float, .auth-halo, .auth-spin, .auth-spin-rev, .auth-sweep, .auth-rise, .auth-card, .auth-fade { animation: none; }
+  .auth-in { opacity: 1; animation: none; }
+  .auth-particle, .auth-rise { opacity: 0.4; }
+}
