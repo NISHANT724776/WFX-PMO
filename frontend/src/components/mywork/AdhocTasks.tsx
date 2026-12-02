@@ -82,7 +82,7 @@ function TaskDialog({ task, people, onClose, onSaved }: { task: Adhoc | null; pe
   );
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent title={task ? "Ad-hoc task" : "Add task"} description={task ? `Made by ${task.created_by?.name ?? "someone"}. Outside any project.` : "A task outside any project. Give it to anyone; no team needed."} className="max-h-[92vh] max-w-2xl overflow-y-auto">
+      <DialogContent title={task ? "Individual task" : "Add task"} description={task ? `Made by ${task.created_by?.name ?? "someone"}. Outside any project.` : "A task outside any project. Give it to anyone; no team needed."} className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-4">
           <label className="block text-small font-medium">Task name <span className="text-danger">*</span><Input autoFocus={!task} disabled={!can} className="mt-1" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="What needs doing?" /></label>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -147,13 +147,13 @@ export default function AdhocTasks({ adding, setAdding }: { adding: boolean; set
   const names = (w: Who[]) => w.map((x) => x.name).join(", ");
 
   return (
-    <section aria-label="Ad-hoc tasks" className="rounded-card border-[1.5px] border-card-edge bg-surface p-5 shadow-card">
+    <section aria-label="Individual tasks" className="rounded-card border-[1.5px] border-card-edge bg-surface p-5 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="text-body font-semibold text-primary">Ad-hoc tasks {items ? `(${items.filter((t) => t.status !== "done").length})` : ""}</h2><p className="text-small text-fg-muted">Tasks outside any project, given to anyone.</p></div>
+        <div><h2 className="text-body font-semibold text-primary">Individual tasks {items ? `(${items.filter((t) => t.status !== "done").length})` : ""}</h2><p className="text-small text-fg-muted">Your own tasks, outside any project. Give one to anyone; no team needed.</p></div>
         <div className="flex items-center gap-3"><label className="flex items-center gap-1.5 text-small text-fg-muted"><input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} className="size-4 accent-[var(--brand)]" />Show done</label>
           <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden="true" />Add task</Button></div>
       </div>
-      {!items ? <p className="mt-3 text-small text-fg-muted">Loading…</p> : items.length === 0 ? <p className="mt-3 rounded-ctl border border-dashed border-line p-4 text-center text-small text-fg-muted">No ad-hoc tasks. Press Add task to give someone a task outside a project.</p> : (
+      {!items ? <p className="mt-3 text-small text-fg-muted">Loading…</p> : items.length === 0 ? <p className="mt-3 rounded-ctl border border-dashed border-line p-4 text-center text-small text-fg-muted">No individual tasks yet. Press Add task to make one and give it to anyone.</p> : (
         <ul className="mt-3 divide-y divide-line">
           {items.map((t) => (
             <li key={t.id} className="flex items-center gap-3 py-2.5">
