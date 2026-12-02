@@ -105,6 +105,13 @@ function TaskDialog({ task, people, onClose, onSaved }: { task: Adhoc | null; pe
   );
 }
 
+/** The Add task form on its own, for the header's Quick add: loads the people itself and tells My tasks to refresh. */
+export function IndividualTaskDialog({ onClose }: { onClose: () => void }) {
+  const [people, setPeople] = useState<{ id: string; name: string; designation?: string | null }[]>([]);
+  useEffect(() => { api<{ items: { id: string; name: string; designation: string | null }[] }>("/my/adhoc/people").then((r) => setPeople(r.items)).catch(() => {}); }, []);
+  return <TaskDialog task={null} people={people} onClose={onClose} onSaved={() => { window.dispatchEvent(new Event("wfx:individual-tasks")); onClose(); }} />;
+}
+
 /** Closing an ad-hoc task asks for closing remarks and lets files be added, as for project tasks. */
 function CloseDialog({ task, onClose, onDone }: { task: Adhoc; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
@@ -142,6 +149,7 @@ export default function AdhocTasks({ adding, setAdding }: { adding: boolean; set
   const [closing, setClosing] = useState<Adhoc | null>(null);
   const load = useCallback(() => { api<{ items: Adhoc[] }>(`/my/adhoc${done ? "?include_done=true" : ""}`).then((r) => setItems(r.items)).catch(() => setItems([])); }, [done]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { window.addEventListener("wfx:individual-tasks", load); return () => window.removeEventListener("wfx:individual-tasks", load); }, [load]);
   useEffect(() => { api<{ items: { id: string; name: string; designation: string | null }[] }>("/my/adhoc/people").then((r) => setPeople(r.items)).catch(() => {}); }, []);
   const reopen = (t: Adhoc) => api(`/my/adhoc/${t.id}`, { method: "PATCH", body: { status: "open" } }).then(() => { toast.success("Reopened."); load(); }).catch((e) => toast.error(e instanceof Error ? e.message : "Could not reopen"));
   const names = (w: Who[]) => w.map((x) => x.name).join(", ");

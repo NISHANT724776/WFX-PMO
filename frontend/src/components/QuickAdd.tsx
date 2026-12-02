@@ -1,5 +1,6 @@
 "use client";
 
+import { IndividualTaskDialog } from "@/components/mywork/AdhocTasks";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, ErrorBox, Input, Label, Select } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -114,7 +115,7 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
   const setCtx = useCallback((f: (c: Ctx) => Ctx) => setCtxState(f), []);
   const open = useCallback((t?: QType) => setOpenType(t ?? "choose"), []);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.altKey && e.key.toLowerCase() === "q" && can("projects:write")) { e.preventDefault(); setOpenType((o) => (o ? o : "choose")); } };
+    const k = (e: KeyboardEvent) => { if (e.altKey && e.key.toLowerCase() === "q" && (can("projects:write") || can("projects:read"))) { e.preventDefault(); setOpenType((o) => (o ? o : "choose")); } };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [can]);
@@ -133,6 +134,9 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
 function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | null; ctx: Ctx; onClose: () => void; onCreated: () => void }) {
   const toast = useToast();
   const [type, setType] = useState<QType | null>(initial);
+  const [individual, setIndividual] = useState(false);
+  const { can } = useAuth();
+  const projectWrite = can("projects:write"); // project items need edit rights; an individual task is for everyone
   const [projects, setProjects] = useState<Row[]>([]);
   const [customers, setCustomers] = useState<Record<string, string>>({});
   const [allProducts, setAllProducts] = useState<Row[]>([]);
@@ -184,6 +188,7 @@ function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | 
     finally { setBusy(false); }
   }
 
+  if (individual) return <IndividualTaskDialog onClose={onClose} />;
   return (
     <BodyPortal><div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-16" role="dialog" aria-modal="true" aria-label="Quick add" onClick={close} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
       <div className="w-full max-w-2xl rounded-ctl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
@@ -191,11 +196,15 @@ function QuickAddModal({ initial, ctx, onClose, onCreated }: { initial: QType | 
           <h2 className="text-base font-semibold text-primary">Quick add{def ? `: ${def.label}` : ""}</h2>
           <button onClick={close} aria-label="Close">✕</button>
         </div>
-        <div className="mb-3 grid grid-cols-4 gap-1.5">
+        <button type="button" onClick={() => setIndividual(true)} className="mb-2 flex w-full items-center justify-between rounded-ctl border border-brand/40 bg-brand-soft px-3 py-2 text-left text-sm transition-colors hover:border-brand">
+          <span><b className="text-primary">Individual task</b><span className="ml-2 text-xs text-fg-muted">A task of your own, outside any project. Give it to anyone; it shows under My tasks.</span></span><span aria-hidden="true" className="text-primary">→</span>
+        </button>
+        {projectWrite && <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">Or add to a project</p>}
+        {projectWrite && <div className="mb-3 grid grid-cols-4 gap-1.5">
           {ORDER.map((t) => (
             <button key={t} onClick={() => { setType(t); setError(null); setV({}); }} title={DEFS[t].hint} className={`rounded-ctl border px-2 py-1.5 text-xs ${type === t ? "border-line-strong bg-primary text-brand-on" : "border-line-strong text-fg hover:bg-surface-2"}`}>{DEFS[t].label}</button>
           ))}
-        </div>
+        </div>}
         {!def ? <p className="py-6 text-center text-sm text-fg-muted">Choose what to add. It opens already set to the project and product you are looking at.</p> : (
           <form onSubmit={submit}>
             <p className="mb-2 text-xs text-fg-muted">{def.hint}.</p>

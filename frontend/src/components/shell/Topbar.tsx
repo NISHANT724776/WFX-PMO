@@ -93,7 +93,7 @@ export function Topbar({ crumbs, onMenu, onSearch }: { crumbs: Crumb[]; onMenu: 
         <NotificationsBell />
         {can("projects:read") && <AlertsBell />}
         <ThemeToggle />
-        {can("projects:write") && (
+        {(can("projects:write") || can("projects:read")) && (
           <Tooltip content="Quick add" side="bottom" shortcut="Alt Q">
             <button onClick={() => quick.open()} aria-label="Quick add" className="brand-gradient grid size-11 place-items-center rounded-full text-brand-on shadow-card transition-[transform,filter] duration-[var(--dur-fast)] hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:shadow-glow"><Plus className="size-5" /></button>
           </Tooltip>
