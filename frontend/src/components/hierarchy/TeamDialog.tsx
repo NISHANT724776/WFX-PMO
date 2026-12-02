@@ -25,7 +25,7 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
 
   async function save() {
     setBusy(true); setErr(null);
-    const body = { kind: d.kind, customer_id: d.customer_id, name: d.name.trim(), description: d.description.trim() || null, levels: d.levels.map((l) => ({ name: l.name.trim(), user_ids: l.members.map((m) => m.id), reports_to: Object.fromEntries(Object.entries(l.reports ?? {}).filter(([k, v]) => v && l.members.some((m) => m.id === k))) })) };
+    const body = { kind: d.kind, customer_id: d.customer_id, name: d.name.trim(), description: d.description.trim() || null, levels: d.levels.map((l) => ({ name: l.name.trim(), user_ids: l.members.map((m) => m.id) })) };
     try {
       if (d.id) await api(`/hierarchy/teams/${d.id}`, { method: "PUT", body }); else await api("/hierarchy/teams", { method: "POST", body });
       await onSaved(body.name);
@@ -34,7 +34,7 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent title={`${d.id ? "Edit" : "Add"} ${d.kind === "customer" ? "customer" : "WFX"} team`} description={d.kind === "customer" ? "The customer's own people, from the top down. Only people whose designation is Customer contact can be added." : "Levels run from the top down. Put one or more people on each level."} className="max-h-[92vh] max-w-2xl overflow-y-auto">
+      <DialogContent title={`${d.id ? "Edit" : "Add"} ${d.kind === "customer" ? "customer" : "WFX"} team`} description={d.kind === "customer" ? "The customer's own people, from the top down. Only people whose designation is Customer contact can be added." : "Levels run from the top down. Put one or more people on each level. A late task goes to everyone on the level directly above."} className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-small font-medium">Team name *<Input className="mt-1" autoFocus value={d.name} placeholder="For example Tegra delivery team" onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
@@ -64,12 +64,6 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-8">
                     {l.members.map((m) => (
                       <span key={m.id} className="inline-flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-caption">{m.full_name}{m.designation ? <span className="text-fg-muted">· {m.designation}</span> : null}
-                        {i > 0 && (
-                          <select aria-label={`Who ${m.full_name} reports to`} value={l.reports?.[m.id] ?? ""} onChange={(e) => setLevel(i, { reports: { ...(l.reports ?? {}), [m.id]: e.target.value || null } })} className="h-6 rounded-full border border-line bg-surface-2 px-2 text-caption text-fg">
-                            <option value="">reports to: automatic</option>
-                            {d.levels.slice(0, i).flatMap((u) => u.members).map((b) => <option key={b.id} value={b.id}>reports to {b.full_name}</option>)}
-                          </select>
-                        )}
                         <button type="button" aria-label={`Remove ${m.full_name} from ${l.name}`} onClick={() => setLevel(i, { members: l.members.filter((x) => x.id !== m.id) })} className="rounded-full text-fg-muted hover:text-danger"><X className="size-3" /></button></span>
                     ))}
                     <div className="w-60"><MultiCombobox values={l.members.map((m) => m.id)} placeholder="+ Add people" searchPlaceholder="Search people"

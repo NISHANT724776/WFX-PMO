@@ -69,12 +69,29 @@ def notify(db: Session, user: User, kind: str, title: str, body: str, link: str 
     return n
 
 
-def _customer_addresses(db: Session, project: Project) -> list[str]:
-    c = db.get(Customer, project.customer_id)
-    if c is None:
+def _real(addr: str | None) -> bool:
+    a = (addr or "").strip().lower()
+    return bool(a) and "@" in a and not a.endswith("@placeholder.invalid") and "needs-email" not in a
+
+
+def customer_recipients(db: Session, customer: Customer | None) -> list[str]:
+    """Who on the customer side hears about the customer's own delays: the people on the customer's hierarchy team (set on the customer, or from a
+    project's Hierarchy page), then any older contact e-mail and extra notification addresses the customer still has. Each address once."""
+    if customer is None:
         return []
-    out = [c.contact_email] if c.contact_email and not c.contact_email.endswith("@placeholder.invalid") and "needs-email" not in c.contact_email else []
-    return out + [e for e in (c.notification_emails or []) if e not in out]
+    out: list[str] = []
+    if customer.customer_team_id:
+        ids = list(db.scalars(select(HierarchyTeamMember.user_id).where(HierarchyTeamMember.team_id == customer.customer_team_id)))
+        if ids:
+            out += [u.email.strip().lower() for u in db.scalars(select(User).where(User.id.in_(ids), User.status == "ACTIVE").order_by(User.full_name)) if _real(u.email)]
+    if _real(customer.contact_email):
+        out.append(customer.contact_email.strip().lower())
+    out += [e.strip().lower() for e in (customer.notification_emails or []) if _real(e)]
+    return list(dict.fromkeys(out))
+
+
+def _customer_addresses(db: Session, project: Project) -> list[str]:
+    return customer_recipients(db, db.get(Customer, project.customer_id))
 
 
 # ------------------------------------------------------------------------------------------------ who is above whom

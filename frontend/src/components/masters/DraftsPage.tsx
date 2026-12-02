@@ -59,7 +59,7 @@ export default function DraftsPage() {
           {d.people.length > 0 && (
             <section aria-label="People" className="rounded-card border-[1.5px] border-card-edge bg-surface p-4 shadow-card">
               <h2 className="mb-1 text-h3 font-semibold">People <Badge tone="warning">{d.people.length} draft{d.people.length === 1 ? "" : "s"}</Badge></h2>
-              <p className="mb-2 text-small text-fg-muted">The tracker only had their names. Enter each person's real e-mail address to approve them; they then sign in with Forgot password. Their tasks are already linked to them.</p>
+              <p className="mb-2 text-small text-fg-muted">The tracker only had their names. Enter each person&apos;s real e-mail address to approve them; they then sign in with Forgot password. Their tasks are already linked to them.</p>
               <ul className="divide-y divide-line">
                 {d.people.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-2">

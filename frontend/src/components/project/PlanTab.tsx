@@ -197,6 +197,7 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   }, [statuses]);
   const pushUndo = useCallback((label: string, run: () => Promise<unknown>) => { undoRef.current = [...undoRef.current.slice(-29), { label, run }]; }, []);
   const [closing, setClosing] = useState<{ id: string; body: Record<string, unknown> } | null>(null);
+  const [bulkClose, setBulkClose] = useState<{ code: string; ids: string[] } | null>(null); // a bulk status that closes open tasks waits for remarks and files
   const gridPatch = useCallback(async (id: string, body: Record<string, unknown>): Promise<WorkItem | null> => {
     const old = itemsRef.current.find((x) => x.id === id);
     // closing a task (it is not closed now, and the change makes it done) opens the Close pop-up: remarks and files first, then the change is made
@@ -471,7 +472,12 @@ ${remarks}` : remarks });
       )}
       {canWrite && selected.size > 0 && view === "Table" && (
         <BulkBar count={selected.size} statuses={statuses} team={team}
-          onStatus={(code) => void bulkApply("Status changed", () => ({ status: code }))}
+          onStatus={(code) => {
+            const closes = statuses.some((s) => s.category === "done" && s.code === code);
+            const open = [...selected].map((id) => itemsRef.current.find((x) => x.id === id)).filter((w): w is WorkItem => !!w && !w.is_closed && w.kind !== "milestone");
+            if (closes && open.length) setBulkClose({ code, ids: open.map((w) => w.id) });
+            else void bulkApply("Status changed", () => ({ status: code }));
+          }}
           onResponsible={(uid) => void bulkApply("Responsible added", (w) => ({ responsible_user_ids: [...new Set([...(w.responsible_users ?? []).map((u) => u.id), uid])] }))}
           onFinish={(d) => void bulkApply("Finish date set", () => ({ planned_finish: d }))}
           onDelete={() => setBulkDel(true)} onClear={() => setSelected(new Set())} />
@@ -480,6 +486,10 @@ ${remarks}` : remarks });
       {open && <WorkItemDrawer projectId={projectId} itemId={open === "new" ? null : open} prefill={open === "new" ? prefill : undefined} phases={phases} products={products} onClose={() => setOpen(null)} onChanged={changed} onOpen={(id) => setOpen(id)} />}
       {dlg?.kind === "assign" && <AssignDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
       {dlg?.kind === "details" && <DetailsDialog projectId={projectId} task={{ id: dlg.id, title: taskOf(dlg.id).title, milestone: res?.items.find((x) => x.id === dlg.id)?.phase_name }} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
+      {bulkClose && <CloseTaskDialog projectId={projectId} heading={bulkClose.ids.length === 1 ? "Close this task" : `Close ${bulkClose.ids.length} tasks`}
+        task={{ id: bulkClose.ids[0], title: bulkClose.ids.length === 1 ? taskOf(bulkClose.ids[0]).title : `${bulkClose.ids.slice(0, 3).map((id) => taskOf(id).title).join(", ")}${bulkClose.ids.length > 3 ? ` and ${bulkClose.ids.length - 3} more` : ""}` }}
+        also={bulkClose.ids.slice(1)} onCancel={() => setBulkClose(null)}
+        onConfirm={async (remarks) => { const code = bulkClose.code, ids = new Set(bulkClose.ids); await bulkApply("Closed", (w) => ({ status: code, ...(ids.has(w.id) ? { remarks: w.remarks ? `${w.remarks}\n${remarks}` : remarks } : {}) })); setBulkClose(null); await changed(); }} />}
       {closing && <CloseTaskDialog projectId={projectId} task={{ id: closing.id, title: res?.items.find((x) => x.id === closing.id)?.title ?? "Task" }} onCancel={() => setClosing(null)} onConfirm={closeTask} />}
       {dlg?.kind === "attach" && <AttachmentsDialog projectId={projectId} task={taskOf(dlg.id)} canWrite={canWrite} onClose={() => setDlg(null)} onChanged={reloadItems} />}
       {dlg?.kind === "revise" && res?.items.find((x) => x.id === dlg.id) && <ReviseDialog task={res.items.find((x) => x.id === dlg.id)!} onClose={() => setDlg(null)} onApply={(st, fi, why) => reschedule(res.items.find((x) => x.id === dlg.id)!, st, fi, why)} />}

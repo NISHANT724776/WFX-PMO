@@ -12,7 +12,8 @@ def _titles(client, headers):
 def test_rules_fire_on_status_and_date_changes_and_never_break_the_edit(client, admin):
     p, (a, b, c, d), _ = _project(client, admin, "ru1", with_locations=False)
     base = f"{API}/projects/{p['id']}"
-    today = date.today()
+    # the next Monday (today when it is one): the dates below then fall on working days, whichever weekday the suite runs on (weekend dates move to Monday)
+    today = date.today() + timedelta(days=(7 - date.today().weekday()) % 7)
     t = _task(client, admin, p, "Build the interface", planned_start=today.isoformat(), planned_finish=(today + timedelta(days=10)).isoformat(), responsible_user_ids=[c])
 
     # validation

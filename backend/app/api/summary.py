@@ -187,7 +187,9 @@ def setup_health(project_id: uuid.UUID, db: Session = Depends(get_db), user: Use
     unassigned = [w for w in open_ if w.responsible_user_id is None and w.id not in owned]
     undated = [w for w in open_ if not (w.planned_finish or w.revised_finish)]
     cust = db.get(Customer, p.customer_id)
-    email_ok = bool(cust and cust.contact_email and not cust.contact_email.endswith("@placeholder.invalid") and "needs-email" not in cust.contact_email)
+    from app.core.escalation import customer_recipients
+
+    reach = customer_recipients(db, cust)  # the customer's hierarchy team (and any older contact e-mail)
     from app.api.hierarchy import team_users
     from app.core.deps import accessible_project_ids
 
@@ -207,7 +209,8 @@ def setup_health(project_id: uuid.UUID, db: Session = Depends(get_db), user: Use
         {"key": "team", "ok": p.team_id is not None, "label": "Project team", "detail": "Pick the hierarchy team so people get access and escalations know who is above whom." if p.team_id is None else "Linked", "fix": "edit"},
         {"key": "assigned", "ok": not unassigned, "label": "People on tasks", "detail": f"{len(unassigned)} of {len(open_)} open tasks have nobody responsible, so nobody is told about them." if unassigned else "Every open task has someone responsible", "fix": "assign", "count": len(unassigned)},
         {"key": "dated", "ok": not undated, "label": "Dates on tasks", "detail": f"{len(undated)} open tasks have no finish date, so they can never be late." if undated else "Every open task has a finish date", "fix": "plan", "count": len(undated)},
-        {"key": "email", "ok": email_ok, "label": "Customer e-mail", "detail": "The customer has no real contact e-mail, so customer notices cannot be sent." if not email_ok else "Set", "fix": "customer"},
+        {"key": "email", "ok": bool(reach), "label": "Customer contacts", "detail": ("Nobody on the customer's side can be told when a task they hold runs late. Link the customer's hierarchy team (people whose designation is Customer contact)."
+                                                                                 if not reach else f"{len(reach)} customer {'person is' if len(reach) == 1 else 'people are'} told about their delays"), "fix": "hierarchy"},
     ]
     checks = [c for c in checks if c["key"] != "access" or not c["ok"]]  # shown only when there is something to fix
     return {"checks": checks, "done": sum(1 for c in checks if c["ok"]), "total": len(checks)}

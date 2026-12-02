@@ -21,24 +21,26 @@ def login(client, email):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-def test_customer_contact_email_is_mandatory_and_validated(client, admin):
-    assert client.post(f"{API}/customers", json={"code": "A", "name": "A"}, headers=admin).status_code == 422
+def test_customer_contact_email_is_optional_but_must_be_valid_when_given(client, admin):
+    # customers are set up without contact details (the customer's people are reached through the customer's hierarchy team)
+    assert client.post(f"{API}/customers", json={"code": "NOMAIL", "name": "No mail"}, headers=admin).status_code == 201
     assert client.post(f"{API}/customers", json={"code": "A", "name": "A", "contact_email": "nope"}, headers=admin).status_code == 422
     c = cust(client, admin, "A", "PM@Acme.Example")
     assert c["contact_email"] == "pm@acme.example"  # stored lower-case
-    assert client.patch(f"{API}/customers/{c['id']}", json={"contact_email": None}, headers=admin).status_code == 422
-    assert client.patch(f"{API}/customers/{c['id']}", json={"contact_email": "bad"}, headers=admin).status_code == 422
+    bad = client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"], "contact_email": "bad"}, headers=admin)
+    assert bad.status_code == 422
+    cleared = client.patch(f"{API}/customers/{c['id']}", json={"version": c["version"], "contact_email": None}, headers=admin)
+    assert cleared.status_code == 200 and cleared.json()["contact_email"] is None
 
 
-def test_an_older_customer_without_email_is_blocked_until_filled(client, admin):
+def test_an_older_customer_without_email_can_still_be_changed(client, admin):
     with SessionLocal() as db:
         old = Customer(code="OLD", name="Old Co"); db.add(old); db.commit(); oid = str(old.id)
     items = client.get(f"{API}/customers", headers=admin).json()["items"]
-    assert next(i for i in items if i["code"] == "OLD")["contact_email"] is None  # flagged in lists (frontend shows "email missing")
+    assert next(i for i in items if i["code"] == "OLD")["contact_email"] is None
     ver = next(i for i in items if i["code"] == "OLD")["version"]
     r = client.patch(f"{API}/customers/{oid}", json={"version": ver, "name": "Old Company"}, headers=admin)
-    assert r.status_code == 422 and "e-mail" in r.json()["detail"].lower()
-    assert client.patch(f"{API}/customers/{oid}", json={"version": ver, "name": "Old Company", "contact_email": "pm@old.example"}, headers=admin).status_code == 200
+    assert r.status_code == 200 and r.json()["name"] == "Old Company" and r.json()["contact_email"] is None
 
 
 def test_account_types_and_admin_full_access(client, admin):

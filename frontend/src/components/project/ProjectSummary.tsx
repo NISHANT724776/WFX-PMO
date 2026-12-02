@@ -40,10 +40,10 @@ function Tile({ icon: I, label, value, hint, tone, onClick }: { icon: typeof Fla
   return onClick ? <button type="button" onClick={onClick} className={cn(cls, "transition-transform hover:-translate-y-0.5")}>{inner}</button> : <div className={cls}>{inner}</div>;
 }
 
-type Check = { key: string; ok: boolean; label: string; detail: string; fix: "edit" | "assign" | "plan" | "customer" | "access" | "setup"; count?: number };
+type Check = { key: string; ok: boolean; label: string; detail: string; fix: "edit" | "assign" | "plan" | "customer" | "access" | "setup" | "hierarchy"; count?: number };
 
 /** Is the project set up so that people are actually reached? Shows only what is missing, with the fix one click away. */
-function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: string) => void }) {
+function SetupHealth({ projectId, onTab, onHierarchy }: { projectId: string; onTab: (t: string) => void; onHierarchy?: () => void }) {
   const { can } = useAuth();
   const toast = useToast();
   const [h, setH] = useState<{ checks: Check[]; done: number; total: number } | null>(null);
@@ -69,6 +69,7 @@ function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: strin
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not assign"); } finally { setBusy(false); }
   }
   const fix = (c: Check) => c.fix === "access" ? <Button size="sm" disabled={busy} onClick={() => void giveAccess()}>Give them access</Button> : c.fix === "assign" ? <Button size="sm" onClick={() => void openAssign()}>Assign all to one person</Button>
+    : c.fix === "hierarchy" ? (onHierarchy ? <button type="button" className="text-small font-medium text-primary hover:underline" onClick={onHierarchy}>Set the customer hierarchy</button> : <Link className="text-small font-medium text-primary hover:underline" href={`/projects/${projectId}?tab=Hierarchy`}>Set the customer hierarchy</Link>)
     : c.fix === "setup" ? <Link className="text-small font-medium text-primary hover:underline" href="/masters/drafts">Review the drafts</Link>
     : c.fix === "edit" ? <Link className="text-small font-medium text-primary hover:underline" href={`/projects/${projectId}/edit`}>Edit project</Link>
     : c.fix === "plan" ? <button type="button" className="text-small font-medium text-primary hover:underline" onClick={() => onTab("Plan")}>Open the plan</button>
@@ -95,7 +96,7 @@ function SetupHealth({ projectId, onTab }: { projectId: string; onTab: (t: strin
 }
 
 /** The first thing a project member sees: is it healthy, what is late, what is next, who is stuck, what needs a decision. */
-export default function ProjectSummary({ projectId, onTab }: { projectId: string; onTab: (t: string) => void }) {
+export default function ProjectSummary({ projectId, onTab, onHierarchy }: { projectId: string; onTab: (t: string) => void; onHierarchy?: () => void }) {
   const [s, setS] = useState<Sum | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [attn, setAttn] = useState<"late" | "soon" | "wait">("late");
@@ -112,7 +113,7 @@ export default function ProjectSummary({ projectId, onTab }: { projectId: string
 
   return (
     <div className="space-y-5">
-      <SetupHealth projectId={projectId} onTab={onTab} />
+      <SetupHealth projectId={projectId} onTab={onTab} onHierarchy={onHierarchy} />
       <section aria-label="Project health" className={cn("flex flex-wrap items-center gap-5 rounded-card border-[1.5px] border-card-edge p-5 shadow-card sm:p-6", h.box)}>
         <ProgressRing value={s.progress} size={88} tone={h.tone}><span className="text-h3 font-semibold tabular">{s.progress}%</span></ProgressRing>
         <div className="min-w-0 flex-1">

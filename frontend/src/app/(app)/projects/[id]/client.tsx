@@ -156,7 +156,7 @@ export default function ProjectWorkspace() {
       )}
       {!hier && !tabAllowed(tab, can, customer) && <PermissionDenied title="This tab is not part of your access" description="Your account does not include this part of the project." />}
       {!hier && tabAllowed(tab, can, customer) && tab === "Chat" && <ChatTab projectId={id} />}
-      {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} />}
+      {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} onHierarchy={() => { if (unsaved.confirmLeave()) go({ hier: true }); }} />}
       {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} onTab={(t) => go({ tab: t as Tab })} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
       {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} />}

@@ -175,3 +175,28 @@ def test_only_the_super_admin_changes_status_words(client, admin):
     assert client.post(f"{API}/status-configs", json=body, headers=pm).status_code == 403
     assert client.post(f"{API}/status-configs", json=body, headers=admin).status_code == 201
     assert client.get(f"{API}/status-configs", headers=pm).status_code == 200
+
+
+def test_customer_notices_reach_the_customer_team(client, admin):
+    """A customer without a contact e-mail is reached through its hierarchy team; the project's setup check follows."""
+    from app.core.escalation import customer_recipients
+    from app.db.session import SessionLocal
+    from app.models import Customer
+    from tests.test_access import mk_project
+
+    cu = client.post(f"{API}/customers", json={"name": "Reach Co"}, headers=admin)
+    assert cu.status_code == 201, cu.text
+    cust = cu.json()
+    p = mk_project(client, admin, cust, "RCH1")
+    check = lambda: {c["key"]: c for c in client.get(f"{API}/projects/{p['id']}/setup-health", headers=admin).json()["checks"]}["email"]  # noqa: E731
+    assert check()["ok"] is False and check()["fix"] == "hierarchy"
+    person = client.post(f"{API}/users", json={"email": "Darwin.Reach@x.example", "full_name": "Darwin", "password": PW, "account_type": "customer", "role_code": "customer_user",
+                                               "customer_id": cust["id"], "designation": "Customer contact"}, headers=admin)
+    assert person.status_code == 201, person.text
+    team = client.post(f"{API}/hierarchy/teams", json={"name": "Reach client side", "kind": "customer", "customer_id": cust["id"], "levels": [{"name": "Sponsor", "user_ids": [person.json()["id"]]}]}, headers=admin)
+    assert team.status_code == 201, team.text
+    c = client.get(f"{API}/customers/{cust['id']}", headers=admin).json()
+    assert client.patch(f"{API}/customers/{cust['id']}", json={"version": c["version"], "customer_team_id": team.json()["id"]}, headers=admin).status_code == 200
+    assert check()["ok"] is True
+    with SessionLocal() as db:
+        assert customer_recipients(db, db.get(Customer, __import__("uuid").UUID(cust["id"]))) == ["darwin.reach@x.example"]

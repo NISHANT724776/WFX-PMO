@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Discussion, LifecycleBar } from "@/components/manage/Workspace";
 import ApprovalsPanel from "./ApprovalsPanel";
+import CloseTaskDialog from "./CloseTaskDialog";
 import { useToast } from "@/components/Toast";
 import { useDirtyGuard, useUnsaved } from "@/components/Unsaved";
 import { Badge, Button, DateJourney, ErrorBox, Input, Label, Select } from "@/components/ui";
@@ -161,14 +162,22 @@ function EditForm({ d, projectId, phases, products, statuses, canWrite, onSaved,
   });
   const toast = useToast();
   useDirtyGuard(canWrite && JSON.stringify(v) !== JSON.stringify(initial()));
+  const [closing, setClosing] = useState<Record<string, unknown> | null>(null); // saving a task as done waits for the remarks and files of the Close pop-up
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null);
     const body: Record<string, unknown> = {};
     for (const [k, x] of Object.entries(v)) body[k] = x === "" ? null : x;
     if (!body.status) delete body.status;
     if (body.percent_complete !== null) body.percent_complete = Number(body.percent_complete);
+    if (d.kind !== "milestone" && !d.is_closed && typeof body.status === "string" && statuses.some((s) => s.category === "done" && s.code === body.status)) { setClosing(body); return; }
     try { await api(`/projects/${projectId}/work-items/${d.id}`, { method: "PATCH", body }); toast.ok("Changes saved"); await onSaved(); }
     catch (err) { setError(err instanceof Error ? err.message : "Save failed"); }
+  }
+  async function closeWith(remarks: string) {
+    if (!closing) return;
+    const old = String(closing.remarks ?? "").trim();
+    await api(`/projects/${projectId}/work-items/${d.id}`, { method: "PATCH", body: { ...closing, remarks: old ? `${old}\n${remarks}` : remarks } }); // a failure stays in the pop-up
+    setClosing(null); toast.ok("Task closed"); await onSaved();
   }
   const dis = !canWrite;
   return (
@@ -196,6 +205,7 @@ function EditForm({ d, projectId, phases, products, statuses, canWrite, onSaved,
       <Label text="Remarks"><textarea disabled={dis} className="w-full rounded-ctl border border-line-strong px-2.5 py-1.5 text-sm" rows={2} value={v.remarks} onChange={set("remarks")} /></Label>
       {d.dependencies_text && <p className="text-xs text-fg-muted">Dependencies in source file: {d.dependencies_text}</p>}
       {canWrite && <div className="flex gap-2"><Button type="submit">Save</Button></div>}
+      {closing && <CloseTaskDialog projectId={projectId} task={{ id: d.id, title: String(closing.title ?? d.title) }} onCancel={() => setClosing(null)} onConfirm={closeWith} />}
     </form>
   );
 }
