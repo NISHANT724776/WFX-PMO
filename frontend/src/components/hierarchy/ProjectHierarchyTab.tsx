@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import HierarchyTree from "./HierarchyTree";
+import ProjectCustomerHierarchy from "./ProjectCustomerHierarchy";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -48,7 +49,7 @@ export default function ProjectHierarchyTab({ projectId }: { projectId: string }
   return (
     <div className="space-y-8">
       <section aria-labelledby="ph-ladder">
-        <h2 id="ph-ladder" className="text-h3 font-semibold">Project hierarchy</h2>
+        <h2 id="ph-ladder" className="text-h3 font-semibold">WFX hierarchy</h2>
         <div className={cn("mb-3 mt-2 flex flex-wrap items-center gap-2 rounded-card border p-3", ladder.team ? "border-line bg-surface" : "border-warning-line bg-warning-soft")}>
           <label className="text-small font-medium" htmlFor="ph-team">Hierarchy team</label>
           <select id="ph-team" disabled={!canEdit} value={ladder.team?.id ?? ""} onChange={(e) => void chooseTeam(e.target.value)} className="h-9 min-w-56 rounded-ctl border border-line bg-surface px-2 text-small">
@@ -66,6 +67,8 @@ export default function ProjectHierarchyTab({ projectId }: { projectId: string }
           </div>
         )}
       </section>
+
+      <ProjectCustomerHierarchy projectId={projectId} />
 
       <section aria-labelledby="ph-esc" className="mx-auto max-w-3xl rounded-card border border-line bg-surface p-4">
         <h2 id="ph-esc" className="flex items-center gap-2 text-h3 font-semibold"><Bell className="size-5 text-primary" aria-hidden="true" />How escalation works</h2>

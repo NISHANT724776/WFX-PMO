@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Check, Copy, Search } from "lucide-react";
+import { CalendarPlus, Check, Copy, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { api } from "@/lib/api";
 import CloseTaskDialog from "@/components/project/CloseTaskDialog";
+import AdhocTasks from "./AdhocTasks";
 import { DecideBar, type Approval } from "@/components/project/ApprovalsPanel";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
@@ -77,6 +78,7 @@ function CalendarLink() {
 
 /** Everything that is mine, across every project, grouped by when it is due. Click a task to open it in its plan. */
 export default function MyTasks() {
+  const [addingAdhoc, setAddingAdhoc] = useState(false);
   const router = useRouter();
   const [res, setRes] = useState<Res | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -175,11 +177,12 @@ export default function MyTasks() {
   if (err) return <ErrorState description={err} onRetry={() => setTick((n) => n + 1)} />;
 
   return (
-    <PageContainer title="My tasks" description="Everything that is yours, across every project, in the order it needs you." breadcrumbs={[{ label: "My tasks" }]} actions={<CalendarLink />}>
+    <PageContainer title="My tasks" description="Everything that is yours, across every project, in the order it needs you." breadcrumbs={[{ label: "My tasks" }]} actions={<><Button onClick={() => setAddingAdhoc(true)}><Plus className="size-4" aria-hidden="true" />Add task</Button><CalendarLink /></>}>
       {!res ? (
         <div className="space-y-3" role="status" aria-label="Loading your tasks"><div className="grid gap-3 sm:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div><Skeleton className="h-64" /></div>
       ) : (
         <div className="space-y-5">
+          <AdhocTasks adding={addingAdhoc} setAdding={setAddingAdhoc} />
           {appr && appr.waiting_for_me.length > 0 && (
             <section aria-label="Waiting for your approval" className="rounded-card border-[1.5px] border-card-edge bg-peach-soft p-5 shadow-card">
               <h2 className="text-body font-semibold text-primary">Waiting for your approval ({appr.waiting_for_me.length})</h2>

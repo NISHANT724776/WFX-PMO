@@ -11,6 +11,7 @@ import Workload from "@/components/project/Workload";
 import type { WorkItem } from "@/lib/plan";
 import { HealthPill, LIGHT, type Insight, type Portfolio } from "./parts";
 import PortfolioGantt from "./PortfolioGantt";
+import PortfolioKpis from "./PortfolioKpis";
 
 type P = Insight & { products?: { id: string; name: string }[]; people?: { id: string; name: string }[] };
 type GroupBy = "customer" | "product" | "user";
@@ -103,7 +104,7 @@ export default function HomeDashboard() {
   const workKey = shownIds.join(",");
   // eslint-disable-next-line react-hooks/rules-of-hooks -- runs every render before the early returns below
   useEffect(() => {
-    if (view !== "workload" || !data || work?.key === workKey) return;
+    if (!data || work?.key === workKey) return; // every view uses the tasks: the key figures on top, and the workload
     let live = true;
     const projects = (data.projects as P[]).filter((p) => shownIds.includes(p.project.id));
     Promise.all(projects.map((p) => api<{ items: WorkItem[] }>(`/projects/${p.project.id}/work-items${qs({ size: 500, as_of: data.as_of })}`).then((r) => r.items.map((w) => ({ ...w, phase_name: `${p.project.code}${w.phase_name ? ` · ${w.phase_name}` : ""}` }))).catch(() => [] as WorkItem[])))
@@ -137,6 +138,7 @@ export default function HomeDashboard() {
         </div>
       </div>
 
+      {groups.length > 0 && (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} asOf={data.as_of} group={group} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />)}
       {groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p>
         : view === "gantt" ? <PortfolioGantt groups={groups} asOf={data.as_of} />
         : view === "workload" ? (!work || work.key !== workKey ? <Skeleton className="h-64" /> : <div><p className="mb-2 text-small text-fg-muted">Open work of every person across the {shownIds.length} project{shownIds.length === 1 ? "" : "s"} shown, week by week. Click a cell for the tasks; each one says which project it belongs to.</p><Workload items={work.items} asOf={data.as_of} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} /></div>)

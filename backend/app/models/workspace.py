@@ -271,3 +271,30 @@ class ChatRead(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
     last_read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AdhocTask(IdMixin, TimestampMixin, Base):
+    """A task made from My tasks, outside any project: anyone can be put on it, no team needed."""
+
+    __tablename__ = "adhoc_tasks"
+    title: Mapped[str] = mapped_column(String(300))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    assignee_ids: Mapped[list | None] = mapped_column(JSON)       # who does it
+    responsible_ids: Mapped[list | None] = mapped_column(JSON)    # who answers for it
+    notification_ids: Mapped[list | None] = mapped_column(JSON)   # who is kept informed
+    planned_date: Mapped[date | None] = mapped_column(Date)
+    revised_date: Mapped[date | None] = mapped_column(Date)
+    actual_date: Mapped[date | None] = mapped_column(Date)
+    remarks: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default="open", server_default="open")  # open | done
+
+
+class AdhocFile(IdMixin, Base):
+    __tablename__ = "adhoc_files"
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("adhoc_tasks.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str | None] = mapped_column(String(120))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    storage_name: Mapped[str] = mapped_column(String(80))
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

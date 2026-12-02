@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.api import views, drafts, project_versions, setup_approval, chat, project_log, setup_workbook, reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
+from app.api import adhoc, views, drafts, project_versions, setup_approval, chat, project_log, setup_workbook, reports_portfolio, search, summary, approvals, automation, calendar_feed, register, my_tasks, task_details, prefs, calendars, hierarchy, masters, milestone_templates, notifications, access, access_users, auth, builder, dashboards, flex_values, governance, imports, insights, lifecycle, master_import, pending, plan, platform, project_data, project_workbook, projects, records, users, workspace
 from app.api.crud import build_crud
 from app.core.deps import internal_only, project_gate
 from fastapi import Depends
@@ -17,6 +17,7 @@ api = APIRouter(prefix="/api/v1")
 api.include_router(auth.router, prefix="/auth", tags=["auth"])
 api.include_router(users.router, prefix="/users", tags=["users"])
 api.include_router(prefs.router, prefix="/prefs", tags=["preferences"])
+api.include_router(adhoc.router, prefix="/my/adhoc", tags=["my tasks"])
 api.include_router(my_tasks.router, prefix="/my", tags=["my tasks"])
 api.include_router(calendar_feed.router, prefix="/calendar-feed", tags=["calendar feed"])
 api.include_router(calendar_feed.public, prefix="/public", tags=["public"])
