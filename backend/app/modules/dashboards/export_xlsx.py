@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-TAGS = {"due": "Due", "starts": "Starts", "planned": "Planned", "carry_over": "Overdue carry-over"}
+TAGS = {"due": "Due", "starts": "Starts", "ongoing": "In progress, ends", "planned": "Planned", "carry_over": "Overdue carry-over"}
 
 
 def week_plan(p: dict) -> bytes:

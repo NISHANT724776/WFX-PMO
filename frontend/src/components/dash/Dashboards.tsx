@@ -87,7 +87,7 @@ export default function Dashboards({ projectId, products, onChanged, initialKind
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-2 p-3 print:hidden">
         {shown.length > 1 && <Label text="View"><Select value={kind} onChange={(e) => { if (!unsaved.confirmLeave()) return; setKind(e.target.value as Kind); }}>{shown.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</Select></Label>}
         {kind === "product" && <Label text="Product"><Select value={productId} onChange={(e) => setProductId(e.target.value)}>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)} · {String(p.name)}</option>)}</Select></Label>}
-        {kind === "next-week" && <Label text="Period"><Select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="this_week">This week</option><option value="next_week">Next week</option><option value="next_month">Next month</option></Select></Label>}
+        {kind === "next-week" && <Label text="Period"><Select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="this_week">This week</option><option value="next_week">Next week</option><option value="this_month">This month</option><option value="next_month">Next month</option></Select></Label>}
         <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
         {REPORT_KINDS.includes(kind) && <Button variant="ghost" onClick={() => window.print()}>Print / save as PDF</Button>}
         {REPORT_KINDS.includes(kind) && can("dashboards:export") && <Button disabled={busy || !data} onClick={exportPptx}>{busy ? "Exporting…" : "Export PowerPoint"}</Button>}

@@ -19,7 +19,7 @@ function Card({ title, hint, right, children, className = "" }: { title: string;
   );
 }
 
-type Metric = "user" | "product" | "project" | "customer" | "week" | "month";
+type Metric = "user" | "product" | "project" | "customer" | "thisweek" | "week" | "month";
 type Group = { key: string; label: string; n: number; ids: string[] };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const due = (w: WorkItem) => (w.effective_finish ?? w.planned_finish ?? null) as string | null;
@@ -73,11 +73,15 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
     const mon = new Date(t); mon.setUTCDate(t.getUTCDate() + ((8 - t.getUTCDay()) % 7 || 7));
     const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
     const m0 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1)), m1 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0));
-    const inRange = (a: string, b: string) => open.filter((w) => { const x = due(w); return !!x && x >= a && x <= b; }).sort((x, y) => (due(x) ?? "").localeCompare(due(y) ?? ""));
+    // planned for a period = open work scheduled in it: it starts, ends or runs through the period (the same rule as the Weekly plan)
+    const begin = (w: WorkItem) => (w.effective_start ?? w.planned_start ?? null) as string | null;
+    const inRange = (a: string, b: string) => open.filter((w) => { const f = due(w), st = begin(w) ?? f; return !!f && !!st && st <= b && f >= a; }).sort((x, y) => (due(x) ?? "").localeCompare(due(y) ?? ""));
+    const tMon = new Date(t); tMon.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); const tSun = new Date(tMon); tSun.setUTCDate(tMon.getUTCDate() + 6);
     return {
       total: all.length, open: open.length, late,
       byUser: by(late, people), byProduct: by(late, (w) => [w.product_id ? pname.get(String(w.product_id)) ?? "Other product" : "All products"]),
       byProject: by(late, () => [d.project.name]), byCustomer: by(late, () => [d.project.customer ?? "No customer"]),
+      thisWeek: inRange(iso(tMon), iso(tSun)), thisWeekLabel: `${fmt(iso(tMon))} – ${fmt(iso(tSun))}`,
       nextWeek: inRange(iso(mon), iso(sun)), month: inRange(iso(m0), iso(m1)), weekLabel: `${fmt(iso(mon))} – ${fmt(iso(sun))}`, monthLabel: t.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }),
     };
   }, [items, products, d.as_of, d.project.name, d.project.customer]);
@@ -91,6 +95,7 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
     { key: "product", label: "Overdue by product", value: k.late.length, pct: pct(k.late.length), sub: `${k.byProduct.length} product${k.byProduct.length === 1 ? "" : "s"} · ${top(k.byProduct)}`, color: "#b0843a" },
     { key: "project", label: "Overdue by project", value: k.late.length, pct: pct(k.late.length), sub: d.project.name, color: "#4a6488" },
     { key: "customer", label: "Overdue by customer", value: k.late.length, pct: pct(k.late.length), sub: d.project.customer ?? "No customer", color: "#5d5683" },
+    { key: "thisweek", label: "Planned this week", value: k.thisWeek.length, pct: pct(k.thisWeek.length), sub: k.thisWeekLabel, color: "#3e6b5c" },
     { key: "week", label: "Planned next week", value: k.nextWeek.length, pct: pct(k.nextWeek.length), sub: k.weekLabel, color: "#2f5a7a" },
     { key: "month", label: "Planned this month", value: k.month.length, pct: pct(k.month.length), sub: k.monthLabel, color: "#3e6b5c" },
   ];
@@ -109,7 +114,7 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
 
       {!items ? <p className="text-sm text-fg-muted">Loading…</p> : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" role="group" aria-label="Key figures">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7" role="group" aria-label="Key figures">
             {tiles.map((t) => (
               <button key={t.key} type="button" onClick={() => { setSel(sel === t.key ? null : t.key); setList(null); }} aria-pressed={sel === t.key}
                 className={`wfx-tile relative overflow-hidden rounded-xl border bg-surface p-4 text-left transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-raised ${sel === t.key ? "border-brand ring-2 ring-brand/30" : "border-line"}`}>
@@ -122,13 +127,13 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
             ))}
           </div>
           {selTile && (
-            <Card title={`${selTile.label} · ${selTile.value} (${selTile.pct}% of open tasks)`} hint={selTile.key === "week" || selTile.key === "month" ? selTile.sub : "Click a bar to see its tasks; click a task to open it."} right={<button type="button" onClick={() => setSel(null)} className="text-xs text-fg-muted underline">Close</button>}>
+            <Card title={`${selTile.label} · ${selTile.value} (${selTile.pct}% of open tasks)`} hint={selTile.key === "thisweek" || selTile.key === "week" || selTile.key === "month" ? selTile.sub : "Click a bar to see its tasks; click a task to open it."} right={<button type="button" onClick={() => setSel(null)} className="text-xs text-fg-muted underline">Close</button>}>
               {groupsOf[selTile.key]
                 ? <div className="grid gap-5 lg:grid-cols-2"><GroupBars groups={groupsOf[selTile.key]!} color={selTile.color} empty="Nothing is overdue." onOpen={openGroup(selTile.label.replace("Overdue ", ""))} />
                     <div><p className="mb-1 text-xs font-medium text-fg-muted">All overdue tasks</p><ul className="max-h-72 divide-y divide-line overflow-y-auto">{k.late.length === 0 ? <li className="py-3 text-sm text-fg-muted">Nothing is overdue.</li> : k.late.map((w) => (
                       <li key={w.id}><button type="button" onClick={() => onItem(w.id)} className="flex w-full items-center justify-between gap-3 px-1 py-2 text-left text-sm hover:bg-surface-2"><span className="min-w-0 flex-1 truncate">{w.title}</span><span className="shrink-0 text-xs font-medium text-danger">{w.days_late} d overdue</span></button></li>
                     ))}</ul></div></div>
-                : planned(selTile.key === "week" ? k.nextWeek : k.month, selTile.key === "week" ? "Nothing is planned for next week." : "Nothing is planned for this month.")}
+                : planned(selTile.key === "thisweek" ? k.thisWeek : selTile.key === "week" ? k.nextWeek : k.month, selTile.key === "month" ? "Nothing is planned for this month." : "Nothing is planned for that week.")}
             </Card>
           )}
           {list && (

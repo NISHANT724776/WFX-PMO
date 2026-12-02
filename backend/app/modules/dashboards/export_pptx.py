@@ -220,7 +220,7 @@ def week_slides(p: dict) -> Presentation:
                 text(s, gx + 0.05, cy + 0.07, 0.3, 0.3, f"{c['seq']:02d}", 8, True, WHITE, PP_ALIGN.CENTER)
                 text(s, gx + 0.4, cy + 0.02, colw - 0.45, 0.26, clip(c["title"], 40), 8, True, INK)
                 text(s, gx + 0.4, cy + 0.27, colw - 0.45, 0.2, clip(c["description"], 46), 7, False, GREY, anchor=MSO_ANCHOR.TOP)
-                tag = {"due": "Due", "starts": "Starts", "planned": "Planned", "carry_over": f"OVERDUE {c['days_late']} d · was due"}[c["tag"]]
+                tag = {"due": "Due", "starts": "Starts", "ongoing": "Ends", "planned": "Planned", "carry_over": f"OVERDUE {c['days_late']} d · was due"}[c["tag"]]
                 text(s, gx + 0.4, cy + 0.5, colw - 0.45, 0.22, clip(f"{tag} {fmt(c['due'])} · {c['owner'] or c['responsibility'] or ''}", 52), 7, c["tag"] == "carry_over", RED if c["tag"] == "carry_over" else BLUE)
             if len(g["cards"]) > 7:
                 text(s, gx, 1.45 + 7 * 0.78, colw, 0.2, f"+ {len(g['cards']) - 7} more in the web view", 7, False, GREY)

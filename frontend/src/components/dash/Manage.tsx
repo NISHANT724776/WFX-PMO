@@ -158,7 +158,7 @@ export function WeekCard({ c, group, d, projectId, onItem, onRecord, onChanged }
   const [error, setError] = useState<string | null>(null);
   const planned = c.source.type === "week_plan_item";
   const late = c.tag === "carry_over";
-  const tag = c.tag === "due" ? "Due" : c.tag === "starts" ? "Starts" : c.tag === "planned" ? "Planned" : `OVERDUE ${c.days_late} d · was due`;
+  const tag = c.tag === "due" ? "Due" : c.tag === "starts" ? "Starts" : c.tag === "ongoing" ? "In progress · ends" : c.tag === "planned" ? "Planned" : `OVERDUE ${c.days_late} d · was due`;
   const act = async (fn: () => Promise<unknown>) => { try { setError(null); await fn(); onChanged(); } catch (e) { setError(e instanceof Error ? e.message : "Failed"); } };
   const addToPlan = () => act(() => {
     const inPeriod = c.due && c.due >= d.week.start && c.due <= d.week.end && !late;

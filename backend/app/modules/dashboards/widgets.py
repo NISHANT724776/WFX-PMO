@@ -252,7 +252,7 @@ def needs_attention(ctx: Ctx, cfg: dict) -> dict:
 
 
 # ------------------------------------------------------------------ week plan
-PERIODS = [("this_week", "This week"), ("next_week", "Next week"), ("next_month", "Next month")]
+PERIODS = [("this_week", "This week"), ("next_week", "Next week"), ("this_month", "This month"), ("next_month", "Next month")]
 
 
 @widget(type="week_plan", title="Week plan", description="What is due or planned in the period, grouped by workstream (weeks run Monday to Sunday).", shape="week",

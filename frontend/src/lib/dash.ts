@@ -32,7 +32,7 @@ export type ProductDash = Meta & {
   rows: DashRow[]; gates: Gate[]; approvals: Approval[]; approval_summary: Record<string, { approved: number; total: number }>; needs_attention: Attention[];
 };
 
-export type Card = { seq: number; id?: string; title: string; description: string; owner: string | null; responsibility: string | null; due: string | null; tag: "due" | "starts" | "carry_over" | "planned"; days_late: number; source: { type: string; id: string | null; ids?: string[] };
+export type Card = { seq: number; id?: string; title: string; description: string; owner: string | null; responsibility: string | null; due: string | null; tag: "due" | "starts" | "ongoing" | "carry_over" | "planned"; days_late: number; source: { type: string; id: string | null; ids?: string[] };
   percent_complete?: number | null; plan_status?: "planned" | "in_progress" | "done"; week_start?: string; in_plan?: boolean };
 export type WeekDash = Meta & { period: string; week: { start: string; end: string; label: string }; groups: { name: string; count: number; carry_over_hidden: number; cards: Card[] }[]; total_cards: number };
 

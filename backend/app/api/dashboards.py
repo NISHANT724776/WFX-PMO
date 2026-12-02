@@ -50,7 +50,7 @@ def product(project_id: uuid.UUID, product_id: uuid.UUID, as_of: date | None = N
 
 
 @router.get("/{project_id}/dashboards/next-week")
-def next_week(project_id: uuid.UUID, as_of: date | None = None, period: str = Query("next_week", pattern="^(this_week|next_week|next_month)$"),
+def next_week(project_id: uuid.UUID, as_of: date | None = None, period: str = Query("next_week", pattern="^(this_week|next_week|this_month|next_month)$"),
               db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     return _build(db, user, project_id, "next_week", as_of, None, period)
 
@@ -121,7 +121,7 @@ def delays(project_id: uuid.UUID, as_of: date | None = None, db: Session = Depen
 
 @router.get("/{project_id}/dashboard-exports/{kind}")
 def export(project_id: uuid.UUID, kind: str, as_of: date | None = None, product_id: uuid.UUID | None = None,
-           period: str = Query("next_week", pattern="^(this_week|next_week|next_month)$"), fmt: str = Query("pptx", alias="format", pattern="^(pptx|xlsx)$"),
+           period: str = Query("next_week", pattern="^(this_week|next_week|this_month|next_month)$"), fmt: str = Query("pptx", alias="format", pattern="^(pptx|xlsx)$"),
            db: Session = Depends(get_db), user: User = Depends(require("projects:read", "dashboards:export"))):
     kind = kind.replace("-", "_")
     if kind not in ("overall", "product", "next_week", "delays"):
@@ -155,7 +155,7 @@ def export_catalogue(project_id: uuid.UUID, db: Session = Depends(get_db), user:
 
 @router.get("/{project_id}/exports/{report}")
 def export_report(project_id: uuid.UUID, report: str, fmt: str = Query("pdf", alias="format", pattern="^(xlsx|pdf|pptx)$"), as_of: date | None = None, product_id: uuid.UUID | None = None,
-                  period: str = Query("next_week", pattern="^(this_week|next_week|next_month)$"),
+                  period: str = Query("next_week", pattern="^(this_week|next_week|this_month|next_month)$"),
                   db: Session = Depends(get_db), user: User = Depends(require("projects:read", "dashboards:export"))):
     """One report in one format, built from the same numbers as the dashboards. Every export is written to the audit log."""
     ensure_project_access(db, user, project_id)

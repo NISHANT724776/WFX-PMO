@@ -466,6 +466,10 @@ def week_bounds(as_of: date, period: str) -> tuple[date, date, str]:
     monday = as_of - timedelta(days=as_of.weekday())
     if period == "this_week":
         s, e, lab = monday, monday + timedelta(days=6), "This week"
+    elif period == "this_month":
+        first = date(as_of.year, as_of.month, 1)
+        nxt = date(first.year + (first.month == 12), (first.month % 12) + 1, 1)
+        s, e, lab = first, nxt - timedelta(days=1), "This month"
     elif period == "next_month":
         first = date(as_of.year + (as_of.month == 12), (as_of.month % 12) + 1, 1)
         nxt = date(first.year + (first.month == 12), (first.month % 12) + 1, 1)
@@ -501,6 +505,8 @@ def next_week(snap: Snapshot, period: str = "next_week", include_overdue: bool =
             add(grp, {**base, "due": d_iso(fin), "tag": "due", "days_late": 0})
         elif st and s <= st <= e and not t["started"]:
             add(grp, {**base, "due": d_iso(st), "tag": "starts", "days_late": 0})
+        elif st and fin and st <= e and fin >= s and not t["overdue"]:  # running through the period: work planned for it even though it ends later
+            add(grp, {**base, "due": d_iso(fin), "tag": "ongoing", "days_late": 0})
         elif include_overdue and t["overdue"]:
             add(grp, {**base, "due": d_iso(fin), "tag": "carry_over", "days_late": t["days_late"]}, True)
     for ev in snap.events:
