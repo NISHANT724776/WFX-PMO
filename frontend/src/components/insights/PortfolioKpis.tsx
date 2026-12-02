@@ -7,7 +7,7 @@ import type { Insight } from "./parts";
 
 type P = Insight & { products?: { id: string; name: string }[] };
 type GroupBy = "customer" | "product" | "user";
-type Metric = "user" | "project" | "product" | "customer" | "thisweek" | "nextweek";
+type Metric = "user" | "project" | "product" | "customer" | "thisweek" | "nextweek" | "thismonth";
 type Group = { key: string; label: string; items: WorkItem[] };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -47,11 +47,12 @@ export default function PortfolioKpis({ projects, items, where, asOf, group, onO
       customer: (w: WorkItem) => [projOf(w)?.project.customer ?? "No customer"],
     };
     const groupKey = group === "customer" ? (w: WorkItem) => [`${projOf(w)?.project.customer ?? "No customer"} › ${projOf(w)?.project.name ?? ""}`] : group === "product" ? keys.product : keys.user;
-    const thisWeek = inRange(iso(mon), iso(sun)), nextWeek = inRange(iso(nmon), iso(nsun));
+    const m0 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1)), m1 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0));
+    const thisWeek = inRange(iso(mon), iso(sun)), nextWeek = inRange(iso(nmon), iso(nsun)), thisMonth = inRange(iso(m0), iso(m1));
     return {
-      open: open.length, late, thisWeek, nextWeek, keys, groupKey,
-      groups: { user: by(late, keys.user), project: by(late, keys.project), product: by(late, keys.product), customer: by(late, keys.customer), thisweek: by(thisWeek, groupKey), nextweek: by(nextWeek, groupKey) } as Record<Metric, Group[]>,
-      labels: { thisweek: `${fmt(iso(mon))} – ${fmt(iso(sun))}`, nextweek: `${fmt(iso(nmon))} – ${fmt(iso(nsun))}` },
+      open: open.length, late, thisWeek, nextWeek, thisMonth, keys, groupKey,
+      groups: { user: by(late, keys.user), project: by(late, keys.project), product: by(late, keys.product), customer: by(late, keys.customer), thisweek: by(thisWeek, groupKey), nextweek: by(nextWeek, groupKey), thismonth: by(thisMonth, groupKey) } as Record<Metric, Group[]>,
+      labels: { thisweek: `${fmt(iso(mon))} – ${fmt(iso(sun))}`, nextweek: `${fmt(iso(nmon))} – ${fmt(iso(nsun))}`, thismonth: t.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) },
       projOf,
     };
   }, [projects, items, where, asOf, group]);
@@ -66,6 +67,7 @@ export default function PortfolioKpis({ projects, items, where, asOf, group, onO
     { key: "customer", label: "Overdue by customer", n: k.late.length, sub: `${k.groups.customer.length} customers · ${top(k.groups.customer)}`, color: "#5d5683" },
     { key: "thisweek", label: "This week's plan", n: k.thisWeek.length, sub: `${k.labels.thisweek} · by ${groupName}`, color: "#3e6b5c" },
     { key: "nextweek", label: "Next week's plan", n: k.nextWeek.length, sub: `${k.labels.nextweek} · by ${groupName}`, color: "#2f5a7a" },
+    { key: "thismonth", label: "This month's plan", n: k.thisMonth.length, sub: `${k.labels.thismonth} · by ${groupName}`, color: "#4a6488" },
   ];
   const t = tiles.find((x) => x.key === sel);
   const rows = (list: WorkItem[]) => (
@@ -78,7 +80,7 @@ export default function PortfolioKpis({ projects, items, where, asOf, group, onO
 
   return (
     <section aria-label="Key figures" className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         {tiles.map((x) => (
           <button key={x.key} type="button" onClick={() => { setSel(sel === x.key ? null : x.key); setPick(null); }} aria-pressed={sel === x.key}
             className={cn("wfx-tile relative overflow-hidden p-4 text-left", sel === x.key && "ring-2 ring-brand/40")}>
@@ -93,7 +95,7 @@ export default function PortfolioKpis({ projects, items, where, asOf, group, onO
       {t && (
         <div className="rounded-card border border-line bg-surface p-4 shadow-card">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-semibold text-primary">{t.label} · {t.n} ({pct(t.n)}% of open tasks)</h3><button type="button" onClick={() => setSel(null)} className="text-xs text-fg-muted underline">Close</button></div>
-          {k.groups[t.key].length === 0 ? <p className="py-3 text-sm text-fg-muted">{t.key === "thisweek" || t.key === "nextweek" ? "Nothing is planned for that week." : "Nothing is overdue."}</p> : (
+          {k.groups[t.key].length === 0 ? <p className="py-3 text-sm text-fg-muted">{t.key === "thismonth" ? "Nothing is planned for this month." : t.key === "thisweek" || t.key === "nextweek" ? "Nothing is planned for that week." : "Nothing is overdue."}</p> : (
             <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <ul className="space-y-2">
                 {k.groups[t.key].slice(0, 12).map((g) => { const max = k.groups[t.key][0].items.length || 1; return (
