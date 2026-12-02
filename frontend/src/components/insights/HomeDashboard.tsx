@@ -6,7 +6,11 @@ import { Skeleton } from "@/components/ui";
 import { api, qs } from "@/lib/api";
 import { fmt } from "@/lib/plan";
 import { cn } from "@/lib/cn";
+import { useRouter } from "next/navigation";
+import Workload from "@/components/project/Workload";
+import type { WorkItem } from "@/lib/plan";
 import { HealthPill, LIGHT, type Insight, type Portfolio } from "./parts";
+import PortfolioGantt from "./PortfolioGantt";
 
 type P = Insight & { products?: { id: string; name: string }[]; people?: { id: string; name: string }[] };
 type GroupBy = "customer" | "product" | "user";
@@ -66,6 +70,12 @@ export default function HomeDashboard() {
   const [customer, setCustomer] = useState("");
   const [light, setLight] = useState("");
   const [group, setGroup] = useState<GroupBy>("customer");
+  type View = "projects" | "gantt" | "workload";
+  const [view, setViewState] = useState<View>("projects");
+  const setView = (v: View) => { setViewState(v); try { localStorage.setItem("wfx.dash.view", v); } catch { /* ignore */ } };
+  useEffect(() => { try { const v = localStorage.getItem("wfx.dash.view"); if (v === "projects" || v === "gantt" || v === "workload") setViewState(v); } catch { /* only a convenience */ } }, []);
+  const router = useRouter();
+  const [work, setWork] = useState<{ key: string; items: WorkItem[]; where: Record<string, string> } | null>(null);
   useEffect(() => { try { const g = localStorage.getItem("wfx.dash.group"); if (g === "customer" || g === "product" || g === "user") setGroup(g); } catch { /* only a convenience */ } }, []);
   const pickGroup = (g: GroupBy) => { setGroup(g); try { localStorage.setItem("wfx.dash.group", g); } catch { /* ignore */ } };
 
@@ -89,6 +99,18 @@ export default function HomeDashboard() {
     return [...m.entries()].map(([key, g]) => ({ key, ...g, late: g.items.reduce((s, p) => s + p.health.delayed, 0) })).sort((a, b) => a.label.localeCompare(b.label));
   }, [data, light, group]);
 
+  const shownIds = groups.flatMap((g) => g.items.map((p) => p.project.id)).filter((id, i, a) => a.indexOf(id) === i);
+  const workKey = shownIds.join(",");
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- runs every render before the early returns below
+  useEffect(() => {
+    if (view !== "workload" || !data || work?.key === workKey) return;
+    let live = true;
+    const projects = (data.projects as P[]).filter((p) => shownIds.includes(p.project.id));
+    Promise.all(projects.map((p) => api<{ items: WorkItem[] }>(`/projects/${p.project.id}/work-items${qs({ size: 500, as_of: data.as_of })}`).then((r) => r.items.map((w) => ({ ...w, phase_name: `${p.project.code}${w.phase_name ? ` · ${w.phase_name}` : ""}` }))).catch(() => [] as WorkItem[])))
+      .then((lists) => { if (!live) return; const where: Record<string, string> = {}; projects.forEach((p, i) => lists[i].forEach((w) => { where[w.id] = p.project.id; })); setWork({ key: workKey, items: lists.flat(), where }); });
+    return () => { live = false; };
+  }, [view, data, workKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (error) return <p role="alert" className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>;
   if (!data) return <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-64" />)}</div>;
   const t = data.totals;
@@ -105,18 +127,27 @@ export default function HomeDashboard() {
           <div className="mt-1 inline-flex rounded-ctl border border-line bg-surface p-0.5" role="tablist" aria-label="Group by">
             {GROUPS.map((g) => <button key={g.key} type="button" role="tab" aria-selected={group === g.key} onClick={() => pickGroup(g.key)} title={`Level ${g.level}`} className={cn("rounded-md px-3 py-1 text-sm transition-colors", group === g.key ? "bg-brand font-medium text-brand-on" : "text-fg-muted hover:text-fg")}>{g.label}</button>)}
           </div></div>
+        <div className="text-xs font-medium text-fg-muted">View
+          <div className="mt-1 inline-flex rounded-ctl border border-line bg-surface p-0.5" role="tablist" aria-label="View">
+            {([["projects", "Projects"], ["gantt", "Gantt"], ["workload", "Workload"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn("rounded-md px-3 py-1 text-sm transition-colors", view === k ? "bg-brand font-medium text-brand-on" : "text-fg-muted hover:text-fg")}>{l}</button>)}
+          </div></div>
         <div className="ml-auto flex flex-wrap items-center gap-1.5" role="group" aria-label="Health">
           <button type="button" onClick={() => setLight("")} className={cn("rounded-full border px-3 py-1 text-xs", !light ? "border-brand bg-brand-soft font-medium text-brand-fg" : "border-line text-fg-muted")}>All {t.projects}</button>
           {(["green", "amber", "red"] as const).map((l) => <button key={l} type="button" onClick={() => setLight(light === l ? "" : l)} className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs", light === l ? "border-brand bg-brand-soft font-medium text-brand-fg" : "border-line text-fg-muted")}><span className={cn("size-2 rounded-full", LIGHT[l].dot)} />{LIGHT[l].label} {t[l]}</button>)}
         </div>
       </div>
 
-      {groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p> : groups.map((g) => (
+      {groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p>
+        : view === "gantt" ? <PortfolioGantt groups={groups} asOf={data.as_of} />
+        : view === "workload" ? (!work || work.key !== workKey ? <Skeleton className="h-64" /> : <div><p className="mb-2 text-small text-fg-muted">Open work of every person across the {shownIds.length} project{shownIds.length === 1 ? "" : "s"} shown, week by week. Click a cell for the tasks; each one says which project it belongs to.</p><Workload items={work.items} asOf={data.as_of} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} /></div>)
+        : <>
+      {groups.map((g) => (
         <section key={g.key} aria-label={g.label}>
           <h2 className="mb-2 flex items-baseline gap-2 text-h4 font-semibold text-fg">{g.label}<span className="text-small font-normal text-fg-muted">{g.items.length} project{g.items.length === 1 ? "" : "s"}{g.late ? <> · <span className="text-danger">{g.late} late</span></> : ""}</span></h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{g.items.map((p) => <ProjectCard key={p.project.id} p={p} />)}</div>
         </section>
       ))}
+        </>}
       <p className="text-[11px] text-fg-subtle">As of {fmt(data.as_of)}. Timeline: <span className="text-success">■</span> done, <span className="text-[#2f5a7a]">■</span> in progress, <span className="text-danger">■</span> overdue, <span className="text-fg-subtle">■</span> not started, <span className="text-[var(--accent)]">◆</span> milestone.</p>
     </div>
   );
