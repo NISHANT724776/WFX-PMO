@@ -219,6 +219,20 @@ def _check_row_people(db: Session, user: User, project, cols: list[dict], before
         grant_access(db, project, ids, user, "given a detail line")
 
 
+def tell_closed(db: Session, user: User, project, w: WorkItem, old_remarks: str | None) -> None:
+    """A task that has just become Done tells its people straight away, from wherever it was closed (the plan, its form, the bulk bar, the Gantt
+    or My tasks): the same people and the same headline as before, now with the closing remarks and how many files the task carries."""
+    from app.models.workspace import Attachment
+
+    note, old = (w.remarks or "").strip(), (old_remarks or "").strip()
+    added = note[len(old):].strip() if old and note.startswith(old) else ("" if note == old else note)  # only what was written when closing
+    files = db.scalar(select(func.count()).select_from(Attachment).where(Attachment.entity_type == "work_item", Attachment.entity_id == w.id)) or 0
+    label = w.status_raw or "Done"
+    body = (f"{project.code} · {w.title} is now {label}" + (f", finished {w.actual_finish:%d %b %Y}" if w.actual_finish else "") + "."
+            + (f"\nRemarks: {added}" if added else "") + (f"\n{files} file{'s' if files != 1 else ''} on the task." if files else ""))
+    _tell_progress(db, user, project, w, f"{user.full_name} updated '{w.title}': {label}", body)
+
+
 def _tell_progress(db: Session, user: User, project, w: WorkItem, headline: str, body: str) -> None:
     """When someone reports progress, the task's other people, whoever holds its parent tasks, and the project manager hear about it."""
     from app.models import WorkItemPerson
@@ -620,7 +634,7 @@ def update_my_task(project_id: uuid.UUID, wid: uuid.UUID, body: MyWorkIn, db: Se
     was = w.status_category
     out = patch_work_item(project.id, wid, WorkItemPatch(**data), db, user)
     db.refresh(w)
-    if w.status_category != was and w.status_category in ("done", "in_progress", "blocked"):
+    if w.status_category != was and w.status_category in ("in_progress", "blocked"):  # Done is told by the save itself (tell_closed), from every screen
         head = f"{user.full_name} is blocked on '{w.title}'" if w.status_category == "blocked" else f"{user.full_name} updated '{w.title}': {w.status_raw or w.status_category}"
         _tell_progress(db, user, project, w, head, f"{project.code} · {w.title} is now {w.status_raw or w.status_category}." + (f" Reason: {reason}." if reason else "") + (f" Note: {data['remarks']}" if data.get("remarks") and not reason else ""))
         db.commit()

@@ -642,3 +642,24 @@ def test_done_from_my_tasks_is_done_in_the_project_and_the_level_above_hears_wee
     assert to["Nishant"]["tasks"] == 1 and to["Nishant"]["lines"] == 1
     assert any("completed this week" in n["title"] for n in notes(client, w["n"]))
     assert not any("completed this week" in n["title"] for n in notes(client, w["v"]))
+
+
+def test_closing_from_the_plan_tells_the_task_people_once_with_the_remarks(client, admin):
+    w = world(client, admin)
+    base = f"{API}/projects/{w['pid']}/work-items"
+    # Gaurav closes a task in the plan: the responsible person and the notification user hear at once, with the closing remarks; Gaurav does not
+    t = task(client, w, w["g"], "Plan close", responsible_user_ids=[w["vid"]], notification_user_ids=[w["nid"]])
+    r = client.patch(f"{base}/{t['id']}", json={"status": "done", "remarks": "Signed off by the customer"}, headers=w["g"])
+    assert r.status_code == 200, r.text
+    told = [n for n in notes(client, w["n"]) if n["kind"] == "progress" and "Plan close" in n["title"]]
+    assert len(told) == 1 and told[0]["title"] == "Gaurav updated 'Plan close': Done" and "Remarks: Signed off by the customer" in told[0]["body"]
+    assert any(n["kind"] == "progress" and "Plan close" in n["title"] for n in notes(client, w["v"]))
+    assert not any(n["kind"] == "progress" and "Plan close" in n["title"] for n in notes(client, w["g"]))
+    # saving it again (already Done) tells nobody a second time
+    client.patch(f"{base}/{t['id']}", json={"remarks": "Signed off by the customer\nFiled"}, headers=w["g"])
+    assert len([n for n in notes(client, w["n"]) if n["kind"] == "progress" and "Plan close" in n["title"]]) == 1
+    # closed from My tasks: still exactly one notice, not two
+    t2 = task(client, w, w["g"], "My close", responsible_user_ids=[w["vid"]], notification_user_ids=[w["nid"]])
+    assert client.patch(f"{API}/projects/{w['pid']}/my-work/{t2['id']}", json={"status": "done", "remarks": "Done and checked"}, headers=w["v"]).status_code == 200
+    mine = [n for n in notes(client, w["n"]) if n["kind"] == "progress" and "My close" in n["title"]]
+    assert len(mine) == 1 and mine[0]["title"] == "Vaibhav updated 'My close': Done" and "Remarks: Done and checked" in mine[0]["body"]
