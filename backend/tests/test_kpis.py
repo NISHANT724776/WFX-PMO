@@ -59,3 +59,12 @@ def test_closure_proof_weekly_mail_with_files_and_management_review(client, admi
     assert nk["mails_delivered"]["note"]  # no mail server here: it says so instead of pretending
     lst = client.get(f"{API}/kpis/weekly-logs?week={monday.isoformat()}", headers=w["n"]).json()
     assert lst["can_review"] is True and len(lst["items"]) == 2
+
+
+def test_draft_projects_count_and_the_pm_evaluation_has_both_criteria(client, admin):
+    w = world(client, admin)
+    client.patch(f"{API}/projects/{w['pid']}", json={"status": "DRAFT"}, headers=w["g"])
+    r = client.get(f"{API}/kpis", headers=w["g"]).json()
+    assert r["projects"] >= 1 and r["statuses"].get("DRAFT", 0) >= 1  # a project in Draft is counted
+    row = next(x for x in r["pm_evaluation"] if x["project_id"] == w["pid"])
+    assert row["update"]["status"] == "missing" and row["review"]["status"] == "missing" and row["score"] == 0

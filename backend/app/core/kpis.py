@@ -20,6 +20,7 @@ from app.models import Customer, HierarchyTeamLevel, HierarchyTeamMember, Notifi
 from app.models.workspace import Attachment
 
 MAX_FILES, MAX_BYTES = 15, 15 * 1024 * 1024  # what one weekly mail may carry
+OPEN = ("DRAFT", "ACTIVE", "ON_HOLD")  # every project that is not closed counts: a project in Draft is still being worked on
 
 
 def monday(d: date) -> date:
@@ -47,7 +48,7 @@ def record_closure(db: Session, user: User, project: Project, w: WorkItem, added
 
 def _scope(db: Session, user: User, customer_id: uuid.UUID | None) -> list[Project]:
     allowed = accessible_project_ids(db, user)
-    q = select(Project).where(Project.status == "ACTIVE")
+    q = select(Project).where(Project.status.in_(OPEN))
     if allowed is not None:
         q = q.where(Project.id.in_(allowed))
     if customer_id:
@@ -113,7 +114,7 @@ def customer_management(db: Session, customer: Customer) -> list[User]:
 
 
 def build_summary(db: Session, customer: Customer, week_start: date) -> dict:
-    projects = list(db.scalars(select(Project).where(Project.customer_id == customer.id, Project.status == "ACTIVE")))
+    projects = list(db.scalars(select(Project).where(Project.customer_id == customer.id, Project.status.in_(OPEN))))
     end = week_start + timedelta(days=6)
     nxt_a, nxt_b = end + timedelta(days=1), end + timedelta(days=7)
     done = closures(db, projects, week_start, end)
@@ -133,7 +134,7 @@ def build_summary(db: Session, customer: Customer, week_start: date) -> dict:
 
 def draft_logs(db: Session, week_start: date, customer_id: uuid.UUID | None = None) -> list[WeeklyLog]:
     """Makes (or refreshes, while still a draft) both weekly logs for every customer with an active project."""
-    q = select(Customer).where(Customer.id.in_(select(Project.customer_id).where(Project.status == "ACTIVE")))
+    q = select(Customer).where(Customer.id.in_(select(Project.customer_id).where(Project.status.in_(OPEN))))
     if customer_id:
         q = q.where(Customer.id == customer_id)
     out = []
@@ -164,7 +165,7 @@ def recipients(db: Session, log: WeeklyLog) -> list[User | str]:
     from app.core.escalation import customer_recipients
 
     c = db.get(Customer, log.customer_id)
-    projects = list(db.scalars(select(Project).where(Project.customer_id == log.customer_id, Project.status == "ACTIVE")))
+    projects = list(db.scalars(select(Project).where(Project.customer_id == log.customer_id, Project.status.in_(OPEN))))
     if log.kind == "customer_update":  # the customer's people, and our project owners in copy
         mails: list[User | str] = list(customer_recipients(db, c))
         mails += [u for p in projects if p.manager_id and (u := db.get(User, p.manager_id)) is not None]
@@ -339,4 +340,28 @@ def compute(db: Session, user: User, customer_id: uuid.UUID | None, week: date |
         _k("milestones_month", "overall", "Milestones met this month", len(ms_hit), len(ms_due), "Milestones due this month that are Done ÷ milestones due this month", [item(m, f"due {due(m):%d %b}") for m in ms_due]),
         _k("escalated_open", "overall", "Escalated tasks open", len(escalated_now), None, "Open tasks that have moved up the hierarchy because they are late", [item(w, f"step {w.escalation_step}") for w in escalated_now], unit="count"),
     ]
-    return {"week_start": a.isoformat(), "week_end": b.isoformat(), "logs_week": prev.isoformat(), "projects": len(projects), "groups": {"team": team, "mail": mail, "management": management, "overall": overall}}
+    # --- the project manager's two evaluation criteria, per project: the weekly customer update and the management project review
+    by_cust = {}
+    for l in logs:
+        by_cust.setdefault(l.customer_id, {})[l.kind] = l
+    pm_rows = []
+    for p in sorted(projects, key=lambda x: x.code):
+        ls = by_cust.get(p.customer_id, {})
+        upd_l, rev_l = ls.get("customer_update"), ls.get("management_review")
+        upd_ok = bool(upd_l and upd_l.sent_at and upd_l.sent_at.date() <= a + timedelta(days=1))
+        rev_ok = bool(rev_l and rev_l.sent_at and rev_l.reviewed_at and (rev_l.reviewed_at - rev_l.sent_at) <= timedelta(days=2))
+        tot = (upd_l.summary or {}).get("totals", {}) if upd_l else {}
+        owner = db.get(User, p.manager_id) if p.manager_id else None
+        pm_rows.append({
+            "project_id": str(p.id), "project": p.code, "project_name": p.name, "status": p.status, "customer": cname.get(p.customer_id, ""),
+            "pm": owner.full_name if owner else None, "pm_active": bool(owner and owner.status == "ACTIVE"),
+            "update": {"status": upd_l.status if upd_l else "missing", "sent_at": upd_l.sent_at.isoformat() if upd_l and upd_l.sent_at else None, "on_time": upd_ok,
+                       "sent_by": names.get(upd_l.sent_by) if upd_l and upd_l.sent_by else None, "files": max(0, (upd_l.attachments or 0) - 1) if upd_l and upd_l.sent_at else 0,
+                       "closed": tot.get("closed", 0), "with_proof": tot.get("with_proof", 0)},
+            "review": {"status": rev_l.status if rev_l else "missing", "sent_at": rev_l.sent_at.isoformat() if rev_l and rev_l.sent_at else None,
+                       "reviewed_at": rev_l.reviewed_at.isoformat() if rev_l and rev_l.reviewed_at else None, "reviewed_by": names.get(rev_l.reviewed_by) if rev_l and rev_l.reviewed_by else None,
+                       "in_time": rev_ok, "comment": rev_l.review_comment if rev_l else None, "decision_open": bool(rev_l and rev_l.decision_open)},
+            "score": int(upd_ok) + int(rev_ok)})
+    return {"week_start": a.isoformat(), "week_end": b.isoformat(), "logs_week": prev.isoformat(), "projects": len(projects),
+            "statuses": dict(Counter(p.status for p in projects)), "pm_evaluation": pm_rows,
+            "groups": {"team": team, "mail": mail, "management": management, "overall": overall}}
