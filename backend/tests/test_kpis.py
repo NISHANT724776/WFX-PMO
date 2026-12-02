@@ -68,3 +68,27 @@ def test_draft_projects_count_and_the_pm_evaluation_has_both_criteria(client, ad
     assert r["projects"] >= 1 and r["statuses"].get("DRAFT", 0) >= 1  # a project in Draft is counted
     row = next(x for x in r["pm_evaluation"] if x["project_id"] == w["pid"])
     assert row["update"]["status"] == "missing" and row["review"]["status"] == "missing" and row["score"] == 0
+
+
+def test_weekly_table_customer_tasks_team_management(client, admin):
+    w = world(client, admin)
+    monday = date.today() - timedelta(days=date.today().weekday())
+    base = f"{API}/projects/{w['pid']}"
+    t = task(client, w, w["g"], "Blueprint sign-off", responsible_user_ids=[w["vid"]])
+    client.post(f"{base}/attachments", data={"entity_type": "work_item", "entity_id": t["id"]}, files={"file": ("bp.pdf", b"%PDF-1.4", "application/pdf")}, headers=w["g"])
+    assert client.patch(f"{base}/my-work/{t['id']}", json={"status": "done", "remarks": "Signed"}, headers=w["v"]).status_code == 200
+    d = client.post(f"{base}/org/departments", json={"name": "ERP"}, headers=w["g"])
+    assert d.status_code in (200, 201), d.text
+    dep = d.json() if "id" in d.json() else client.get(f"{base}/org", headers=w["g"]).json()["departments"][0]
+    assert client.post(f"{base}/org/departments/{dep['id']}/teams", json={"name": "Team Anupam"}, headers=w["g"]).status_code in (200, 201)
+    logs = {l["kind"]: l for l in client.post(f"{API}/kpis/weekly-logs/draft", json={"week": monday.isoformat()}, headers=w["g"]).json()["items"]}
+    assert client.post(f"{API}/kpis/weekly-logs/{logs['customer_update']['id']}/send", json={"note": "Blueprint signed"}, headers=w["g"]).status_code == 200
+    r = client.get(f"{API}/kpis/weekly-table?week={monday.isoformat()}", headers=w["g"])
+    assert r.status_code == 200, r.text
+    row = next(x for x in r.json()["rows"] if x["closed"] >= 1)
+    assert row["tasks"][0]["items"][0]["files_list"][0]["name"] == "bp.pdf"
+    assert any(t["name"] == "Team Anupam" for t in row["teams"])
+    assert row["team_mail"]["status"] == "sent" and row["team_mail"]["remarks"] == "Blueprint signed" and row["team_mail"]["attachments"] == 2
+    assert row["management_mail"]["status"] == "draft" and row["management"]
+    c = client.get(f"{API}/kpis/weekly-logs/{logs['customer_update']['id']}/csv", headers=w["g"])
+    assert c.status_code == 200 and "Blueprint sign-off" in c.text

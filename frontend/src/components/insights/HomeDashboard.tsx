@@ -146,7 +146,7 @@ export default function HomeDashboard() {
         </div>}
       </div>
 
-      {tab === "kpis" ? <KpiBoard customer={customer} extra={groups.length > 0 ? (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} asOf={data.as_of} group={group} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />) : undefined} />
+      {tab === "kpis" ? <KpiBoard customer={customer} extra={groups.length > 0 ? (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} asOf={data.as_of} group={group} customer={customer} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />) : undefined} />
       : groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p>
         : view === "gantt" ? <PortfolioGantt groups={groups} asOf={data.as_of} />
         : view === "workload" ? (!work || work.key !== workKey ? <Skeleton className="h-64" /> : <div><p className="mb-2 text-small text-fg-muted">Open work of every person across the {shownIds.length} project{shownIds.length === 1 ? "" : "s"} shown, week by week. Click a cell for the tasks; each one says which project it belongs to.</p><Workload items={work.items} asOf={data.as_of} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} /></div>)

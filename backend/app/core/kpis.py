@@ -365,3 +365,68 @@ def compute(db: Session, user: User, customer_id: uuid.UUID | None, week: date |
     return {"week_start": a.isoformat(), "week_end": b.isoformat(), "logs_week": prev.isoformat(), "projects": len(projects),
             "statuses": dict(Counter(p.status for p in projects)), "pm_evaluation": pm_rows,
             "groups": {"team": team, "mail": mail, "management": management, "overall": overall}}
+
+
+# ------------------------------------------------------------------------------------------------ 4. the weekly table: Customer | Tasks | Team | Management
+def weekly_table(db: Session, user: User, customer_id: uuid.UUID | None, week: date | None) -> dict:
+    """One row per customer for the week the logs cover (last week by default): the tasks closed (by milestone, with their remarks and files), the teams
+    on both sides with the customer update's note and what it carried, and management on both sides with the review's comment and what it carried."""
+    from app.models import HierarchyTeam, ProjectPhase
+    from app.models.org import OrgDepartment, OrgTeam
+
+    wk = monday(week) if week else monday(date.today()) - timedelta(days=7)
+    by_cust: dict = {}
+    for p in _scope(db, user, customer_id):
+        by_cust.setdefault(p.customer_id, []).append(p)
+    rows = []
+    for cid, ps in by_cust.items():
+        c = db.get(Customer, cid)
+        if c is None:
+            continue
+        logs = {l.kind: l for l in db.scalars(select(WeeklyLog).where(WeeklyLog.customer_id == cid, WeeklyLog.week_start == wk))}
+        done = closures(db, ps, wk, wk + timedelta(days=6))
+        ids = [uuid.UUID(x["id"]) for x in done]
+        tasks = {str(w.id): w for w in db.scalars(select(WorkItem).where(WorkItem.id.in_(ids)))} if ids else {}
+        phases = {ph.id: ph.name for ph in db.scalars(select(ProjectPhase).where(ProjectPhase.project_id.in_([p.id for p in ps])))}
+        files: dict = {}
+        if ids:
+            for a in db.scalars(select(Attachment).where(Attachment.entity_type == "work_item", Attachment.entity_id.in_(ids)).order_by(Attachment.created_at)):
+                files.setdefault(str(a.entity_id), []).append({"id": str(a.id), "name": a.filename, "project_id": str(a.project_id)})
+        groups: dict = {}
+        for x in done:
+            w = tasks.get(x["id"])
+            groups.setdefault(phases.get(w.phase_id, "No milestone") if w and w.phase_id else "No milestone", []).append({**x, "files_list": files.get(x["id"], [])})
+        teams = []
+        for p in ps:  # the project's own teams (Departments → Teams), then the hierarchy teams of both sides
+            for t, d in db.execute(select(OrgTeam, OrgDepartment).join(OrgDepartment, OrgDepartment.id == OrgTeam.department_id).where(OrgTeam.project_id == p.id).order_by(OrgDepartment.position, OrgTeam.position)).all():
+                teams.append({"name": t.name, "side": "customer" if d.name.strip().lower() == "customer" else "wfx", "where": f"{p.code} · {d.name}"})
+            if getattr(p, "team_id", None) and (ht := db.get(HierarchyTeam, p.team_id)):
+                teams.append({"name": ht.name, "side": "wfx", "where": "WFX hierarchy"})
+        if c.wfx_team_id and (ht := db.get(HierarchyTeam, c.wfx_team_id)):
+            teams.append({"name": ht.name, "side": "wfx", "where": "WFX hierarchy"})
+        if c.customer_team_id and (ct := db.get(HierarchyTeam, c.customer_team_id)):
+            teams.append({"name": ct.name, "side": "customer", "where": "Customer hierarchy"})
+        seen, uniq = set(), []
+        for t in teams:
+            if (t["name"].lower(), t["side"]) not in seen:
+                seen.add((t["name"].lower(), t["side"]))
+                uniq.append(t)
+        mg = [{"name": u.full_name, "side": "wfx"} for p in ps for u in management_users(db, p)] + [{"name": u.full_name, "side": "customer"} for u in customer_management(db, c)]
+        mg = list({(m["name"], m["side"]): m for m in mg}.values())
+        all_files = [f for x in done for f in files.get(x["id"], [])]
+
+        def side(l, remark):
+            return {"log_id": str(l.id) if l else None, "status": l.status if l else "missing", "sent_at": l.sent_at.isoformat() if l and l.sent_at else None,
+                    "remarks": remark, "recipients": (l.recipients or []) if l else [], "attachments": (l.attachments or 0) if l and l.sent_at else 0}
+        upd, rev = logs.get("customer_update"), logs.get("management_review")
+        rv_by = db.get(User, rev.reviewed_by) if rev and rev.reviewed_by else None
+        rows.append({"customer_id": str(cid), "customer": c.name, "projects": [{"id": str(p.id), "code": p.code} for p in ps],
+                     "tasks": [{"milestone": k, "count": len(v), "items": v} for k, v in groups.items()], "closed": len(done), "with_proof": sum(1 for x in done if x["proof"]),
+                     "teams": uniq, "management": mg, "files": all_files,
+                     "team_mail": side(upd, upd.note if upd else None),
+                     "management_mail": {**side(rev, rev.review_comment if rev else None), "reviewed_by": rv_by.full_name if rv_by else None,
+                                         "reviewed_at": rev.reviewed_at.isoformat() if rev and rev.reviewed_at else None, "decision_open": bool(rev and rev.decision_open)}})
+    rows.sort(key=lambda r: r["customer"].lower())
+    return {"week_start": wk.isoformat(), "week_end": (wk + timedelta(days=6)).isoformat(), "rows": rows, "customers": len(rows),
+            "update_sent": sum(1 for r in rows if r["team_mail"]["sent_at"]), "review_sent": sum(1 for r in rows if r["management_mail"]["sent_at"]),
+            "review_done": sum(1 for r in rows if r["management_mail"]["status"] == "reviewed")}

@@ -66,6 +66,25 @@ class SendIn(BaseModel):
     note: Optional[str] = Field(None, max_length=4000)
 
 
+@router.get("/weekly-table")
+def weekly_table(customer_id: Optional[uuid.UUID] = None, week: Optional[date] = None, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """Customer | Tasks | Team | Management for the week the logs cover (last week by default)."""
+    return K.weekly_table(db, user, customer_id, week)
+
+
+@router.get("/weekly-logs/{lid}/csv")
+def log_csv(lid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """The spreadsheet that went with the weekly mail: the closed tasks, their remarks and files."""
+    from fastapi.responses import Response
+
+    from app.models import Customer
+
+    log = _log(db, user, lid)
+    c = db.get(Customer, log.customer_id)
+    name = f"{'update' if log.kind == 'customer_update' else 'review'}-{(c.name if c else 'customer')[:30]}-{log.week_start.isoformat()}.csv".replace(" ", "_")
+    return Response(K._csv(log.summary or {}), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @router.post("/weekly-logs/{lid}/send")
 def send(lid: uuid.UUID, body: SendIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
     log = _log(db, user, lid)
