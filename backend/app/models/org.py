@@ -30,8 +30,9 @@ class OrgNode(IdMixin, Base):
 
     __tablename__ = "project_org_nodes"
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
-    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("project_org_teams.id", ondelete="CASCADE"), index=True)
+    team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("project_org_teams.id", ondelete="CASCADE"), index=True)  # None: a box of the project's own tree
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("project_org_nodes.id", ondelete="CASCADE"), index=True)
     position: Mapped[int] = mapped_column(Integer, default=0)  # order among its siblings
     designation: Mapped[str] = mapped_column(String(120))
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    color: Mapped[str | None] = mapped_column(String(20))  # the box colour, e.g. "#c7e5f5"

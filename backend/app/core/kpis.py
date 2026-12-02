@@ -372,7 +372,7 @@ def weekly_table(db: Session, user: User, customer_id: uuid.UUID | None, week: d
     """One row per customer for the week the logs cover (last week by default): the tasks closed (by milestone, with their remarks and files), the teams
     on both sides with the customer update's note and what it carried, and management on both sides with the review's comment and what it carried."""
     from app.models import HierarchyTeam, ProjectPhase
-    from app.models.org import OrgDepartment, OrgTeam
+    from app.models.org import OrgDepartment, OrgNode, OrgTeam
 
     wk = monday(week) if week else monday(date.today()) - timedelta(days=7)
     by_cust: dict = {}
@@ -400,6 +400,9 @@ def weekly_table(db: Session, user: User, customer_id: uuid.UUID | None, week: d
         for p in ps:  # the project's own teams (Departments → Teams), then the hierarchy teams of both sides
             for t, d in db.execute(select(OrgTeam, OrgDepartment).join(OrgDepartment, OrgDepartment.id == OrgTeam.department_id).where(OrgTeam.project_id == p.id).order_by(OrgDepartment.position, OrgTeam.position)).all():
                 teams.append({"name": t.name, "side": "customer" if d.name.strip().lower() == "customer" else "wfx", "where": f"{p.code} · {d.name}"})
+            for n in db.scalars(select(OrgNode).where(OrgNode.project_id == p.id, OrgNode.team_id.is_(None), OrgNode.parent_id.is_(None)).order_by(OrgNode.position)):
+                who = db.get(User, n.user_id).full_name if n.user_id and db.get(User, n.user_id) else None
+                teams.append({"name": f"Team {who}" if who else n.designation, "side": "wfx", "where": f"{p.code} · project tree"})
             if getattr(p, "team_id", None) and (ht := db.get(HierarchyTeam, p.team_id)):
                 teams.append({"name": ht.name, "side": "wfx", "where": "WFX hierarchy"})
         if c.wfx_team_id and (ht := db.get(HierarchyTeam, c.wfx_team_id)):

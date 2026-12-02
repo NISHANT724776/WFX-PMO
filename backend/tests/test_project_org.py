@@ -57,3 +57,27 @@ def test_departments_teams_and_independent_charts(client, admin):
     h = _login(client, "dev.org@x.example")
     client.post(f"{API}/projects/{p1['id']}/access", json={"user_id": None}, headers=admin)
     assert client.post(f"{base}/departments", json={"name": "Finance"}, headers=h).status_code in (403, 404)
+
+
+def test_project_tree_is_drawn_directly_under_the_project(client, admin):
+    cust = mk_customer(client, admin, "TRE")
+    p1, p2 = mk_project(client, admin, cust, "TRE1"), mk_project(client, admin, cust, "TRE2")
+    u = _user(client, admin, "anupam.tree@x.example", "project_manager")
+    nodes = [{"key": "a", "parent_key": None, "designation": "", "user_id": u, "color": "#c7e5f5"},
+             {"key": "g", "parent_key": "a", "designation": "Gaurav Sharma"},
+             {"key": "n", "parent_key": "g", "designation": "Nishant"}, {"key": "ar", "parent_key": "g", "designation": "Arun"},
+             {"key": "pmo", "parent_key": None, "designation": "Tegra PMO", "color": "#f3d3ee"}]
+    r = client.put(f"{API}/projects/{p1['id']}/org/tree", json={"nodes": nodes}, headers=admin)
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert len(t["nodes"]) == 5 and t["project"]["code"] == "TRE1"
+    top = [n for n in t["nodes"] if n["parent_id"] is None]
+    assert [n["user_name"] or n["designation"] for n in top][1] == "Tegra PMO" and top[0]["color"] == "#c7e5f5"
+    assert client.get(f"{API}/projects/{p2['id']}/org/tree", headers=admin).json()["nodes"] == []  # other projects untouched
+    # loops and empty boxes are refused
+    bad = [{"key": "x", "parent_key": "y", "designation": "X"}, {"key": "y", "parent_key": "x", "designation": "Y"}]
+    assert client.put(f"{API}/projects/{p1['id']}/org/tree", json={"nodes": bad}, headers=admin).status_code == 422
+    assert client.put(f"{API}/projects/{p1['id']}/org/tree", json={"nodes": [{"key": "e", "designation": ""}]}, headers=admin).status_code == 422
+    # someone who is not a Super Admin cannot change it
+    h = _login(client, "anupam.tree@x.example")
+    assert client.put(f"{API}/projects/{p1['id']}/org/tree", json={"nodes": []}, headers=h).status_code in (403, 404)

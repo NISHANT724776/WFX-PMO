@@ -8,7 +8,7 @@ import { ErrorState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import HierarchyTree from "./HierarchyTree";
 import ProjectCustomerHierarchy from "./ProjectCustomerHierarchy";
-import ProjectOrgBuilder from "./ProjectOrgBuilder";
+import ProjectTree from "./ProjectTree";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -49,7 +49,7 @@ export default function ProjectHierarchyTab({ projectId }: { projectId: string }
 
   return (
     <div className="space-y-8">
-      <ProjectOrgBuilder projectId={projectId} />
+      <ProjectTree projectId={projectId} />
 
       <section aria-labelledby="ph-ladder">
         <h2 id="ph-ladder" className="text-h3 font-semibold">WFX hierarchy</h2>

@@ -197,14 +197,21 @@ def order_teams(project_id: uuid.UUID, did: uuid.UUID, body: OrderIn, db: Sessio
     return _overview(db, project_id, user)
 
 
-# ------------------------------------------------------------------------------------------------ one team's chart
+# ------------------------------------------------------------------------------------------------ a chart: one team's, or the project's own tree (team None)
+def _of(team_id: uuid.UUID | None):
+    return OrgNode.team_id == team_id if team_id else OrgNode.team_id.is_(None)
+
+
+def _nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None) -> list[dict]:
+    nodes = list(db.scalars(select(OrgNode).where(OrgNode.project_id == project_id, _of(team_id)).order_by(OrgNode.position)))
+    names = {u.id: (u.full_name, u.status) for u in db.scalars(select(User).where(User.id.in_([n.user_id for n in nodes if n.user_id])))} if any(n.user_id for n in nodes) else {}
+    return [{"id": str(n.id), "parent_id": str(n.parent_id) if n.parent_id else None, "position": n.position, "designation": n.designation, "color": n.color,
+             "user_id": str(n.user_id) if n.user_id else None, "user_name": names.get(n.user_id, (None, None))[0], "user_status": names.get(n.user_id, (None, None))[1]} for n in nodes]
+
+
 def _tree(db: Session, project_id: uuid.UUID, t: OrgTeam, user: User) -> dict:
     d = db.get(OrgDepartment, t.department_id)
-    nodes = list(db.scalars(select(OrgNode).where(OrgNode.team_id == t.id).order_by(OrgNode.position)))
-    names = {u.id: (u.full_name, u.status) for u in db.scalars(select(User).where(User.id.in_([n.user_id for n in nodes if n.user_id])))} if any(n.user_id for n in nodes) else {}
-    return {"can_edit": _can_edit(user), "team": {"id": str(t.id), "name": t.name}, "department": {"id": str(d.id), "name": d.name},
-            "nodes": [{"id": str(n.id), "parent_id": str(n.parent_id) if n.parent_id else None, "position": n.position, "designation": n.designation,
-                       "user_id": str(n.user_id) if n.user_id else None, "user_name": names.get(n.user_id, (None, None))[0], "user_status": names.get(n.user_id, (None, None))[1]} for n in nodes]}
+    return {"can_edit": _can_edit(user), "team": {"id": str(t.id), "name": t.name}, "department": {"id": str(d.id), "name": d.name}, "nodes": _nodes(db, project_id, t.id)}
 
 
 @project_router.get("/{project_id}/org/teams/{tid}")
@@ -216,40 +223,38 @@ def get_tree(project_id: uuid.UUID, tid: uuid.UUID, db: Session = Depends(get_db
 class NodeIn(BaseModel):
     key: str = Field(min_length=1, max_length=64)  # the node's id, or a temporary key for a new one
     parent_key: Optional[str] = Field(None, max_length=64)
-    designation: str = Field(min_length=1, max_length=120)
+    designation: str = Field("", max_length=120)
     user_id: Optional[uuid.UUID] = None
+    color: Optional[str] = Field(None, max_length=20)
 
 
 class TreeIn(BaseModel):
     nodes: list[NodeIn] = Field(max_length=500)  # in display order: siblings keep this order
 
 
-@project_router.put("/{project_id}/org/teams/{tid}/tree")
-def save_tree(project_id: uuid.UUID, tid: uuid.UUID, body: TreeIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
-    """Saves this team's whole chart at once. Only this team's nodes are replaced; other teams, the department and other projects are untouched."""
-    project_or_404(db, user, project_id)
-    _editor(user)
-    t = _team(db, project_id, tid)
+def _save(db: Session, user: User, project_id: uuid.UUID, team_id: uuid.UUID | None, body: TreeIn) -> None:
+    """Replaces one chart as a whole: only its own boxes; other charts and other projects are untouched."""
     keys = [n.key for n in body.nodes]
     if len(set(keys)) != len(keys):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Two boxes have the same key")
     by = {n.key: n for n in body.nodes}
     for n in body.nodes:
+        if not n.designation.strip() and not n.user_id:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Every box needs a name or a person")
         if n.parent_key is not None and n.parent_key not in by:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{n.designation}' reports to a box that is not in this team")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{n.designation}' hangs under a box that is not in this chart")
         seen, cur = {n.key}, n.parent_key  # nobody may end up reporting to themselves through the chain
         while cur is not None:
             if cur in seen:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{n.designation}' would report to itself through the chain")
             seen.add(cur)
             cur = by[cur].parent_key
-    old_people = set(db.scalars(select(OrgNode.user_id).where(OrgNode.team_id == t.id, OrgNode.user_id.is_not(None))))
+    old_people = set(db.scalars(select(OrgNode.user_id).where(OrgNode.project_id == project_id, _of(team_id), OrgNode.user_id.is_not(None))))
     for uid in {n.user_id for n in body.nodes if n.user_id}:
         u = db.get(User, uid)
         if u is None or (u.status != "ACTIVE" and uid not in old_people):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Only active users can be placed in the chart")
-    before = len(old_people)
-    db.query(OrgNode).filter(OrgNode.team_id == t.id).delete()
+    db.query(OrgNode).filter(OrgNode.project_id == project_id, _of(team_id)).delete(synchronize_session=False)
     db.flush()
     ids: dict[str, uuid.UUID] = {}
     order: dict[str | None, int] = {}
@@ -261,12 +266,36 @@ def save_tree(project_id: uuid.UUID, tid: uuid.UUID, body: TreeIn, db: Session =
                 nxt.append(n)
                 continue
             order[n.parent_key] = order.get(n.parent_key, 0) + 1
-            row = OrgNode(project_id=project_id, team_id=t.id, parent_id=ids.get(n.parent_key) if n.parent_key else None, position=order[n.parent_key],
-                           designation=n.designation.strip(), user_id=n.user_id)
+            row = OrgNode(project_id=project_id, team_id=team_id, parent_id=ids.get(n.parent_key) if n.parent_key else None, position=order[n.parent_key],
+                           designation=n.designation.strip(), user_id=n.user_id, color=n.color)
             db.add(row)
             db.flush()
             ids[n.key] = row.id
         pending = nxt
-    write_audit(db, user, "update", "project_team_chart", t.id, before={"people": before}, after={"boxes": len(body.nodes), "people": sum(1 for n in body.nodes if n.user_id)}, project_id=project_id)
+    write_audit(db, user, "update", "project_tree" if team_id is None else "project_team_chart", team_id or project_id, before={"people": len(old_people)},
+                after={"boxes": len(body.nodes), "people": sum(1 for n in body.nodes if n.user_id)}, project_id=project_id)
     db.commit()
+
+
+@project_router.put("/{project_id}/org/teams/{tid}/tree")
+def save_tree(project_id: uuid.UUID, tid: uuid.UUID, body: TreeIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    project_or_404(db, user, project_id)
+    _editor(user)
+    t = _team(db, project_id, tid)
+    _save(db, user, project_id, t.id, body)
     return _tree(db, project_id, t, user)
+
+
+@project_router.get("/{project_id}/org/tree")
+def get_project_tree(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """The project's own tree: the project at the top, its branches and people under it, drawn and edited directly."""
+    p = project_or_404(db, user, project_id)
+    return {"can_edit": _can_edit(user), "project": {"id": str(p.id), "code": p.code, "name": p.name}, "nodes": _nodes(db, project_id, None)}
+
+
+@project_router.put("/{project_id}/org/tree")
+def save_project_tree(project_id: uuid.UUID, body: TreeIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    project_or_404(db, user, project_id)
+    _editor(user)
+    _save(db, user, project_id, None, body)
+    return get_project_tree(project_id, db, user)
