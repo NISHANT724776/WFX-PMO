@@ -1,0 +1,59 @@
+"""A project's own Departments → Teams → team charts: built, moved and saved independently, and kept apart from other teams and projects."""
+from tests.test_access import API, mk_customer, mk_project
+from tests.test_task_grid import _login, _user
+
+
+def _ov(client, h, pid):
+    return client.get(f"{API}/projects/{pid}/org", headers=h).json()
+
+
+def test_departments_teams_and_independent_charts(client, admin):
+    cust = mk_customer(client, admin, "ORG")
+    p1, p2 = mk_project(client, admin, cust, "ORG1"), mk_project(client, admin, cust, "ORG2")
+    base = f"{API}/projects/{p1['id']}/org"
+    for name in ("ERP", "PLM"):
+        assert client.post(f"{base}/departments", json={"name": name}, headers=admin).status_code == 201
+    assert client.post(f"{base}/departments", json={"name": "erp"}, headers=admin).status_code == 409  # one ERP per project
+    ov = _ov(client, admin, p1["id"])
+    erp, plm = (next(d for d in ov["departments"] if d["name"] == n) for n in ("ERP", "PLM"))
+    assert "Finance" in ov["suggestions"] and "ERP" not in ov["suggestions"]
+    client.post(f"{base}/departments/{erp['id']}/teams", json={"name": "Team Anupam"}, headers=admin)
+    client.post(f"{base}/departments/{erp['id']}/teams", json={"name": "Team ERP Integration"}, headers=admin)
+    client.post(f"{base}/departments/{plm['id']}/teams", json={"name": "Team PLM"}, headers=admin)
+    ov = _ov(client, admin, p1["id"])
+    teams = {t["name"]: t for d in ov["departments"] for t in d["teams"]}
+    assert [t["name"] for t in next(d for d in ov["departments"] if d["name"] == "ERP")["teams"]] == ["Team Anupam", "Team ERP Integration"]
+    assert [t["name"] for t in next(d for d in ov["departments"] if d["name"] == "PLM")["teams"]] == ["Team PLM"]
+    # Team Anupam's chart: PM > APM > (Consultant A, Technical Lead > Developer A)
+    pm = _user(client, admin, "pm.org@x.example", "project_manager")
+    tree = [{"key": "pm", "parent_key": None, "designation": "Project Manager", "user_id": pm},
+            {"key": "apm", "parent_key": "pm", "designation": "Assistant Project Manager"},
+            {"key": "ca", "parent_key": "apm", "designation": "Consultant A"},
+            {"key": "tl", "parent_key": "apm", "designation": "Technical Lead"},
+            {"key": "da", "parent_key": "tl", "designation": "Developer A"}]
+    r = client.put(f"{base}/teams/{teams['Team Anupam']['id']}/tree", json={"nodes": tree}, headers=admin)
+    assert r.status_code == 200, r.text
+    nodes = {n["designation"]: n for n in r.json()["nodes"]}
+    assert nodes["Developer A"]["parent_id"] == nodes["Technical Lead"]["id"] and nodes["Project Manager"]["user_name"] == "pm.org"
+    # a loop is refused; another team's chart is untouched; another project's team is not found here
+    bad = [{"key": "a", "parent_key": "b", "designation": "A"}, {"key": "b", "parent_key": "a", "designation": "B"}]
+    assert client.put(f"{base}/teams/{teams['Team PLM']['id']}/tree", json={"nodes": bad}, headers=admin).status_code == 422
+    assert client.get(f"{base}/teams/{teams['Team PLM']['id']}", headers=admin).json()["nodes"] == []
+    assert client.get(f"{API}/projects/{p2['id']}/org/teams/{teams['Team Anupam']['id']}", headers=admin).status_code == 404
+    assert _ov(client, admin, p2["id"])["departments"] == []
+    # move a whole branch: Developer A now reports straight to the APM; saving again keeps everything else
+    moved = [dict(n, parent_key="apm") if n["key"] == "da" else n for n in tree]
+    r2 = client.put(f"{base}/teams/{teams['Team Anupam']['id']}/tree", json={"nodes": moved}, headers=admin).json()
+    by = {n["designation"]: n for n in r2["nodes"]}
+    assert by["Developer A"]["parent_id"] == by["Assistant Project Manager"]["id"] and len(r2["nodes"]) == 5
+    # move the team to PLM, rename it, then delete ERP with what is left in it
+    assert client.patch(f"{base}/teams/{teams['Team ERP Integration']['id']}", json={"department_id": plm["id"], "name": "Team Integration"}, headers=admin).status_code == 200
+    ov = _ov(client, admin, p1["id"])
+    assert "Team Integration" in [t["name"] for t in next(d for d in ov["departments"] if d["name"] == "PLM")["teams"]]
+    assert client.delete(f"{base}/departments/{erp['id']}", headers=admin).status_code == 200
+    assert [d["name"] for d in _ov(client, admin, p1["id"])["departments"]] == ["PLM"]
+    # only a Super Admin edits; others may read
+    _user(client, admin, "dev.org@x.example", "project_manager")
+    h = _login(client, "dev.org@x.example")
+    client.post(f"{API}/projects/{p1['id']}/access", json={"user_id": None}, headers=admin)
+    assert client.post(f"{base}/departments", json={"name": "Finance"}, headers=h).status_code in (403, 404)
