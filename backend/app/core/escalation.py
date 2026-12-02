@@ -41,10 +41,11 @@ class Level:
 
 
 # ------------------------------------------------------------------------------------------------ mail and notifications
-def queue_email(db: Session, to: str, subject: str, body: str, kind: str, notification_id: uuid.UUID | None = None) -> OutboundEmail:
-    """Records the message, then tries to send it. Without SMTP it stays 'not_configured' and can be read in the outbox."""
-    row = OutboundEmail(to_email=to, subject=subject[:300], body=body, kind=kind, notification_id=notification_id)
-    ok = mail.send(to, subject, body)
+def queue_email(db: Session, to: str, subject: str, body: str, kind: str, notification_id: uuid.UUID | None = None,
+                attachments: list[tuple[str, bytes, str]] | None = None, weekly_log_id: uuid.UUID | None = None) -> OutboundEmail:
+    """Records the message (with how many files go with it), then tries to send it. Without SMTP it stays 'not_configured' and can be read in the outbox."""
+    row = OutboundEmail(to_email=to, subject=subject[:300], body=body, kind=kind, notification_id=notification_id, attachment_count=len(attachments or []), weekly_log_id=weekly_log_id)
+    ok = mail.send(to, subject, body, attachments)
     row.status = "sent" if ok else ("failed" if get_settings().smtp_host else "not_configured")
     row.sent_at = utcnow() if ok else None
     db.add(row)

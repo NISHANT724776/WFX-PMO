@@ -12,6 +12,7 @@ import type { WorkItem } from "@/lib/plan";
 import { HealthPill, LIGHT, type Insight, type Portfolio } from "./parts";
 import PortfolioGantt from "./PortfolioGantt";
 import PortfolioKpis from "./PortfolioKpis";
+import KpiBoard from "./KpiBoard";
 
 type P = Insight & { products?: { id: string; name: string }[]; people?: { id: string; name: string }[] };
 type GroupBy = "customer" | "product" | "user";
@@ -71,6 +72,10 @@ export default function HomeDashboard() {
   const [customer, setCustomer] = useState("");
   const [light, setLight] = useState("");
   const [group, setGroup] = useState<GroupBy>("customer");
+  type Tab = "kpis" | "projects";
+  const [tab, setTabState] = useState<Tab>("kpis");
+  useEffect(() => { try { const v = new URLSearchParams(window.location.search).get("tab") ?? localStorage.getItem("wfx.dash.tab"); if (v === "kpis" || v === "projects") setTabState(v); } catch { /* only a convenience */ } }, []);
+  const setTab = (v: Tab) => { setTabState(v); try { localStorage.setItem("wfx.dash.tab", v); } catch { /* ignore */ } };
   type View = "projects" | "gantt" | "workload";
   const [view, setViewState] = useState<View>("projects");
   const setView = (v: View) => { setViewState(v); try { localStorage.setItem("wfx.dash.view", v); } catch { /* ignore */ } };
@@ -119,6 +124,9 @@ export default function HomeDashboard() {
 
   return (
     <div className="space-y-5">
+      <div role="tablist" aria-label="Dashboard" className="inline-flex rounded-ctl border border-line bg-surface-2 p-1">
+        {([["kpis", "KPIs"], ["projects", "Projects"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("rounded-md px-5 py-1.5 text-small font-medium transition-colors", tab === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{l}</button>)}
+      </div>
       <div className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface-2/60 p-3">
         <label className="text-xs font-medium text-fg-muted">Customer
           <select value={customer} onChange={(e) => setCustomer(e.target.value)} className="mt-1 block h-9 min-w-48 rounded-ctl border border-line bg-surface px-2 text-sm text-fg outline-none focus:border-brand">
@@ -128,18 +136,18 @@ export default function HomeDashboard() {
           <div className="mt-1 inline-flex rounded-ctl border border-line bg-surface p-0.5" role="tablist" aria-label="Group by">
             {GROUPS.map((g) => <button key={g.key} type="button" role="tab" aria-selected={group === g.key} onClick={() => pickGroup(g.key)} title={`Level ${g.level}`} className={cn("rounded-md px-3 py-1 text-sm transition-colors", group === g.key ? "bg-brand font-medium text-brand-on" : "text-fg-muted hover:text-fg")}>{g.label}</button>)}
           </div></div>
-        <div className="text-xs font-medium text-fg-muted">View
+        {tab === "projects" && <div className="text-xs font-medium text-fg-muted">View
           <div className="mt-1 inline-flex rounded-ctl border border-line bg-surface p-0.5" role="tablist" aria-label="View">
             {([["projects", "Projects"], ["gantt", "Gantt"], ["workload", "Workload"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn("rounded-md px-3 py-1 text-sm transition-colors", view === k ? "bg-brand font-medium text-brand-on" : "text-fg-muted hover:text-fg")}>{l}</button>)}
-          </div></div>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5" role="group" aria-label="Health">
+          </div></div>}
+        {tab === "projects" && <div className="ml-auto flex flex-wrap items-center gap-1.5" role="group" aria-label="Health">
           <button type="button" onClick={() => setLight("")} className={cn("rounded-full border px-3 py-1 text-xs", !light ? "border-brand bg-brand-soft font-medium text-brand-fg" : "border-line text-fg-muted")}>All {t.projects}</button>
           {(["green", "amber", "red"] as const).map((l) => <button key={l} type="button" onClick={() => setLight(light === l ? "" : l)} className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs", light === l ? "border-brand bg-brand-soft font-medium text-brand-fg" : "border-line text-fg-muted")}><span className={cn("size-2 rounded-full", LIGHT[l].dot)} />{LIGHT[l].label} {t[l]}</button>)}
-        </div>
+        </div>}
       </div>
 
-      {groups.length > 0 && (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} asOf={data.as_of} group={group} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />)}
-      {groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p>
+      {tab === "kpis" ? <KpiBoard customer={customer} extra={groups.length > 0 ? (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} asOf={data.as_of} group={group} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />) : undefined} />
+      : groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p>
         : view === "gantt" ? <PortfolioGantt groups={groups} asOf={data.as_of} />
         : view === "workload" ? (!work || work.key !== workKey ? <Skeleton className="h-64" /> : <div><p className="mb-2 text-small text-fg-muted">Open work of every person across the {shownIds.length} project{shownIds.length === 1 ? "" : "s"} shown, week by week. Click a cell for the tasks; each one says which project it belongs to.</p><Workload items={work.items} asOf={data.as_of} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} /></div>)
         : <>
@@ -150,7 +158,7 @@ export default function HomeDashboard() {
         </section>
       ))}
         </>}
-      <p className="text-[11px] text-fg-subtle">As of {fmt(data.as_of)}. Timeline: <span className="text-success">■</span> done, <span className="text-[#2f5a7a]">■</span> in progress, <span className="text-danger">■</span> overdue, <span className="text-fg-subtle">■</span> not started, <span className="text-[var(--accent)]">◆</span> milestone.</p>
+      {tab === "projects" && <p className="text-[11px] text-fg-subtle">As of {fmt(data.as_of)}. Timeline: <span className="text-success">■</span> done, <span className="text-[#2f5a7a]">■</span> in progress, <span className="text-danger">■</span> overdue, <span className="text-fg-subtle">■</span> not started, <span className="text-[var(--accent)]">◆</span> milestone.</p>}
     </div>
   );
 }

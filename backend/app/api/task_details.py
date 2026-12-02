@@ -219,7 +219,7 @@ def _check_row_people(db: Session, user: User, project, cols: list[dict], before
         grant_access(db, project, ids, user, "given a detail line")
 
 
-def tell_closed(db: Session, user: User, project, w: WorkItem, old_remarks: str | None) -> None:
+def tell_closed(db: Session, user: User, project, w: WorkItem, old_remarks: str | None) -> str:
     """A task that has just become Done tells its people straight away, from wherever it was closed (the plan, its form, the bulk bar, the Gantt
     or My tasks): the same people and the same headline as before, now with the closing remarks and how many files the task carries."""
     from app.models.workspace import Attachment
@@ -231,6 +231,7 @@ def tell_closed(db: Session, user: User, project, w: WorkItem, old_remarks: str 
     body = (f"{project.code} · {w.title} is now {label}" + (f", finished {w.actual_finish:%d %b %Y}" if w.actual_finish else "") + "."
             + (f"\nRemarks: {added}" if added else "") + (f"\n{files} file{'s' if files != 1 else ''} on the task." if files else ""))
     _tell_progress(db, user, project, w, f"{user.full_name} updated '{w.title}': {label}", body)
+    return added  # the closing remarks, kept on the closure record
 
 
 def _tell_progress(db: Session, user: User, project, w: WorkItem, headline: str, body: str) -> None:

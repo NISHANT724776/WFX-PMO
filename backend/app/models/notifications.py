@@ -34,6 +34,8 @@ class OutboundEmail(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notification_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    attachment_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # files sent with it
+    weekly_log_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)  # the weekly log it belongs to, if any
 
 
 class TaskEscalation(IdMixin, Base):

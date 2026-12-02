@@ -567,8 +567,9 @@ def patch_work_item(project_id: uuid.UUID, wid: uuid.UUID, body: WorkItemPatch, 
     run_rules(db, project, w, before, user, "status_changed")
     if w.status_category == "done" and not was_done and w.kind != "milestone":  # just closed: its people hear at once, whichever screen closed it
         from app.api.task_details import tell_closed
+        from app.core.kpis import record_closure
 
-        tell_closed(db, user, project, w, before.get("remarks"))
+        record_closure(db, user, project, w, tell_closed(db, user, project, w, before.get("remarks")))  # people told, and the closure kept for the KPIs
     db.commit()
     from app.api.hierarchy import assignees_map
 

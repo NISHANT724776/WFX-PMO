@@ -8,12 +8,16 @@ from app.config import get_settings
 log = logging.getLogger("wfx.mail")
 
 
-def send(to: str, subject: str, body: str) -> bool:
+def send(to: str, subject: str, body: str, attachments: list[tuple[str, bytes, str]] | None = None) -> bool:
+    """attachments: (file name, content, MIME type such as 'application/pdf')."""
     s = get_settings()
     if s.smtp_host:
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = s.smtp_from, to, subject
         msg.set_content(body)
+        for name, data, mime in attachments or []:
+            main, _, sub = (mime or "application/octet-stream").partition("/")
+            msg.add_attachment(data, maintype=main or "application", subtype=sub or "octet-stream", filename=name)
         try:
             with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as smtp:
                 smtp.starttls()

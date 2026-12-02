@@ -360,6 +360,7 @@ def link_team(db: Session, project: Project, team_id: uuid.UUID | None) -> list[
 # ---------------------------------------------------------------------------------------------------------- Teams (Administration)
 class TeamLevelIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+    is_management: bool = False  # this level gets the management review and counts as management in the KPIs
     user_ids: list[uuid.UUID] = Field(default=[], max_length=100)
     reports_to: dict[uuid.UUID, Optional[uuid.UUID]] = Field(default_factory=dict)  # person -> the person they report to (on a higher level)
 
@@ -376,7 +377,7 @@ def _team_out(db: Session, t: HierarchyTeam) -> dict:
     levels = []
     for lv in db.scalars(select(HierarchyTeamLevel).where(HierarchyTeamLevel.team_id == t.id).order_by(HierarchyTeamLevel.position)):
         ms = db.execute(select(User, HierarchyTeamMember.reports_to_user_id).join(HierarchyTeamMember, HierarchyTeamMember.user_id == User.id).where(HierarchyTeamMember.level_id == lv.id).order_by(HierarchyTeamMember.position)).all()
-        levels.append({"id": str(lv.id), "name": lv.name, "position": lv.position, "members": [{**_u(u), "reports_to": str(rt) if rt else None} for u, rt in ms]})
+        levels.append({"id": str(lv.id), "name": lv.name, "position": lv.position, "is_management": lv.is_management, "members": [{**_u(u), "reports_to": str(rt) if rt else None} for u, rt in ms]})
     n = db.scalar(select(func.count()).select_from(Project).where(Project.team_id == t.id)) or 0
     return {"id": str(t.id), "name": t.name, "description": t.description, "levels": levels, "member_count": sum(len(x["members"]) for x in levels), "project_count": n,
             "kind": t.kind, "customer_id": str(t.customer_id) if t.customer_id else None, "customer": c.name if (c := db.get(Customer, t.customer_id) if t.customer_id else None) else None}
@@ -427,7 +428,7 @@ def _write_team(db: Session, t: HierarchyTeam, body: TeamIn, actor: User | None 
     db.flush()
     rank = {uid: i for i, lv in enumerate(body.levels) for uid in lv.user_ids}
     for i, lv in enumerate(body.levels, 1):
-        row = HierarchyTeamLevel(team_id=t.id, name=lv.name.strip(), position=i)
+        row = HierarchyTeamLevel(team_id=t.id, name=lv.name.strip(), position=i, is_management=lv.is_management)
         db.add(row)
         db.flush()
         for j, uid in enumerate(lv.user_ids):

@@ -56,6 +56,14 @@ def tick(now: datetime | None = None) -> dict:
         with SessionLocal() as db:
             did["completed_notices"] = len(send_weekly_completed(db, today)["notices"])
             db.commit()
+    if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("weekly_logs_last_run", today):  # draft last week's customer update and management review for each customer
+        from datetime import timedelta
+
+        from app.core.kpis import draft_logs, monday
+
+        with SessionLocal() as db:
+            did["weekly_logs"] = len(draft_logs(db, monday(today) - timedelta(days=7)))
+            db.commit()
     if now.weekday() == 0 and now.hour >= s.digest_hour and _claim("digest_last_run", today):
         with SessionLocal() as db:
             did["digest"] = len(send_weekly_digest(db, today)["digests"])

@@ -25,7 +25,7 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
 
   async function save() {
     setBusy(true); setErr(null);
-    const body = { kind: d.kind, customer_id: d.customer_id, name: d.name.trim(), description: d.description.trim() || null, levels: d.levels.map((l) => ({ name: l.name.trim(), user_ids: l.members.map((m) => m.id) })) };
+    const body = { kind: d.kind, customer_id: d.customer_id, name: d.name.trim(), description: d.description.trim() || null, levels: d.levels.map((l) => ({ name: l.name.trim(), user_ids: l.members.map((m) => m.id), is_management: !!l.is_management })) };
     try {
       if (d.id) await api(`/hierarchy/teams/${d.id}`, { method: "PUT", body }); else await api("/hierarchy/teams", { method: "POST", body });
       await onSaved(body.name);
@@ -43,9 +43,12 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
 
           {!lock && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-small font-medium">Type<Select className="mt-1" value={d.kind} disabled={!!d.id} onValueChange={(v) => setD({ ...d, kind: v as "wfx" | "customer", customer_id: v === "customer" ? d.customer_id : d.customer_id, levels: d.levels.every((l) => !l.members.length) ? (v === "customer" ? SUGGESTED_CUSTOMER : SUGGESTED).map((name) => ({ name, members: [] })) : d.levels })} options={[{ value: "wfx", label: "WFX team (our people)" }, { value: "customer", label: "Customer team (their people)" }]} /></label>
+              <p className="self-end pb-2 text-small text-fg-muted">Type: <b className="text-fg">{d.kind === "customer" ? "Customer team (their people)" : "WFX team (our people)"}</b></p>
               <label className="text-small font-medium">Customer<Select className="mt-1" value={d.customer_id ?? "__none"} disabled={!!d.id && d.kind === "customer"} onValueChange={(v) => setD({ ...d, customer_id: v === "__none" ? null : v, levels: d.kind === "customer" ? d.levels.map((l) => ({ ...l, members: [] })) : d.levels })} placeholder="Choose a customer" options={[{ value: "__none", label: "Not tied to one customer" }, ...customers.map((c) => ({ value: c.id, label: c.name }))]} /></label>
             </div>
+          )}
+          {d.kind === "customer" && people.length === 0 && (
+            <p role="status" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">Nobody can be added yet: a customer team holds only people whose designation is <b>Customer contact</b>{d.customer_id ? " (and who belong to this customer)" : ""}. Create the customer&apos;s users under Administration → Users with that designation, then add them here.</p>
           )}
           <ol className="space-y-2">
             {d.levels.map((l, i) => {
@@ -55,6 +58,7 @@ export default function TeamDialog({ draft, people: all, customers = [], lock, o
                   <div className="flex items-center gap-2">
                     <span draggable title="Drag to move this level" aria-label="Drag to move this level" onDragStart={(e) => { e.dataTransfer.setData("application/x-level", String(i)); e.dataTransfer.effectAllowed = "move"; const li = e.currentTarget.closest("li"); if (li) e.dataTransfer.setDragImage(li, 12, 12); }} className="grid size-6 shrink-0 cursor-grab place-items-center rounded-full bg-brand-soft text-caption font-semibold text-brand-fg active:cursor-grabbing">{i + 1}</span>
                     <Input aria-label={`Name of level ${i + 1}`} value={l.name} placeholder="Level name" onChange={(e) => setLevel(i, { name: e.target.value })} />
+                    <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-caption text-fg-muted" title="This level gets the weekly management review and counts as management in the dashboard KPIs. With no level ticked, the top level is management."><input type="checkbox" checked={!!l.is_management} onChange={(e) => setLevel(i, { is_management: e.target.checked })} className="size-4 accent-[var(--brand)]" />Management</label>
                     <span className="flex shrink-0">
                       <button type="button" aria-label={`Move ${l.name || "level"} up`} disabled={i === 0} onClick={() => move(i, i - 1)} className="rounded p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"><ArrowUp className="size-4" /></button>
                       <button type="button" aria-label={`Move ${l.name || "level"} down`} disabled={i === d.levels.length - 1} onClick={() => move(i, i + 1)} className="rounded p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"><ArrowDown className="size-4" /></button>

@@ -99,6 +99,7 @@ class HierarchyTeamLevel(IdMixin, Base):
     team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hierarchy_teams.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     position: Mapped[int] = mapped_column(Integer, default=1)  # 1 = top
+    is_management: Mapped[bool] = mapped_column(default=False, server_default="0")  # the level gets the management review and counts as management in the KPIs
 
 
 class HierarchyTeamMember(IdMixin, Base):
