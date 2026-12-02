@@ -25,16 +25,8 @@ type Log = {
   summary: { totals: { closed: number; with_proof: number; slipped: number; next_week: number } } | null; mails: { total: number; sent: number; failed: number; not_configured: number };
 };
 
-const SECTIONS: { key: keyof Data["groups"]; title: string; hint: string; color: string }[] = [
-  { key: "team", title: "Team is doing the work", hint: "Closures with proof, on time, and what is overdue", color: "#3e6b5c" },
-  { key: "mail", title: "Mails are going out, with proof", hint: "The weekly customer update: sent on time, delivered, with files", color: "#2f5a7a" },
-  { key: "management", title: "Management is doing its part", hint: "Reviews, escalations, notices read, decisions", color: "#5d5683" },
-  { key: "overall", title: "Overall", hint: "Health, progress, milestones and escalations across the projects", color: "#4a6488" },
-];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const shift = (s: string, days: number) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return iso(d); };
-// green, amber or red for a share: below 60% red, below 90% amber
-const tone = (k: Kpi) => k.unit !== "pct" || k.pct === null ? "" : k.key === "overdue" ? (k.pct <= 10 ? "text-success" : k.pct <= 25 ? "text-warning" : "text-danger") : k.pct >= 90 ? "text-success" : k.pct >= 60 ? "text-warning" : "text-danger";
 
 /** Dashboard → KPIs: the project manager evaluation (the weekly customer update log and the management project review), the KPIs as a table, the delivery figures, and the weekly logs (send the customer update, review as management). */
 export default function KpiBoard({ customer, extra }: { customer: string; extra?: React.ReactNode }) {
@@ -42,7 +34,6 @@ export default function KpiBoard({ customer, extra }: { customer: string; extra?
   const [week, setWeek] = useState(() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [sel, setSel] = useState<string | null>(null);
   const [logs, setLogs] = useState<{ week_start: string; items: Log[]; can_send: boolean; can_review: boolean } | null>(null);
   const [act, setAct] = useState<{ log: Log; mode: "send" | "review" } | null>(null);
   const [text, setText] = useState("");
@@ -84,6 +75,8 @@ export default function KpiBoard({ customer, extra }: { customer: string; extra?
         {data && <span className="text-xs text-fg-subtle">{data.projects} active project{data.projects === 1 ? "" : "s"} · mails and reviews are for the week of {fmt(data.logs_week)}, reported this week</span>}
       </div>
 
+      {extra && <section aria-label="Delivery and plans"><h3 className="mb-0.5 text-h4 font-semibold text-fg">KPIs</h3><p className="mb-2 text-xs text-fg-muted">Click a card: overdue and planned work by the Group by above, or the weekly customer update log and management project review as Customer | Tasks | Team | Management</p>{extra}</section>}
+
       {err ? <p role="alert" className="text-sm text-danger">{err}</p> : !data ? <Skeleton className="h-64" /> : <>
         {(data.statuses.DRAFT ?? 0) + (data.statuses.ON_HOLD ?? 0) > 0 && <p role="status" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">{Object.entries(data.statuses).map(([k, n]) => `${n} ${k.toLowerCase().replace("_", " ")}`).join(", ")}. All of them are counted here, but escalations and delay notices only run for Active projects: set a project to Active (Edit project) when its work starts.</p>}
 
@@ -115,43 +108,8 @@ export default function KpiBoard({ customer, extra }: { customer: string; extra?
             </table>
           </div>
         </section>
-
-        <section aria-label="KPIs">
-          <h3 className="mb-0.5 text-h4 font-semibold text-fg">KPIs</h3>
-          <p className="mb-2 text-xs text-fg-muted">Click a row for the tasks, mails or reviews behind it.</p>
-          <div className="overflow-x-auto rounded-card border border-line bg-surface">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead><tr><th className="text-left">KPI</th><th className="text-right">Value</th><th className="text-right">Count</th><th className="text-left">How it is worked out</th></tr></thead>
-              {SECTIONS.map((sec) => (
-                <tbody key={sec.key}>
-                  <tr><td colSpan={4} className="bg-surface-2 py-2 text-xs font-semibold uppercase tracking-wider" style={{ color: sec.color }}>{sec.title}</td></tr>
-                  {data.groups[sec.key].map((k) => {
-                    const main = k.unit === "pct" ? (k.pct === null ? "–" : `${k.pct}%`) : k.unit === "pct_value" ? (k.value === null ? "–" : `${k.value}%`) : String(k.value ?? 0);
-                    const open = sel === k.key;
-                    return [
-                      <tr key={k.key} onClick={() => setSel(open ? null : k.key)} className={cn("cursor-pointer", open && "bg-brand-soft")}>
-                        <td className="font-medium">{open ? "▾" : "▸"} {k.label}{k.note && <span className="block text-xs font-normal text-warning">{k.note}</span>}</td>
-                        <td className={cn("text-right text-base font-semibold tabular", tone(k))}>{main}</td>
-                        <td className="text-right tabular text-fg-muted">{k.unit === "pct" ? (k.total ? `${k.value} of ${k.total}` : "–") : k.unit === "count" ? "now" : ""}</td>
-                        <td className="text-xs text-fg-muted">{k.hint}</td>
-                      </tr>,
-                      open && <tr key={`${k.key}-items`}><td colSpan={4} className="bg-surface-2/50">
-                        {k.items.length === 0 ? <p className="py-2 text-sm text-fg-muted">Nothing to list.</p> : (
-                          <ul className="max-h-72 divide-y divide-line overflow-y-auto">{k.items.map((i) => (
-                            <li key={i.id} className="py-1.5 text-sm">{i.project_id && k.group !== "mail" ? <Link href={`/projects/${i.project_id}${k.key === "on_track" ? "" : `?tab=Plan&task=${i.id}`}`} className="font-medium text-fg hover:underline">{i.title}</Link> : <span className="font-medium text-fg">{i.title}</span>}<span className="block text-xs text-fg-muted">{i.sub}</span></li>
-                          ))}</ul>
-                        )}
-                      </td></tr>,
-                    ];
-                  })}
-                </tbody>
-              ))}
-            </table>
-          </div>
-        </section>
       </>}
 
-      {extra && <section aria-label="Delivery and plans"><h3 className="mb-0.5 text-h4 font-semibold text-fg">Delivery and plans</h3><p className="mb-2 text-xs text-fg-muted">Overdue and planned work, broken down by the Group by above</p>{extra}</section>}
 
       <section aria-label="Weekly logs">
         <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
