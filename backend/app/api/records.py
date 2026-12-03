@@ -434,6 +434,13 @@ def links_of(db: Session, spec: Spec, rid: uuid.UUID) -> list[dict]:
     out = []
     for l in rows:
         other_type, other_id = (l.target_type, l.target_id) if l.source_id == rid and l.source_type == spec.type_name else (l.source_type, l.source_id)
+        if other_type == "work_item":  # a plan task
+            w = db.get(WorkItem, other_id)
+            if w is None:
+                continue
+            out.append({"id": l.id, "link_type": l.link_type, "basis": l.basis, "direction": "out" if other_id == l.target_id else "in", "kind": "task",
+                        "type": "work_item", "record_id": other_id, "title": w.title})
+            continue
         other_spec = BY_TYPE.get(other_type)
         o = db.get(other_spec.model, other_id) if other_spec else None
         if other_spec and o is None:
@@ -541,7 +548,7 @@ class LinkIn(BaseModel):
 def _make_link(db: Session, user: User, project_id: uuid.UUID, b: LinkIn) -> RequirementLink:
     for t, i in ((b.source_type, b.source_id), (b.target_type, b.target_id)):
         s = BY_TYPE.get(t)
-        o = db.get(s.model, i) if s else None
+        o = db.get(WorkItem, i) if t == "work_item" else db.get(s.model, i) if s else None  # records link to each other and to plan tasks
         if o is None or o.project_id != project_id:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown {t} in this project")
     if (b.source_type, b.source_id) == (b.target_type, b.target_id):
@@ -556,6 +563,30 @@ def _make_link(db: Session, user: User, project_id: uuid.UUID, b: LinkIn) -> Req
     db.flush()
     write_audit(db, user, "create", "requirement_link", l.id, after=row_to_dict(l))
     return l
+
+
+TAB_OF = {"delivery_item": "Delivery", "brd_requirement": "Delivery", "helpdesk_item": "Delivery", "gap_specification": "Delivery", "discussion_item": "Delivery",
+          "scope_decision": "Delivery", "action_item": "Delivery", "coverage_activity": "Delivery", "uat_scenario": "UAT", "uat_defect": "UAT",
+          "integration_item": "Reports & integrations", "report_item": "Reports & integrations", "week_plan_item": "Plan", "approval_gate": "Plan", "pending": "Pending"}
+
+
+def records_linked_to_task(db: Session, project_id: uuid.UUID, wid: uuid.UUID) -> list[dict]:
+    """Everything that points at a plan task: records linked to it, pending items and activities that name it, and week-plan entries made from it."""
+    from app.models.canonical import DependencyItem
+
+    out: list[dict] = []
+    for l in db.scalars(select(RequirementLink).where(RequirementLink.project_id == project_id, or_(
+            (RequirementLink.source_type == "work_item") & (RequirementLink.source_id == wid), (RequirementLink.target_type == "work_item") & (RequirementLink.target_id == wid)))):
+        t, i = (l.target_type, l.target_id) if l.source_type == "work_item" and l.source_id == wid else (l.source_type, l.source_id)
+        s = BY_TYPE.get(t)
+        o = db.get(s.model, i) if s else None
+        if o is not None:
+            out.append({"link_id": str(l.id), "type": t, "kind": s.slug, "label": s.type_name.replace("_", " "), "id": str(i), "title": s.title(o), "tab": TAB_OF.get(t, "Summary")})
+    for p in db.scalars(select(DependencyItem).where(DependencyItem.project_id == project_id, DependencyItem.linked_work_item_id == wid)):
+        out.append({"link_id": None, "type": "pending", "kind": "pending", "label": "pending item", "id": str(p.id), "title": p.description[:120], "tab": "Pending"})
+    for a in db.scalars(select(ActionItem).where(ActionItem.project_id == project_id, ActionItem.linked_work_item_id == wid)):
+        out.append({"link_id": None, "type": "action_item", "kind": "action-items", "label": "activity", "id": str(a.id), "title": a.title, "tab": "Delivery"})
+    return out
 
 
 @router.post("/{project_id}/links", status_code=status.HTTP_201_CREATED)

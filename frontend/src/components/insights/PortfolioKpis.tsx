@@ -11,6 +11,8 @@ type P = Insight & { products?: { id: string; name: string }[] };
 type GroupBy = "customer" | "product" | "user";
 type Metric = "user" | "project" | "product" | "customer" | "thisweek" | "nextweek" | "thismonth" | "update" | "review";
 type Group = { key: string; label: string; items: WorkItem[] };
+/** From the server: the tasks the Weekly plan has in each period (due, starting, running through it, or put on it). */
+export type Periods = Partial<Record<"this_week" | "next_week" | "this_month", { start: string; end: string; label: string; ids: string[] }>>;
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const due = (w: WorkItem) => (w.effective_finish ?? w.planned_finish ?? null) as string | null;
@@ -27,7 +29,7 @@ function by(rows: WorkItem[], keyOf: (w: WorkItem) => string[]): Group[] {
  * The portfolio's key figures, over every project shown (the customer and health filters apply): overdue by user, project, product and customer,
  * and the work planned for this week and next week. A tile opens its detail; the plans are listed by the dashboard's Group by.
  */
-export default function PortfolioKpis({ projects, items, where, asOf, group, onOpen, customer = "" }: { projects: P[]; items: WorkItem[]; where: Record<string, string>; asOf: string; group: GroupBy; onOpen: (id: string) => void; customer?: string }) {
+export default function PortfolioKpis({ projects, items, where, periods = {}, asOf, group, onOpen, customer = "" }: { projects: P[]; items: WorkItem[]; where: Record<string, string>; periods?: Periods; asOf: string; group: GroupBy; onOpen: (id: string) => void; customer?: string }) {
   const [sel, setSel] = useState<Metric | null>(null);
   const [week, setWeek] = useState<string | null>(null); // null = the week the logs cover (last week)
   const [wt, setWt] = useState<WeeklyTableData | null>(null);
@@ -48,7 +50,8 @@ export default function PortfolioKpis({ projects, items, where, asOf, group, onO
     const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
     const nmon = new Date(mon); nmon.setUTCDate(mon.getUTCDate() + 7);
     const nsun = new Date(nmon); nsun.setUTCDate(nmon.getUTCDate() + 6);
-    const inRange = (a: string, b: string) => open.filter((w) => { const f = due(w), s = begin(w) ?? f; return !!f && !!s && s <= b && f >= a; }); // starts, ends or runs through it
+    const byId = new Map(open.map((w) => [w.id, w]));
+    const planned = (k: keyof Periods) => (periods[k]?.ids ?? []).map((id) => byId.get(id)).filter((w): w is WorkItem => !!w); // the Weekly plan's tasks for that period
     const keys = {
       user: people,
       project: (w: WorkItem) => [projOf(w) ? `${projOf(w)!.project.code} · ${projOf(w)!.project.name}` : "Project"],
@@ -56,15 +59,14 @@ export default function PortfolioKpis({ projects, items, where, asOf, group, onO
       customer: (w: WorkItem) => [projOf(w)?.project.customer ?? "No customer"],
     };
     const groupKey = group === "customer" ? (w: WorkItem) => [`${projOf(w)?.project.customer ?? "No customer"} › ${projOf(w)?.project.name ?? ""}`] : group === "product" ? keys.product : keys.user;
-    const m0 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1)), m1 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0));
-    const thisWeek = inRange(iso(mon), iso(sun)), nextWeek = inRange(iso(nmon), iso(nsun)), thisMonth = inRange(iso(m0), iso(m1));
+    const thisWeek = planned("this_week"), nextWeek = planned("next_week"), thisMonth = planned("this_month");
     return {
       open: open.length, late, thisWeek, nextWeek, thisMonth, keys, groupKey,
       groups: { user: by(late, keys.user), project: by(late, keys.project), product: by(late, keys.product), customer: by(late, keys.customer), thisweek: by(thisWeek, groupKey), nextweek: by(nextWeek, groupKey), thismonth: by(thisMonth, groupKey) } as Record<Metric, Group[]>,
       labels: { thisweek: `${fmt(iso(mon))} – ${fmt(iso(sun))}`, nextweek: `${fmt(iso(nmon))} – ${fmt(iso(nsun))}`, thismonth: t.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) },
       projOf,
     };
-  }, [projects, items, where, asOf, group]);
+  }, [projects, items, where, periods, asOf, group]);
 
   const pct = (n: number) => (k.open ? Math.round((n / k.open) * 100) : 0);
   const top = (g: Group[]) => (g[0] ? `most: ${g[0].label} (${g[0].items.length})` : "none");

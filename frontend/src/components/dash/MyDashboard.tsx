@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import PlanTab from "@/components/project/PlanTab";
 import { api, qs, type Row } from "@/lib/api";
+import type { Periods } from "@/components/insights/PortfolioKpis";
 import { type DashRow, type Overall } from "@/lib/dash";
 import { fmt, type WorkItem } from "@/lib/plan";
 import { DashFooter, PhaseTimeline } from "./parts";
@@ -52,10 +53,15 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
   onChanged: () => void; editing: boolean; setEditing: (e: boolean) => void; tick: number; onTab?: (tab: string) => void;
 }) {
   const [items, setItems] = useState<WorkItem[] | null>(null);
+  const [srv, setSrv] = useState<{ total: number; periods: Periods } | null>(null);
   const [view, setView] = useState<"Gantt" | "Phases">("Gantt");
   const [list, setList] = useState<{ title: string; ids: string[] } | null>(null);
   const [sel, setSel] = useState<Metric | null>(null);
-  useEffect(() => { api<{ items: WorkItem[] }>(`/projects/${projectId}/work-items${qs({ size: 500, as_of: d.as_of })}`).then((r) => setItems(r.items)).catch(() => setItems([])); }, [projectId, d.as_of, tick]);
+  // counted on the server over every task (no page limit); "planned" uses the Weekly plan's rule, so the tiles and the Weekly plan agree
+  useEffect(() => {
+    api<{ rows: WorkItem[]; periods: Periods; counts: { total: number } }>(`/insights/tiles${qs({ project_ids: projectId, as_of: d.as_of })}`)
+      .then((r) => { setItems(r.rows); setSrv({ total: r.counts.total, periods: r.periods }); }).catch(() => { setItems([]); setSrv({ total: 0, periods: {} }); });
+  }, [projectId, d.as_of, tick]);
 
   const k = useMemo(() => {
     const all = (items ?? []).filter((w) => w.kind !== "milestone");
@@ -72,19 +78,18 @@ export default function MyDashboard({ d, projectId, products, onRow, onItem, onC
     const t = new Date(`${d.as_of}T00:00:00Z`);
     const mon = new Date(t); mon.setUTCDate(t.getUTCDate() + ((8 - t.getUTCDay()) % 7 || 7));
     const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
-    const m0 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1)), m1 = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0));
-    // planned for a period = open work scheduled in it: it starts, ends or runs through the period (the same rule as the Weekly plan)
-    const begin = (w: WorkItem) => (w.effective_start ?? w.planned_start ?? null) as string | null;
-    const inRange = (a: string, b: string) => open.filter((w) => { const f = due(w), st = begin(w) ?? f; return !!f && !!st && st <= b && f >= a; }).sort((x, y) => (due(x) ?? "").localeCompare(due(y) ?? ""));
+    // planned for a period = the tasks the Weekly plan has for it (due, starting, running through it, or put on it), worked out on the server
+    const byId = new Map(open.map((w) => [w.id, w]));
+    const planned = (key: keyof Periods) => (srv?.periods[key]?.ids ?? []).map((id) => byId.get(id)).filter((w): w is WorkItem => !!w).sort((x, y) => (due(x) ?? "").localeCompare(due(y) ?? ""));
     const tMon = new Date(t); tMon.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); const tSun = new Date(tMon); tSun.setUTCDate(tMon.getUTCDate() + 6);
     return {
-      total: all.length, open: open.length, late,
+      total: srv?.total ?? all.length, open: open.length, late,
       byUser: by(late, people), byProduct: by(late, (w) => [w.product_id ? pname.get(String(w.product_id)) ?? "Other product" : "All products"]),
       byProject: by(late, () => [d.project.name]), byCustomer: by(late, () => [d.project.customer ?? "No customer"]),
-      thisWeek: inRange(iso(tMon), iso(tSun)), thisWeekLabel: `${fmt(iso(tMon))} – ${fmt(iso(tSun))}`,
-      nextWeek: inRange(iso(mon), iso(sun)), month: inRange(iso(m0), iso(m1)), weekLabel: `${fmt(iso(mon))} – ${fmt(iso(sun))}`, monthLabel: t.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }),
+      thisWeek: planned("this_week"), thisWeekLabel: `${fmt(iso(tMon))} – ${fmt(iso(tSun))}`,
+      nextWeek: planned("next_week"), month: planned("this_month"), weekLabel: `${fmt(iso(mon))} – ${fmt(iso(sun))}`, monthLabel: t.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }),
     };
-  }, [items, products, d.as_of, d.project.name, d.project.customer]);
+  }, [items, srv, products, d.as_of, d.project.name, d.project.customer]);
   const byId = useMemo(() => new Map((items ?? []).map((w) => [w.id, w])), [items]);
   const openGroup = (what: string) => (g: Group) => setList({ title: `${g.label}: ${g.n} overdue (${what})`, ids: g.ids });
 

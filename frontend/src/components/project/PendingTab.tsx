@@ -9,6 +9,7 @@ import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PENDING_LABEL, fmt, today, type PendingItem, type Revision, type Status } from "@/lib/plan";
 import { FlexFields } from "./WorkItemDrawer";
+import TaskPicker from "./TaskPicker";
 import { BodyPortal } from "@/components/ui/portal";
 
 type Summary = { by_owner: Record<string, { open: number; overdue: number; closed: number }> };
@@ -87,7 +88,7 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
   const [d, setD] = useState<PendingItem | null>(null);
   const [statuses, setStatuses] = useState<Status[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [v, setV] = useState<Record<string, string>>({ pending_with: "customer", description: "", owner_name: "", category: "", product_id: "", original_target_date: "", remarks: "", status: "not_started", actual_closure_date: "" });
+  const [v, setV] = useState<Record<string, string>>({ pending_with: "customer", description: "", owner_name: "", category: "", product_id: "", original_target_date: "", remarks: "", status: "not_started", actual_closure_date: "", linked_work_item_id: "" });
   const [rev, setRev] = useState({ date: "", reason: "", approve: false });
 
   const load = useCallback(async () => {
@@ -95,7 +96,7 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
     try {
       const x = await api<PendingItem>(`/projects/${projectId}/pending-items/${id}?as_of=${today()}`);
       setD(x);
-      setV({ pending_with: x.pending_with, description: x.description, owner_name: x.owner_name ?? "", category: x.category ?? "", product_id: x.product_id ?? "", original_target_date: x.original_target_date ?? "", remarks: x.remarks ?? "", status: "", actual_closure_date: x.actual_closure_date ?? "" });
+      setV({ pending_with: x.pending_with, description: x.description, owner_name: x.owner_name ?? "", category: x.category ?? "", product_id: x.product_id ?? "", original_target_date: x.original_target_date ?? "", remarks: x.remarks ?? "", status: "", actual_closure_date: x.actual_closure_date ?? "", linked_work_item_id: x.linked_work_item_id ?? "" });
     } catch (e) { setError(e instanceof Error ? e.message : "Failed to load"); }
   }, [projectId, id]);
   useEffect(() => { void load(); }, [load]);
@@ -143,6 +144,9 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
             {id && <Label text="Actual closure date"><Input disabled={!canWrite} type="date" value={v.actual_closure_date} onChange={set("actual_closure_date")} /></Label>}
           </div>
           <Label text="Remarks"><textarea disabled={!canWrite} className="w-full rounded-ctl border border-line-strong px-2.5 py-1.5 text-sm" rows={2} value={v.remarks} onChange={set("remarks")} /></Label>
+          <div><span className="mb-1 block text-xs font-medium text-fg-muted">Plan task it holds up</span>
+            <TaskPicker projectId={projectId} value={v.linked_work_item_id} disabled={!canWrite} onChange={(x) => { setTouched(true); setV((s) => ({ ...s, linked_work_item_id: x })); }} />
+            {v.linked_work_item_id && <a className="mt-1 inline-block text-xs text-primary underline" href={`/projects/${projectId}?tab=Plan&task=${v.linked_work_item_id}`}>Open the task</a>}</div>
           {canWrite && <div className="flex gap-2"><Button type="submit">{id ? "Save" : "Create"}</Button></div>}
         </form>
         {id && d && (

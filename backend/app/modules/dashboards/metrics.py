@@ -655,6 +655,41 @@ def next_week(snap: Snapshot, period: str = "next_week", include_overdue: bool =
             "notes": ["Cards are sorted by due date; overdue carry-overs are labelled and capped at 5 per group."]}
 
 
+def planned_task_ids(snap: Snapshot, period: str) -> list[str]:
+    """The plan tasks on the Weekly plan for a period (due, starting or running through it, or put on it), so a dashboard tile and the Weekly plan agree."""
+    out: list[str] = []
+    for g in next_week(snap, period, include_overdue=False)["groups"]:
+        for c in g["cards"]:
+            if c["tag"] == "carry_over":
+                continue
+            src = c["source"]
+            tid = src.get("id") if src.get("type") == "task" else (c.get("linked") or {}).get("id")
+            if tid and tid not in out:
+                out.append(tid)
+    return out
+
+
+def task_tiles(snap: Snapshot) -> dict:
+    """The dashboard tiles of one project, counted on the server over every task (no page limit): open tasks, overdue ones, and the tasks planned
+    for this week, next week and this month by the Weekly plan's rule. The rows carry what the tiles and the workload list need."""
+    rows = []
+    for w in snap.tasks:
+        a = task_info(snap, w)
+        if a.closed:
+            continue
+        ph = snap.phases.get(w.phase_id) if w.phase_id else None
+        rows.append({"id": str(w.id), "project_id": str(snap.project.id), "title": w.title, "kind": w.kind, "parent_id": str(w.parent_id) if w.parent_id else None,
+                     "phase_name": ph.name if ph else None, "product_id": str(w.product_id) if w.product_id else None, "owner_name": w.owner_name,
+                     "status_raw": w.status_raw, "planned_start": d_iso(w.planned_start), "planned_finish": d_iso(w.planned_finish),
+                     "effective_start": d_iso(a.effective_start), "effective_finish": d_iso(a.effective_finish),
+                     "is_overdue": a.overdue, "days_late": a.days_late, "is_closed": False, "responsible_users": []})
+    periods = {}
+    for key in ("this_week", "next_week", "this_month"):
+        s, e, label = week_bounds(snap.as_of, key)
+        periods[key] = {"start": s.isoformat(), "end": e.isoformat(), "label": label, "ids": planned_task_ids(snap, key)}
+    return {"rows": rows, "periods": periods, "total": sum(1 for w in snap.tasks if w.kind != "milestone")}
+
+
 # ------------------------------------------------------------------ F. delay dashboard
 def delays(snap: Snapshot) -> dict:
     rows: list[dict] = []

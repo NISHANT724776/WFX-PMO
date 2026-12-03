@@ -346,6 +346,8 @@ function Revisions({ projectId, cfg, rec, canWrite, onChanged, setError }: { pro
   );
 }
 
+const TASK = "__plan_task"; // a plan task, not a record kind
+
 function Links({ projectId, cfg, rec, canWrite, onChanged, onOpen, setError }: { projectId: string; cfg: KindConfig; rec: Rec; canWrite: boolean; onChanged: () => Promise<void>; onOpen: (kind: string, id: string) => void; setError: (m: string | null) => void }) {
   const [targetKind, setTargetKind] = useState(cfg.slug === "delivery-items" ? "requirements" : "delivery-items");
   const [q, setQ] = useState("");
@@ -353,10 +355,11 @@ function Links({ projectId, cfg, rec, canWrite, onChanged, onOpen, setError }: {
   const [pick, setPick] = useState("");
   useEffect(() => {
     if (q.length < 2) { setOptions([]); return; }
+    if (targetKind === TASK) { api<{ items: Rec[] }>(`/projects/${projectId}/work-items${qs({ q, size: 25 })}`).then((r) => setOptions(r.items)).catch(() => {}); return; }
     api<Page<Rec>>(`/projects/${projectId}/records/${targetKind}${qs({ q, size: 25 })}`).then((r) => setOptions(r.items.filter((x) => x.id !== rec.id))).catch(() => {});
   }, [q, targetKind, projectId, rec.id]);
   async function add() {
-    try { setError(null); await api(`/projects/${projectId}/links`, { method: "POST", body: { source_type: cfg.typeName, source_id: rec.id, target_type: BY_SLUG[targetKind].typeName, target_id: pick, link_type: "related" } }); setPick(""); setQ(""); await onChanged(); }
+    try { setError(null); await api(`/projects/${projectId}/links`, { method: "POST", body: { source_type: cfg.typeName, source_id: rec.id, target_type: targetKind === TASK ? "work_item" : BY_SLUG[targetKind].typeName, target_id: pick, link_type: "related" } }); setPick(""); setQ(""); await onChanged(); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not link"); }
   }
   async function remove(id: string) {
@@ -370,7 +373,9 @@ function Links({ projectId, cfg, rec, canWrite, onChanged, onOpen, setError }: {
         <ul className="mb-3 divide-y divide-line text-xs">
           {links.map((l) => (
             <li key={l.id} className="flex items-center justify-between gap-2 py-1.5">
-              <div className="min-w-0"><button className="text-left text-primary hover:underline" onClick={() => onOpen(l.kind, l.record_id)}><span className="mr-1 text-fg-subtle">{BY_TYPE[l.type]?.singular ?? l.type} ›</span>{l.title}</button>
+              <div className="min-w-0">{l.type === "work_item"
+                ? <a className="text-left text-primary hover:underline" href={`/projects/${projectId}?tab=Plan&task=${l.record_id}`}><span className="mr-1 text-fg-subtle">Plan task ›</span>{l.title}</a>
+                : <button className="text-left text-primary hover:underline" onClick={() => onOpen(l.kind, l.record_id)}><span className="mr-1 text-fg-subtle">{BY_TYPE[l.type]?.singular ?? l.type} ›</span>{l.title}</button>}
                 <div className="text-[11px] text-fg-muted">{l.link_type.replace(/_/g, " ")}{l.basis ? ` · ${l.basis}` : ""}</div></div>
               {canWrite && <button className="shrink-0 text-danger" onClick={() => remove(l.id)} aria-label="Remove link">✕</button>}
             </li>
@@ -379,7 +384,7 @@ function Links({ projectId, cfg, rec, canWrite, onChanged, onOpen, setError }: {
       )}
       {canWrite && (
         <div className="flex flex-wrap items-end gap-2">
-          <Label text="Link to"><Select value={targetKind} onChange={(e) => { setTargetKind(e.target.value); setPick(""); }}>{Object.values(BY_SLUG).map((k) => <option key={k.slug} value={k.slug}>{k.label}</option>)}</Select></Label>
+          <Label text="Link to"><Select value={targetKind} onChange={(e) => { setTargetKind(e.target.value); setPick(""); }}><option value={TASK}>Plan task</option>{Object.values(BY_SLUG).map((k) => <option key={k.slug} value={k.slug}>{k.label}</option>)}</Select></Label>
           <Label text="Search (2+ letters)"><Input value={q} onChange={(e) => setQ(e.target.value)} /></Label>
           <Select value={pick} onChange={(e) => setPick(e.target.value)} className="max-w-56"><option value="">Select…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.title.slice(0, 60)}</option>)}</Select>
           <Button disabled={!pick} onClick={add}>Link</Button>

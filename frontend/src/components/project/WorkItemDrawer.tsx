@@ -69,6 +69,7 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
             <Assignees d={d} projectId={projectId} canWrite={canWrite} onChanged={onChanged} setError={setError} />
             <Revisions d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
             <Dependencies d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
+            <LinkedRecords d={d} projectId={projectId} />
             <FlexFields entity="work_item" id={d.id} canWrite={canWrite} setError={setError} />
             <ApprovalsPanel projectId={projectId} taskId={d.id} />
             <Discussion projectId={projectId} type="work_item" id={d.id} />
@@ -251,6 +252,26 @@ function Revisions({ d, projectId, canWrite, onChanged, setError }: { d: WorkIte
             {can("plan:approve") && <label className="text-xs text-fg-muted"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> approve immediately</label>}
           </div>
         </form>
+      )}
+    </section>
+  );
+}
+
+/** Records tied to this task from other tabs: delivery items, UAT cases, pending items, activities and the rest. They are linked from their own screens. */
+function LinkedRecords({ d, projectId }: { d: WorkItemDetail; projectId: string }) {
+  const list = d.linked_records ?? [];
+  return (
+    <section className="mb-6">
+      <h3 className="mb-1 text-sm font-semibold text-primary">Linked records ({list.length})</h3>
+      {list.length === 0 ? <p className="text-xs text-fg-muted">Nothing is linked to this task yet. Link a delivery item, UAT case or pending item to it from its own screen.</p> : (
+        <ul className="divide-y divide-line text-xs">
+          {list.map((r) => (
+            <li key={`${r.type}-${r.id}`} className="flex items-center justify-between gap-2 py-1.5">
+              <span className="min-w-0 truncate"><span className="mr-1 text-fg-subtle">{r.label} ›</span>{r.title}</span>
+              <a className="shrink-0 text-primary underline" href={`/projects/${projectId}?tab=${encodeURIComponent(r.tab)}`}>{r.tab}</a>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

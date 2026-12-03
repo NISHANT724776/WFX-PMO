@@ -247,3 +247,47 @@ def test_week_plan_follows_the_plan_and_shows_what_got_done(client, admin):
     assert not [c for g in week(client, admin, pid)["groups"] for c in g["cards"] if c["title"] == "Load opening stock"]
     now = week(client, admin, pid, "this_week")
     assert any(d["title"] == "Load opening stock" and d["source"]["id"] == t["id"] for d in now["done"]) and now["counts"]["done"] == now["done_total"] >= 1
+
+
+def test_dashboard_tiles_are_counted_on_the_server_and_match_the_week_plan(client, admin):
+    pid, _ = setup_project(client, admin)
+    for i in range(3):  # due next week (24-30 Nov, report date 17 Nov)
+        new_item(client, admin, pid, title=f"Next week task {i}", planned_start="2026-11-24", planned_finish="2026-11-26", owner_name="Ravi")
+    new_item(client, admin, pid, title="Long running", planned_start="2026-11-01", planned_finish="2026-12-20")  # runs through every period
+    new_item(client, admin, pid, title="Late one", planned_start="2026-11-01", planned_finish="2026-11-05")  # overdue
+    t = get(client, admin, f"/insights/tiles?project_ids={pid}&as_of={AS_OF}")
+    assert t["projects"] == [pid] and t["counts"]["total"] >= 5 and t["counts"]["overdue"] >= 1
+    titles = {r["id"]: r["title"] for r in t["rows"]}
+    nxt = {titles[i] for i in t["periods"]["next_week"]["ids"]}
+    assert {"Next week task 0", "Next week task 1", "Next week task 2", "Long running"} <= nxt and "Late one" not in nxt
+    # the same tasks as the Weekly plan's cards for next week
+    w = week(client, admin, pid)
+    plan = {c["source"]["id"] for g in w["groups"] for c in g["cards"] if c["tag"] != "carry_over" and c["source"]["type"] == "task"}
+    assert plan == set(t["periods"]["next_week"]["ids"])
+    assert t["counts"]["next_week"] == len(t["periods"]["next_week"]["ids"])
+    # no project ids: the Home dashboard's projects
+    assert pid in get(client, admin, f"/insights/tiles?as_of={AS_OF}")["projects"]
+
+
+def test_records_and_pending_items_link_to_plan_tasks(client, admin):
+    pid, _ = setup_project(client, admin)
+    t = new_item(client, admin, pid, title="Configure costing", planned_start="2026-11-24", planned_finish="2026-11-26")
+    uat = rec(client, admin, pid, "uat-scenarios", "post", body={"title": "Costing sheet totals"})
+    assert uat.status_code == 201, uat.text
+    uid = uat.json()["id"]
+    r = client.post(f"{API}/projects/{pid}/links", json={"source_type": "uat_scenario", "source_id": uid, "target_type": "work_item", "target_id": t["id"]}, headers=admin)
+    assert r.status_code == 201, r.text
+    links = rec(client, admin, pid, "uat-scenarios", rid=uid).json()["links"]
+    assert [(l["type"], l["title"]) for l in links] == [("work_item", "Configure costing")]
+    # a pending item that holds up the task
+    p = client.post(f"{API}/projects/{pid}/pending-items", json={"pending_with": "customer", "description": "Costing rules from finance", "linked_work_item_id": t["id"]}, headers=admin)
+    assert p.status_code == 201, p.text
+    d = get(client, admin, f"/projects/{pid}/work-items/{t['id']}")
+    got = {(x["type"], x["tab"]) for x in d["linked_records"]}
+    assert ("uat_scenario", "UAT") in got and ("pending", "Pending") in got
+    # a task from another project cannot be linked
+    cust = get(client, admin, f"/projects/{pid}")["customer_id"]
+    other = client.post(f"{API}/projects", json={"customer_id": cust, "code": "TEGRA-WMS", "name": "Tegra WMS"}, headers=admin).json()["id"]
+    t2 = new_item(client, admin, other, title="Elsewhere", planned_start="2026-11-24", planned_finish="2026-11-26")
+    bad = client.post(f"{API}/projects/{pid}/links", json={"source_type": "uat_scenario", "source_id": uid, "target_type": "work_item", "target_id": t2["id"]}, headers=admin)
+    assert bad.status_code == 422

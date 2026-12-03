@@ -285,9 +285,11 @@ def compute(db: Session, user: User, customer_id: uuid.UUID | None, week: date |
     # overdue: the same rule as the Plan and the overdue tiles (the project's grace days, archived tasks left out)
     from app.modules.planning.delays import assess
 
-    grace = {p.id: p.delay_grace_days or 0 for p in projects}
+    from app.modules.planning.delays import task_grace
+
+    pmap = {p.id: p for p in projects}
     late = [w for w in tasks if w.archived_at is None and assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category,
-                                                                w.actual_start, w.actual_finish, today, grace.get(w.project_id, 0)).overdue]
+                                                                w.actual_start, w.actual_finish, today, task_grace(w, pmap.get(w.project_id))).overdue]
     by_user: Counter = Counter()
     for w in late:
         for uid in _responsible(db, w) or [None]:
@@ -350,7 +352,7 @@ def compute(db: Session, user: User, customer_id: uuid.UUID | None, week: date |
 
     ins = [insight.project_insight(db, metrics.load(db, p, today), with_radar=False) for p in projects]
     green = [i for i in ins if i["health"]["light"] == "green"]
-    prog = [i["progress"]["pct"] for i in ins if i["progress"]["pct"] is not None]
+    overall_pct = insight.weighted_progress(ins)  # the same roll-up as the Home portfolio
     month_a, month_b = date(today.year, today.month, 1), (date(today.year + today.month // 12, today.month % 12 + 1, 1) - timedelta(days=1))
     ms = list(db.scalars(select(WorkItem).where(WorkItem.project_id.in_(pids), WorkItem.kind == "milestone", WorkItem.deleted_at.is_(None)))) if pids else []
     ms_due = [m for m in ms if due(m) and month_a <= due(m) <= month_b]
@@ -358,7 +360,7 @@ def compute(db: Session, user: User, customer_id: uuid.UUID | None, week: date |
     escalated_now = [w for w in tasks if w.escalation_step and w.status_category not in ("done", "cancelled")]
     overall = [
         _k("on_track", "overall", "Projects on track", len(green), len(ins), "Projects with a green health ÷ active projects", [{"id": i["project"]["id"], "project_id": i["project"]["id"], "title": i["project"]["name"], "sub": i["health"]["light"]} for i in ins]),
-        _k("progress", "overall", "Average progress", round(sum(prog) / len(prog)) if prog else None, 100, "Average % complete of the active projects", unit="pct_value"),
+        _k("progress", "overall", "Progress", overall_pct, 100, "Done plus half of what is in progress, over every dated item of the active projects (the same rule as each project)", unit="pct_value"),
         _k("milestones_month", "overall", "Milestones met this month", len(ms_hit), len(ms_due), "Milestones due this month that are Done ÷ milestones due this month", [item(m, f"due {due(m):%d %b}") for m in ms_due]),
         _k("escalated_open", "overall", "Escalated tasks open", len(escalated_now), None, "Open tasks that have moved up the hierarchy because they are late", [item(w, f"step {w.escalation_step}") for w in escalated_now], unit="count"),
     ]

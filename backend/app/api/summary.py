@@ -12,7 +12,7 @@ from app.core.deps import get_db, require
 from app.models import Project, ProjectPhase, RegisterItem, TaskApproval, User, WorkItemDependency
 from app.models.canonical import WorkItem
 from app.models.workspace import Attachment, UatDefect, UatScenario
-from app.modules.planning.delays import assess
+from app.modules.planning.delays import assess, task_grace
 
 router = APIRouter()  # /projects
 
@@ -39,7 +39,7 @@ def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
     by_status: Counter = Counter()
     late, soon, per_phase = [], [], defaultdict(lambda: {"total": 0, "done": 0, "late": 0, "finish": None})
     for w in tasks:
-        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, grace)
+        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, task_grace(w, p))
         cat = "done" if a.closed else (w.status_category or "not_started")
         by_status[cat] += 1
         ph = per_phase[w.phase_id]
@@ -65,6 +65,7 @@ def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
 
     ins = insight.project_insight(db, metrics.load(db, p, today), with_radar=False)
     health = "green" if ins["health"]["light"] == "none" else ins["health"]["light"]
+    pct = ins["progress"]["pct"] if ins["progress"]["pct"] is not None else pct  # one percent-complete for the whole app
     reasons = list(ins["health"]["reasons"])
     late_by_source = ins["delay"]["by_source"]
     # milestones: the next ones coming up
@@ -81,7 +82,7 @@ def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
         pred, succ = open_ids.get(d.predecessor_id), open_ids.get(d.successor_id)
         if pred is None or succ is None:
             continue
-        a = assess(pred.planned_start, pred.planned_finish, pred.revised_start, pred.revised_finish, pred.status_category, pred.actual_start, pred.actual_finish, today, grace)
+        a = assess(pred.planned_start, pred.planned_finish, pred.revised_start, pred.revised_finish, pred.status_category, pred.actual_start, pred.actual_finish, today, task_grace(pred, p))
         if a.overdue:
             blocked.append({"id": str(succ.id), "title": succ.title, "waiting_on": pred.title, "waiting_on_id": str(pred.id), "days_late": a.days_late})
     # people: open work and late work per person
@@ -281,7 +282,7 @@ def plan_export(project_id: uuid.UUID, as_of: date | None = None, db: Session = 
     head = ["Milestone", "Task", "Parent task", "Kind", "Status", "Responsible", "Notification users", "Planned start", "Planned finish", "Revised start", "Revised finish", "Late (days)", "Percent done", "Remarks"]
     ws.append(head)
     for w in items:
-        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, p.delay_grace_days or 0)
+        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, task_grace(w, p))
         ws.append([phases[w.phase_id].name if w.phase_id in phases else "", w.title, by_id[w.parent_id].title if w.parent_id in by_id else "", w.kind, w.status_raw or w.status_category or "",
                    ", ".join(people[w.id]["responsible"]) or names.get(w.responsible_user_id, ""), ", ".join(people[w.id]["notification"]),
                    w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, a.days_late or None, w.percent_complete, w.remarks or ""])

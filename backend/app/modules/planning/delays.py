@@ -36,3 +36,19 @@ def assess(
     days_late = (as_of - ef).days - grace if overdue and ef else 0
     slip = (ef - planned_finish).days if ef and planned_finish else 0
     return DelayInfo(es, ef, closed, overdue, start_delayed, max(days_late, 0), slip)
+
+
+def task_grace(w, project) -> int:
+    """The grace a task gets, everywhere in the app: its own value, else its phase's, else the project's (the dashboards use the same rule)."""
+    if getattr(w, "grace_days", None) is not None:
+        return w.grace_days
+    if getattr(w, "phase_id", None):
+        from sqlalchemy.orm import object_session
+
+        from app.models import ProjectPhase
+
+        ses = object_session(w)
+        ph = ses.get(ProjectPhase, w.phase_id) if ses is not None else None  # the session's identity map: one query per phase at most
+        if ph is not None and ph.grace_days is not None:
+            return ph.grace_days
+    return (project.delay_grace_days or 0) if project is not None else 0

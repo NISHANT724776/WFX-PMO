@@ -68,7 +68,9 @@ def my_tasks(include_done: bool = False, project_id: Optional[uuid.UUID] = None,
             hidden[p.id] = set(denied_records(user, "work_item", p.id, p.customer_id) or [])
         if str(w.id) in hidden[p.id]:
             continue
-        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, p.delay_grace_days or 0)
+        from app.modules.planning.delays import task_grace
+
+        a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category, w.actual_start, w.actual_finish, today, task_grace(w, p))
         r = roles[w.id] or {"responsible"}
         items.append({
             "id": str(w.id), "title": w.title, "kind": w.kind, "parent_id": str(w.parent_id) if w.parent_id else None,

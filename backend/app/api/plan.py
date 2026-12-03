@@ -18,7 +18,7 @@ from app.models.canonical import (
     BrdRequirement, DateRevision, DeliveryItem, DependencyItem, GapSpecification, WorkItem, WorkItemDependency,
 )
 from app.models.workspace import IntegrationItem, ReportItem
-from app.modules.planning.delays import assess
+from app.modules.planning.delays import task_grace, assess
 from app.modules.planning.graph import analyse, current_range
 
 router = APIRouter()
@@ -56,7 +56,7 @@ def wi_or_404(db: Session, pid: uuid.UUID, wid: uuid.UUID) -> WorkItem:
 def wi_out(w: WorkItem, project: Project, as_of: date, phases: dict[uuid.UUID, str] | None = None, users: dict[uuid.UUID, str] | None = None) -> dict:
     d = {c.key: getattr(w, c.key) for c in inspect(w).mapper.column_attrs if c.key not in HIDE}
     a = assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category,
-               w.actual_start, w.actual_finish, as_of, project.delay_grace_days or 0)
+               w.actual_start, w.actual_finish, as_of, task_grace(w, project))
     d.update(responsible_user_name=(users or {}).get(w.responsible_user_id), notification_user_name=(users or {}).get(w.notification_user_id),
              effective_start=a.effective_start, effective_finish=a.effective_finish, is_overdue=a.overdue,
              is_start_delayed=a.start_delayed, days_late=a.days_late, slippage_days=a.slippage_days, is_closed=a.closed,
@@ -308,6 +308,9 @@ def get_work_item(project_id: uuid.UUID, wid: uuid.UUID, as_of: date | None = No
     out["successors"] = [{"id": d.id, "work_item_id": d.successor_id, "title": names.get(d.successor_id), "type": d.dep_type, "lag_days": d.lag_days}
                          for d in deps if d.predecessor_id == wid]
     out["revisions"] = revisions_out(db, "work_item", wid)
+    from app.api.records import records_linked_to_task
+
+    out["linked_records"] = records_linked_to_task(db, project_id, wid)  # delivery, UAT, pending and other records tied to this task
     from app.api.hierarchy import assignees_map
 
     out["assignees"] = assignees_map(db, [wid]).get(wid, [])

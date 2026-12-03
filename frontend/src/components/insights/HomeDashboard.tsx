@@ -11,7 +11,7 @@ import Workload from "@/components/project/Workload";
 import type { WorkItem } from "@/lib/plan";
 import { HealthPill, LIGHT, type Insight, type Portfolio } from "./parts";
 import PortfolioGantt from "./PortfolioGantt";
-import PortfolioKpis from "./PortfolioKpis";
+import PortfolioKpis, { type Periods } from "./PortfolioKpis";
 import KpiBoard from "./KpiBoard";
 
 type P = Insight & { products?: { id: string; name: string }[]; people?: { id: string; name: string }[] };
@@ -81,7 +81,7 @@ export default function HomeDashboard() {
   const setView = (v: View) => { setViewState(v); try { localStorage.setItem("wfx.dash.view", v); } catch { /* ignore */ } };
   useEffect(() => { try { const v = localStorage.getItem("wfx.dash.view"); if (v === "projects" || v === "gantt" || v === "workload") setViewState(v); } catch { /* only a convenience */ } }, []);
   const router = useRouter();
-  const [work, setWork] = useState<{ key: string; items: WorkItem[]; where: Record<string, string> } | null>(null);
+  const [work, setWork] = useState<{ key: string; items: WorkItem[]; where: Record<string, string>; periods: Periods } | null>(null);
   useEffect(() => { try { const g = localStorage.getItem("wfx.dash.group"); if (g === "customer" || g === "product" || g === "user") setGroup(g); } catch { /* only a convenience */ } }, []);
   const pickGroup = (g: GroupBy) => { setGroup(g); try { localStorage.setItem("wfx.dash.group", g); } catch { /* ignore */ } };
 
@@ -112,8 +112,13 @@ export default function HomeDashboard() {
     if (!data || work?.key === workKey) return; // every view uses the tasks: the key figures on top, and the workload
     let live = true;
     const projects = (data.projects as P[]).filter((p) => shownIds.includes(p.project.id));
-    Promise.all(projects.map((p) => api<{ items: WorkItem[] }>(`/projects/${p.project.id}/work-items${qs({ size: 500, as_of: data.as_of })}`).then((r) => r.items.map((w) => ({ ...w, phase_name: `${p.project.code}${w.phase_name ? ` · ${w.phase_name}` : ""}` }))).catch(() => [] as WorkItem[])))
-      .then((lists) => { if (!live) return; const where: Record<string, string> = {}; projects.forEach((p, i) => lists[i].forEach((w) => { where[w.id] = p.project.id; })); setWork({ key: workKey, items: lists.flat(), where }); });
+    // counted on the server over every task (no page limit), with the Weekly plan's rule for what is planned in a period
+    const code = new Map(projects.map((p) => [p.project.id, p.project.code]));
+    api<{ rows: (WorkItem & { project_id: string })[]; periods: Periods }>(`/insights/tiles${qs({ project_ids: projects.map((p) => p.project.id).join(","), as_of: data.as_of })}`)
+      .then((r) => { if (!live) return; const where: Record<string, string> = {};
+        const items = r.rows.map((w) => { where[w.id] = w.project_id; return { ...w, phase_name: `${code.get(w.project_id) ?? ""}${w.phase_name ? ` · ${w.phase_name}` : ""}` } as WorkItem; });
+        setWork({ key: workKey, items, where, periods: r.periods }); })
+      .catch(() => { if (live) setWork({ key: workKey, items: [], where: {}, periods: {} }); });
     return () => { live = false; };
   }, [view, data, workKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -146,7 +151,7 @@ export default function HomeDashboard() {
         </div>}
       </div>
 
-      {tab === "kpis" ? <KpiBoard customer={customer} extra={groups.length > 0 ? (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} asOf={data.as_of} group={group} customer={customer} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />) : undefined} />
+      {tab === "kpis" ? <KpiBoard customer={customer} extra={groups.length > 0 ? (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} periods={work.periods} asOf={data.as_of} group={group} customer={customer} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />) : undefined} />
       : groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p>
         : view === "gantt" ? <PortfolioGantt groups={groups} asOf={data.as_of} />
         : view === "workload" ? (!work || work.key !== workKey ? <Skeleton className="h-64" /> : <div><p className="mb-2 text-small text-fg-muted">Open work of every person across the {shownIds.length} project{shownIds.length === 1 ? "" : "s"} shown, week by week. Click a cell for the tasks; each one says which project it belongs to.</p><Workload items={work.items} asOf={data.as_of} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} /></div>)

@@ -105,6 +105,14 @@ def _radar(db: Session, snap: metrics.Snapshot, dl: dict) -> list[dict]:
     return out
 
 
+def weighted_progress(items: list[dict[str, Any]]) -> int | None:
+    """Percent complete over several projects, by the same rule as one project: done, plus half of what is in progress, over everything dated."""
+    total = sum(i["progress"]["total"] for i in items)
+    if not total:
+        return None
+    return round(sum(i["progress"]["done"] + 0.5 * i["progress"].get("in_progress", 0) for i in items) / total * 100)
+
+
 def project_insight(db: Session, snap: metrics.Snapshot, with_radar: bool = True) -> dict[str, Any]:
     ov = metrics.overall(snap)
     dl = metrics.delays(snap)
@@ -169,7 +177,7 @@ def project_insight(db: Session, snap: metrics.Snapshot, with_radar: bool = True
                     "status": p.status, "current_stage": p.current_stage, "grace_days": p.delay_grace_days or 0, "start": p.start_date.isoformat() if p.start_date else (min(starts) if starts else None),
                     "go_live": p.target_go_live.isoformat() if p.target_go_live else None, "days_to_go_live": days_to_go},
         "as_of": snap.as_of.isoformat(),
-        "progress": {"pct": ov["kpis"]["overall"]["pct_display"], "done": ov["kpis"]["overall"]["done"], "total": ov["kpis"]["overall"]["total"]},
+        "progress": {"pct": ov["kpis"]["overall"]["pct_display"], "done": ov["kpis"]["overall"]["done"], "in_progress": ov["kpis"]["overall"]["in_progress"], "total": ov["kpis"]["overall"]["total"]},
         "health": {"light": light, "reasons": reasons, "delayed": delayed, "open": open_total, "delayed_pct": round(share * 100, 1)},
         "phases": {"done": states["done"], "in_progress": states["in_progress"], "overdue": states["overdue"], "upcoming": states["upcoming"]},
         "milestones": ms,
@@ -222,7 +230,7 @@ def portfolio(db: Session, user: User, as_of: date, customer_id: uuid.UUID | Non
         "as_of": as_of.isoformat(),
         "totals": {"projects": len(items), "green": light["green"], "amber": light["amber"], "red": light["red"], "none": light["none"],
                    "open": sum(i["health"]["open"] for i in items), "delayed": sum(i["health"]["delayed"] for i in items),
-                   "progress_pct": round(done / total * 100) if total else None, "milestones_done": sum(i["milestones"]["done"] for i in items),
+                   "progress_pct": weighted_progress(items), "milestones_done": sum(i["milestones"]["done"] for i in items),
                    "milestones_total": sum(i["milestones"]["total"] for i in items), "milestones_overdue": sum(i["milestones"]["overdue"] for i in items)},
         "projects": items,
         "charts": {"phase_states": dict(phase_states),

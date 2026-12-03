@@ -62,7 +62,10 @@ export type Revision = {
   decided_at: string | null;
 };
 
+export type LinkedRecord = { link_id: string | null; type: string; kind: string; label: string; id: string; title: string; tab: string };
+
 export type WorkItemDetail = WorkItem & {
+  linked_records?: LinkedRecord[];
   predecessors: { id: string; work_item_id: string; title: string }[];
   successors: { id: string; work_item_id: string; title: string }[];
   revisions: Revision[];
@@ -87,6 +90,7 @@ export type PendingItem = {
   days_late: number;
   slippage_days: number;
   revisions?: Revision[];
+  linked_work_item_id?: string | null;
 };
 
 export type Status = { code: string; label: string; category: string; entity_type: string; color?: string | null };
