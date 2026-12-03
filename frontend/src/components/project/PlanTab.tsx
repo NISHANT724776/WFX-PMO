@@ -21,12 +21,12 @@ import { BulkBar } from "./BulkBar";
 import { AssignDialog, AttachmentsDialog, MilestoneDialog, ReviseDialog } from "./TaskDialogs";
 import { Button } from "@/components/ui/button";
 import { ChevronsDownUp, ChevronsUpDown, Columns3, Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/navigation";
 
 type Res = { items: WorkItem[]; total: number; as_of: string; grace_days: number; can_revise?: boolean };
 const VIEWS = ["Table", "Gantt", "Calendar", "Workload"] as const;
 
-type PView = { id: string; name: string; is_default?: boolean; columns: { key: string; visible: boolean; required: boolean }[] };
+type Layout = { labels: Record<string, string>; hidden: string[] }; // built-in columns this project renames or does not use
+const NO_REQ: string[] = [];
 const TOOL = "inline-flex h-9 items-center gap-1.5 rounded-ctl border border-line bg-surface px-3 text-small font-medium text-fg transition-colors hover:bg-surface-2";
 const NO_COUNTS = new Map<string, number>();
 const NO_TASKS = new Set<string>();
@@ -42,7 +42,9 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [extraCols, setExtraCols] = useState<ExtraCol[]>([]);
   const [newCol, setNewCol] = useState<{ label: string; type: ExtraCol["type"]; options: string } | null>(null);
-  useEffect(() => { api<{ columns: ExtraCol[] }>(`/projects/${projectId}/plan-columns`).then((r) => setExtraCols(r.columns)).catch(() => {}); }, [projectId]);
+  const [layout, setLayout] = useState<Layout>({ labels: {}, hidden: [] });
+  const [colsOpen, setColsOpen] = useState(false);
+  useEffect(() => { api<{ columns: ExtraCol[]; layout?: Layout }>(`/projects/${projectId}/plan-columns`).then((r) => { setExtraCols(r.columns); if (r.layout) setLayout(r.layout); }).catch(() => {}); }, [projectId]);
   const [q, setQ] = useState("");
   const [asOf, setAsOf] = useState(today());
   const [res, setRes] = useState<Res | null>(null);
@@ -67,13 +69,8 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
     const t = setTimeout(() => { api("/prefs/plan.filters", { method: "PUT", body: { value: { productId, status, late, q, view } } }).catch(() => {}); }, 600);
     return () => clearTimeout(t);
   }, [productId, status, late, q, view, hideViews]);
-  const [pview, setPview] = useState<{ view: PView | null; chosen: string | null; can_choose: boolean } | null>(null);
-  const [planViews, setPlanViews] = useState<PView[]>([]);
-  const loadPview = useCallback(() => { api<{ view: PView | null; chosen: string | null; can_choose: boolean }>(`/projects/${projectId}/plan-view`).then(setPview).catch(() => {}); }, [projectId]);
-  useEffect(() => { loadPview(); }, [loadPview]);
-  useEffect(() => { if (pview?.can_choose) api<{ items: PView[] }>("/views?kind=plan").then((r) => setPlanViews(r.items)).catch(() => {}); }, [pview?.can_choose]);
-  const offByView = useMemo(() => new Set((pview?.view?.columns ?? []).filter((c) => !c.visible).map((c) => c.key)), [pview]);
-  const required = useMemo(() => (pview?.view?.columns ?? []).filter((c) => c.visible && c.required).map((c) => c.key), [pview]);
+  const offByView = useMemo(() => new Set(layout.hidden), [layout]);
+  const required = NO_REQ;
   const shownCols = useMemo(() => cols.filter((c) => !hiddenCols.includes(c) && !offByView.has(c)), [cols, hiddenCols, offByView]);
   const [mAdd, setMAdd] = useState<null | { before: string | null; after: string | null }>(null);
   const [mDlg, setMDlg] = useState<null | { kind: "rename" | "delete"; id: string }>(null);
@@ -90,7 +87,6 @@ export default function PlanTab({ projectId, products, onChanged, initialView = 
   const [overId, setOverId] = useState<string | null>(null);
   const [bump, setBump] = useState(0);
   const toast = useToast();
-  async function choosePview(id: string) { try { setPview(await api(`/projects/${projectId}/plan-view`, { method: "PUT", body: { view_id: id || null } })); toast.success("Plan view changed."); } catch (e) { toast.err(e instanceof Error ? e.message : "Could not change the view"); } }
   const prodKey = products.map((x) => String(x.id)).join(",");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableProducts = useMemo(() => products, [prodKey]); // the page hands over a new list on every refresh; the rows should not redraw for that
@@ -276,6 +272,7 @@ ${remarks}` : remarks });
     catch (e) { setDel(null); toast.err(e instanceof Error ? e.message : "Could not delete"); }
   }
   const canWrite = can("projects:write");
+  const canCols = can("plan_columns.configure"); // add, rename, hide and delete the plan's task-level columns (Admin, PM, APM)
   const ctx: GridCtx = useMemo(() => ({
     cols: shownCols, required, extraCols, projectId, products: stableProducts, team, locations, statuses, canWrite, canRevise: !!res?.can_revise,
     patch: gridPatch, create: gridCreate, copy: (id) => { void gridCopy(id); }, remove: setDel, // eslint-disable-line react-hooks/refs -- gridPatch reads the items ref only when a cell is edited, never while drawing
@@ -367,8 +364,8 @@ ${remarks}` : remarks });
   }, [view, undoLast, selected, gridCopy]);
 
   const activeFilters = (productId ? 1 : 0) + (status ? 1 : 0) + (late ? 1 : 0);
-  async function saveExtraCols(cols: ExtraCol[], msg: string) {
-    try { setExtraCols((await api<{ columns: ExtraCol[] }>(`/projects/${projectId}/plan-columns`, { method: "PUT", body: { columns: cols } })).columns); toast.success(msg); void load(); }
+  async function saveExtraCols(cols: ExtraCol[], msg: string, lay?: Layout) {
+    try { const r = await api<{ columns: ExtraCol[]; layout?: Layout }>(`/projects/${projectId}/plan-columns`, { method: "PUT", body: { columns: cols, ...(lay ? { layout: lay } : {}) } }); setExtraCols(r.columns); if (r.layout) setLayout(r.layout); toast.success(msg); void load(); }
     catch (e) { toast.err(e instanceof Error ? e.message : "Could not change the columns"); }
   }
   const taskOf = (id: string) => ({ id, title: res?.items.find((x) => x.id === id)?.title ?? "Task" });
@@ -399,11 +396,6 @@ ${remarks}` : remarks });
           <Label text="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></Select></Label>
           <label className="flex items-center gap-1.5 text-xs text-fg-muted"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} />Delayed only</label>
           <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
-          {pview?.can_choose && planViews.length > 0 && <Label text="Plan view (columns)">
-            <Select aria-label="Plan view" value={pview.chosen ?? ""} onChange={(e) => void choosePview(e.target.value)}>
-              <option value="">{planViews.find((v) => v.is_default)?.name ? `Default (${planViews.find((v) => v.is_default)?.name})` : "All columns"}</option>
-              {planViews.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </Select></Label>}
           {activeFilters > 0 && <button type="button" onClick={() => { setProductId(""); setStatus(""); setLate(false); setOnlyTagged(false); }} className="text-small font-medium text-brand-fg hover:underline">Clear filters</button>}
         </aside>
       )}
@@ -411,20 +403,11 @@ ${remarks}` : remarks });
       {view === "Table" && (
         <div className="flex flex-wrap items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface px-3 py-2.5">
           {canWrite && <button type="button" onClick={() => setMAdd({ before: null, after: null })} className={cn(TOOL, "border-brand bg-brand text-brand-on hover:brightness-110")}><Plus className="size-4" aria-hidden="true" />Add milestone</button>}
-          {canWrite && <button type="button" onClick={() => setNewCol({ label: "", type: "text", options: "" })} className={TOOL}><Plus className="size-4" aria-hidden="true" />Add column</button>}
           <span className="ml-auto inline-flex" role="group" aria-label="Expand or collapse">
             <button type="button" onClick={() => { setOpenGroups(new Set(groups.map((g) => g.key))); setOpenTasks(new Set((res?.items ?? []).map((x) => x.id))); }} className={cn(TOOL, "rounded-r-none")}><ChevronsUpDown className="size-4" aria-hidden="true" />Expand all</button>
             <button type="button" onClick={() => { setOpenGroups(new Set()); setOpenTasks(new Set()); }} className={cn(TOOL, "-ml-px rounded-l-none")}><ChevronsDownUp className="size-4" aria-hidden="true" />Collapse all</button>
           </span>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><button type="button" className={TOOL}><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length})` : ""}</button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuLabel>Show these columns</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {cols.filter((c) => !offByView.has(c)).map((c) => <DropdownMenuCheckboxItem key={c} checked={!hiddenCols.includes(c)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => toggleCol(c)}>{c}</DropdownMenuCheckboxItem>)}
-              {hiddenCols.length > 0 && <><DropdownMenuSeparator /><button type="button" onClick={resetCols} className="w-full rounded-ctl px-2.5 py-1.5 text-left text-small text-brand-fg hover:bg-brand-soft">Show all and reset the order</button></>}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button type="button" onClick={() => setColsOpen(true)} className={TOOL}><Columns3 className="size-4" aria-hidden="true" />Columns{hiddenCols.length ? ` (${shownCols.length}/${cols.length - offByView.size})` : ""}</button>
         </div>
       )}
       {!res ? <Loading /> : res.items.length === 0 && (view !== "Table" || phases.length === 0) ? <>{can("projects:write") && <QuickAddBar phaseList={phases.map((p) => ({ id: String(p.id), name: String(p.name) }))} onQuickCreate={quickCreate} />}<Empty>No plan items match. Import a project plan under Smart Import, or add a milestone (phase) from the Gantt view.</Empty></> : view === "Gantt" ? (
@@ -436,7 +419,7 @@ ${remarks}` : remarks });
       ) : (
         <div className="overflow-x-auto rounded-b-card border border-line">
           <table className="wfx-plain w-full table-fixed border-collapse text-sm" style={{ minWidth: tableMin(shownCols, extraCols.length) }}>
-            <GridHead required={required} extra={extraCols} onRemoveExtra={canWrite ? (c) => { if (window.confirm(`Remove the column ${c.label}? Its values are removed from every task.`)) void saveExtraCols(extraCols.filter((x) => x.key !== c.key), "Column removed."); } : undefined} cols={shownCols} onMove={canWrite ? moveCol : undefined} onReset={resetCols} custom={cols.join() !== [...COLS].join() || hiddenCols.length > 0} />
+            <GridHead labels={layout.labels} required={required} extra={extraCols} onRemoveExtra={canCols ? (c) => { if (window.confirm(`Remove the column ${c.label}? Its values are removed from every task.`)) void saveExtraCols(extraCols.filter((x) => x.key !== c.key), "Column removed."); } : undefined} cols={shownCols} onMove={canWrite ? moveCol : undefined} onReset={resetCols} custom={cols.join() !== [...COLS].join() || hiddenCols.length > 0} />
             <tbody>
               {groups.map((g, gi) => {
                 const shut = openGroups ? !openGroups.has(g.key) : gi !== 0;
@@ -503,6 +486,9 @@ ${remarks}` : remarks });
         <ConfirmDialog title={phaseDialog.id ? "Rename phase" : "Add a phase"} confirmLabel={phaseDialog.id ? "Rename" : "Add phase"} reasonLabel="Phase name" minReason={1} initial={phaseDialog.name}
           onCancel={() => setPhaseDialog(null)} onConfirm={savePhase}>A phase groups tasks on the plan and on the dashboards. Add tasks to it afterwards.</ConfirmDialog>
       )}
+      {colsOpen && <ColumnsDialog cols={cols} hiddenForMe={hiddenCols} layout={layout} extra={extraCols} canManage={canCols}
+        onToggleMine={toggleCol} onResetMine={resetCols} onAdd={() => setNewCol({ label: "", type: "text", options: "" })}
+        onSave={(lay, extra) => saveExtraCols(extra, "Columns saved for everyone on this project.", lay).then(() => setColsOpen(false))} onClose={() => setColsOpen(false)} />}
       {newCol && (
         <Dialog open onOpenChange={(o) => { if (!o) setNewCol(null); }}>
           <DialogContent title="Add a column" description="A column of this project's plan. Everyone on the project sees it and can fill it in on each task." className="max-w-md">
@@ -516,5 +502,63 @@ ${remarks}` : remarks });
         </Dialog>
       )}
     </>
+  );
+}
+
+/** Columns: everyone picks the columns they see; people with Plan columns: Configure (Admin, PM, APM) also rename, hide, add and delete the project's task-level columns for everyone. */
+function ColumnsDialog({ cols, hiddenForMe, layout, extra, canManage, onToggleMine, onResetMine, onAdd, onSave, onClose }: {
+  cols: string[]; hiddenForMe: string[]; layout: Layout; extra: ExtraCol[]; canManage: boolean;
+  onToggleMine: (c: string) => void; onResetMine: () => void; onAdd: () => void; onSave: (lay: Layout, extra: ExtraCol[]) => Promise<void>; onClose: () => void;
+}) {
+  const [labels, setLabels] = useState<Record<string, string>>({ ...layout.labels });
+  const [hidden, setHidden] = useState<string[]>([...layout.hidden]);
+  const [mine, setMine] = useState<ExtraCol[]>(extra.map((c) => ({ ...c })));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setMine((m) => [...m, ...extra.filter((c) => !m.some((x) => x.key === c.key))]); }, [extra]); // a column just added shows here too
+  const changed = JSON.stringify({ labels, hidden, mine }) !== JSON.stringify({ labels: layout.labels, hidden: layout.hidden, mine: extra });
+  const field = "h-8 w-full rounded-md border border-line bg-surface px-2 text-small text-fg outline-none focus:border-brand";
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent title="Columns" description={canManage ? "Task-level columns of this project's plan. Changes here apply to everyone on the project." : "Choose the columns you see. Only an Admin, PM or APM can add, rename or delete the project's columns."} className="max-w-2xl">
+        <div className="max-h-[60vh] overflow-y-auto">
+          <table className="w-full text-small">
+            <thead><tr className="text-left text-xs text-fg-muted"><th className="py-1.5">Column</th>{canManage && <th className="py-1.5">Name on this project</th>}<th className="py-1.5 text-center">I see it</th>{canManage && <th className="py-1.5 text-center">Used</th>}{canManage && <th />}</tr></thead>
+            <tbody className="divide-y divide-line">
+              {cols.map((c) => {
+                const off = hidden.includes(c);
+                return (
+                  <tr key={c} className={cn(off && "opacity-60")}>
+                    <td className="py-1.5 pr-2 text-fg">{c}</td>
+                    {canManage && <td className="py-1.5 pr-2"><input aria-label={`Name of ${c}`} value={labels[c] ?? ""} placeholder={c} onChange={(e) => setLabels((l) => ({ ...l, [c]: e.target.value }))} className={field} /></td>}
+                    <td className="py-1.5 text-center"><input type="checkbox" aria-label={`Show ${c} for me`} disabled={off} checked={!off && !hiddenForMe.includes(c)} onChange={() => onToggleMine(c)} /></td>
+                    {canManage && <td className="py-1.5 text-center"><input type="checkbox" aria-label={`Use ${c} on this project`} checked={!off} onChange={() => setHidden((h) => (off ? h.filter((x) => x !== c) : [...h, c]))} /></td>}
+                    {canManage && <td />}
+                  </tr>
+                );
+              })}
+              {mine.map((c, i) => (
+                <tr key={c.key}>
+                  <td className="py-1.5 pr-2 text-fg">{c.label}<span className="ml-1 text-[11px] text-fg-muted">added · {c.type}</span></td>
+                  {canManage && <td className="py-1.5 pr-2"><input aria-label={`Name of ${c.label}`} value={c.label} onChange={(e) => setMine((m) => m.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} className={field} /></td>}
+                  <td className="py-1.5 text-center text-fg-muted">✓</td>
+                  {canManage && <td className="py-1.5 text-center text-fg-muted">✓</td>}
+                  {canManage && <td className="py-1.5 text-right"><button type="button" onClick={() => { if (window.confirm(`Delete the column ${c.label}? Its values are removed from every task when you save.`)) setMine((m) => m.filter((_, j) => j !== i)); }} className="rounded-md px-2 py-1 text-xs text-danger hover:bg-danger-soft">Delete</button></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {canManage && <Button variant="secondary" size="sm" onClick={onAdd}><Plus className="size-4" />Add column</Button>}
+            {hiddenForMe.length > 0 && <button type="button" onClick={onResetMine} className="text-small text-brand-fg hover:underline">Show all for me</button>}
+          </div>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={onClose}>{canManage ? "Cancel" : "Close"}</Button>
+            {canManage && <Button disabled={!changed || busy || mine.some((c) => !c.label.trim())} onClick={async () => { setBusy(true); try { await onSave({ labels: Object.fromEntries(Object.entries(labels).filter(([, v]) => v.trim())), hidden }, mine.map((c) => ({ ...c, label: c.label.trim() }))); } finally { setBusy(false); } }}>Save for everyone</Button>}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

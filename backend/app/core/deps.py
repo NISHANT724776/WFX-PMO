@@ -171,6 +171,10 @@ def route_module_action(method: str, path: str) -> tuple[str | None, str | None]
     if not rest:
         return None, None  # /projects/{id} itself: guarded by projects:read / projects:write
     seg = rest[0]
+    if method == "PUT" and seg == "plan-columns":
+        return "plan_columns", "configure"  # the plan's task-level columns
+    if method == "PUT" and seg == "work-items" and len(rest) == 3 and rest[2] == "details":
+        return "detail_columns", "configure"  # the columns of a task's detail grid
     module = KIND_MODULE.get(rest[1]) if seg == "records" and len(rest) > 1 else SEGMENT_MODULE.get(seg)
     if module is None:
         return None, None

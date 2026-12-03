@@ -47,6 +47,11 @@ ROLE_MATRIX: dict[str, tuple[str, bool, list[str]]] = {
 
 # cells a built-in set holds on top of what its old definition gave (master-data management for Project Managers, phase 6)
 ROLE_EXTRA: dict[str, set[str]] = {"project_manager": {"masters.create", "masters.edit"}}
+# phase 8: the plan's task-level columns are set by PMO, Project Managers and APMs; the columns of a task's detail grid by everyone who works on it
+COLUMN_CELLS: dict[str, set[str]] = {
+    **{r: {"plan_columns.configure", "detail_columns.configure"} for r in ("super_admin", "pmo", "project_manager", "assistant_pm")},
+    **{r: {"detail_columns.configure"} for r in ("functional_consultant", "developer", "team_member", "qa")},
+}
 ROLE_EXTRA_LEGACY: dict[str, set[str]] = {"project_manager": {"master:write"}}  # the old code those cells are worth
 
 ACCOUNT_TYPES = ("admin", "internal", "customer", "partner")
@@ -81,6 +86,8 @@ MODULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "users": ("Users and access", ("view", "create", "edit", "assign", "manage")),
     "audit": ("Audit log", ("view", "export")),
     "settings": ("Settings and flex fields", ("view", "configure")),
+    "plan_columns": ("Plan columns (task level): add, rename, hide, delete", ("configure",)),
+    "detail_columns": ("Task detail columns: add, rename, hide, delete", ("configure",)),
 }
 CATALOGUE: dict[str, str] = {f"{m}.{a}": f"{label}: {ACTIONS[a]}" for m, (label, acts) in MODULES.items() for a in acts}
 _WORKSPACE = ("plan", "delivery", "pending", "uat", "reports", "trackers")
@@ -132,4 +139,4 @@ def all_codes() -> set[str]:
 
 def role_defaults(code: str) -> set[str]:
     """Matrix cells for a built-in permission set, taken from its old definition."""
-    return expand_legacy(ROLE_MATRIX[code][2]) | ROLE_EXTRA.get(code, set())
+    return expand_legacy(ROLE_MATRIX[code][2]) | ROLE_EXTRA.get(code, set()) | COLUMN_CELLS.get(code, set())

@@ -1,4 +1,4 @@
-import { BarChart3, Bell, MessagesSquare, BookOpen, Building2, CalendarDays, Database, FileSpreadsheet, FolderKanban, LayoutDashboard, LayoutGrid, ListChecks, MapPin, Network, Package, ScrollText, ShieldCheck, SlidersHorizontal, Tags, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, MessagesSquare, BookOpen, Building2, CalendarDays, Database, FileSpreadsheet, FolderKanban, LayoutDashboard, ListChecks, MapPin, Network, Package, ScrollText, ShieldCheck, SlidersHorizontal, Tags, Users, type LucideIcon } from "lucide-react";
 
 /**
  * The whole navigation as data. The sidebar, the command palette, the breadcrumbs and the G-then-letter shortcuts all read this.
@@ -33,7 +33,6 @@ export const NAV: NavGroup[] = [
           { href: "/masters/products", label: "Products", icon: Package, perm: "master:read", keywords: ["item master", "colors", "sizes", "variants", "sku"] },
           { href: "/masters/locations", label: "Locations & calendars", icon: MapPin, perm: "master:read", keywords: ["calendar", "calendars", "holidays", "working days", "weekly off", "sites"] },
           { href: "/masters/drafts", label: "Drafts to review", icon: ListChecks, perm: "master:read", keywords: ["draft", "approve", "review", "import", "new masters"] },
-          { href: "/masters/views", label: "Views", icon: LayoutGrid, perm: "projects:read", keywords: ["view", "columns", "plan view", "detail view", "mandatory", "fields"] },
           { href: "/masters/templates", label: "Milestone templates", icon: ListChecks, perm: "master:read", keywords: ["template", "milestones", "stages", "project plan"] },
           { href: "/master/departments", label: "Departments", icon: Network, perm: "master:read" },
           { href: "/master/status-configs", label: "Status words", icon: Tags, perm: "master:read" },

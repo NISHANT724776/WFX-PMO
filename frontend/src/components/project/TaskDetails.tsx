@@ -112,7 +112,8 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   const [over, setOver] = useState<string | null>(null);
   const dragRef = useRef<string | null>(null);
   const base = `/projects/${projectId}/work-items/${task.id}/details`;
-  const { me } = useAuth();
+  const { me, can } = useAuth();
+  const canCols = can("detail_columns.configure"); // the columns of this grid: everyone who works on the task, by default
   const [showHist, setShowHist] = useState(false); // the log of this grid: who changed which line, and when
   const mineRow = (r: DRow) => !!me && !!sheet && sheet.columns.some((c) => c.type === "person" && r.data[c.key] === me.id); // a line that names me: I can fill it in even without edit rights
   const rowBase = canWrite ? `${base}/rows` : `/projects/${projectId}/my-work/${task.id}/rows`;
@@ -271,7 +272,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
               </>); })()}
             <span className="ml-auto flex items-center gap-1">
               {canWrite && <Button size="sm" onClick={() => void add()}><Plus className="size-4" />Add task</Button>}
-              {canWrite && <Button variant="secondary" size="sm" onClick={() => setDesign((d) => !d)}><Settings2 className="size-4" />Columns</Button>}
+              {canCols && <Button variant="secondary" size="sm" onClick={() => setDesign((d) => !d)}><Settings2 className="size-4" />Columns</Button>}
               {!customerView && <Button variant="secondary" size="sm" onClick={() => setShowHist((h) => !h)} aria-pressed={showHist}><History className="size-4" />{showHist ? "Back to the grid" : "History"}</Button>}
               <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!sheet?.rows.length}><Download className="size-4" />Export</Button>
               <button type="button" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} className="grid size-8 place-items-center rounded-md text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">{full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>

@@ -47,8 +47,6 @@ api.include_router(projects.router, prefix="/projects", dependencies=[Depends(pr
 api.include_router(dashboards.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["dashboards"])
 api.include_router(builder.router, tags=["dashboard-builder"])
 api.include_router(plan.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["plan"])
-api.include_router(views.router, prefix="/views", tags=["views"])
-api.include_router(views.project_router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["views"])
 api.include_router(task_details.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["task details"])
 api.include_router(pending.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["pending"])
 api.include_router(records.router, prefix="/projects", dependencies=[Depends(project_gate)], tags=["records"])

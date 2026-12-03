@@ -138,6 +138,7 @@ class Project(IdMixin, TimestampMixin, Base):
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     plan_columns: Mapped[list | None] = mapped_column(JSON)  # columns added to this project's plan: [{key, label, type: text|number|date|select, options?}]
+    plan_layout: Mapped[dict | None] = mapped_column(JSON)  # built-in plan columns renamed or hidden for everyone: {"labels": {col: label}, "hidden": [col]}
     plan_view_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("view_defs.id", ondelete="SET NULL"))  # the Views master entry that sets the plan columns
     team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hierarchy_teams.id", ondelete="SET NULL"), index=True)  # the hierarchy team this project works with
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # an older project that breaks the new rules: listed in the Data Fix report

@@ -378,18 +378,26 @@ class PlanColumnIn(BaseModel):
     options: Optional[list[str]] = Field(None, max_length=40)
 
 
+class PlanLayoutIn(BaseModel):
+    labels: dict[str, str] = Field(default_factory=dict)  # built-in column -> the name this project gives it
+    hidden: list[str] = Field(default=[], max_length=30)  # built-in columns this project does not use
+
+
 class PlanColumnsIn(BaseModel):
     columns: list[PlanColumnIn] = Field(max_length=20)
+    layout: Optional[PlanLayoutIn] = None
 
 
 @router.get("/{project_id}/plan-columns")
 def get_plan_columns(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
-    return {"columns": project_or_404(db, user, project_id).plan_columns or []}
+    p = project_or_404(db, user, project_id)
+    return {"columns": p.plan_columns or [], "layout": p.plan_layout or {"labels": {}, "hidden": []}}
 
 
 @router.put("/{project_id}/plan-columns")
-def put_plan_columns(project_id: uuid.UUID, body: PlanColumnsIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
-    """The columns a project adds to its plan. A removed column's values are dropped from the tasks."""
+def put_plan_columns(project_id: uuid.UUID, body: PlanColumnsIn, db: Session = Depends(get_db), user: User = Depends(require("plan_columns.configure"))):
+    """The plan's task-level columns: the ones the project adds (a removed one's values are dropped from the tasks) and the built-in ones it renames or hides.
+    Only people who hold Plan columns: Configure (PMO, Project Managers, APMs by default) may change them."""
     import re
 
     project = project_or_404(db, user, project_id)
@@ -409,9 +417,11 @@ def put_plan_columns(project_id: uuid.UUID, body: PlanColumnsIn, db: Session = D
                 w.extra = {k: v for k, v in (w.extra or {}).items() if k not in gone}
     before = project.plan_columns
     project.plan_columns = cols
-    write_audit(db, user, "update", "project", project.id, before={"plan_columns": before}, after={"plan_columns": cols}, project_id=project.id)
+    if body.layout is not None:
+        project.plan_layout = {"labels": {k: v.strip()[:60] for k, v in body.layout.labels.items() if v.strip() and v.strip() != k}, "hidden": sorted(set(body.layout.hidden))}
+    write_audit(db, user, "update", "project", project.id, before={"plan_columns": before}, after={"plan_columns": cols, "plan_layout": project.plan_layout}, project_id=project.id)
     db.commit()
-    return {"columns": cols}
+    return {"columns": cols, "layout": project.plan_layout or {"labels": {}, "hidden": []}}
 
 
 class WorkItemPatch(BaseModel):

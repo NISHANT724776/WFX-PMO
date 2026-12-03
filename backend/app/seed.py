@@ -101,6 +101,17 @@ def seed(db: Session) -> None:
         scan(db)
         db.add(AppSetting(key="phase7_flagged", value="done"))
 
+    # phase 8, once: who may change columns (the plan's task-level columns; a task's detail grid). Sets that existed keep their edits otherwise.
+    if db.get(AppSetting, "phase8_columns") is None:
+        from app.core.permissions import COLUMN_CELLS
+
+        for code, cells in COLUMN_CELLS.items():
+            r = roles.get(code)
+            if r is not None:
+                have = {p.code for p in r.permissions}
+                r.permissions = list(r.permissions) + [perms[c] for c in sorted(cells) if c not in have]
+        db.add(AppSetting(key="phase8_columns", value="done"))
+
     existing = {(s.entity_type, s.code) for s in db.scalars(select(StatusConfig))}
     for entity in STATUS_ENTITIES:
         for i, (code, label, cat, color) in enumerate(DEFAULT_STATUSES):

@@ -95,50 +95,6 @@ def test_tracker_attach_only_keeps_the_plan(client, admin):
     assert client.get(f"{base}/work-items/{other['id']}/details", headers=admin).json()["exists"] is False
 
 
-def test_views_master_who_configures_what_and_required_columns(client, admin):
-    from tests.test_task_grid import _user
-    plan = {"kind": "plan", "name": "Lean plan", "is_default": True, "columns": [{"key": "Status", "label": "Status", "visible": True, "required": True}, {"key": "Remarks", "label": "Remarks", "visible": False}]}
-    r = client.post(f"{API}/views", json=plan, headers=admin)
-    assert r.status_code == 201, r.text
-    assert client.post(f"{API}/views", json={**plan, "name": "Bad cols", "columns": [{"key": "Nope", "label": "x"}]}, headers=admin).status_code == 422
-    assert client.post(f"{API}/views", json=plan, headers=admin).status_code == 409
-    # a developer may make detail views but not plan views
-    _user(client, admin, "dev.views@x.example", "developer")
-    dev = _login(client, "dev.views@x.example")
-    assert client.post(f"{API}/views", json=plan | {"name": "Mine"}, headers=dev).status_code == 403
-    d = client.post(f"{API}/views", json={"kind": "detail", "name": "Sign-off", "columns": [{"key": "item", "label": "Item", "type": "text", "required": True}, {"key": "note", "label": "Note", "type": "text", "visible": False}]}, headers=dev)
-    assert d.status_code == 201, d.text
-    assert client.get(f"{API}/views?kind=plan", headers=dev).json()["can_plan"] is False
-    # the project uses the default plan view until a manager picks another
-    p = _project(client, admin, "vw1")[0]
-    pv = client.get(f"{API}/projects/{p['id']}/plan-view", headers=admin).json()
-    assert pv["view"]["name"] == "Lean plan"
-    # applying a detail view sets the grid: required and hidden carry over, other columns stay hidden
-    t = _task(client, admin, p, "Prepare")
-    ap = client.post(f"{API}/projects/{p['id']}/work-items/{t['id']}/details/apply-view", json={"view_id": d.json()["id"]}, headers=admin)
-    assert ap.status_code == 200, ap.text
-    cols = {c["key"]: c for c in ap.json()["columns"]}
-    assert cols["item"].get("required") and cols["note"].get("hidden") and cols["status"].get("hidden")
-    base = f"{API}/projects/{p['id']}/work-items/{t['id']}/details/rows"
-    assert client.post(base, json={"data": {"note": "x"}}, headers=admin).status_code == 422
-    assert client.post(base, json={"data": {"item": "Blueprint", "note": "x"}}, headers=admin).status_code == 201
-    assert client.post(base, json={"data": {}}, headers=admin).status_code == 201  # a blank line to type into still works
-
-
-def test_changing_columns_keeps_the_persons_own_view(client, admin):
-    p = _project(client, admin, "vw2")[0]
-    t = _task(client, admin, p, "Grid")
-    cols = [{"key": "item", "label": "Item", "type": "text", "required": True}, {"key": "note", "label": "Note", "type": "text", "hidden": True}]
-    assert client.put(f"{API}/projects/{p['id']}/work-items/{t['id']}/details", json={"title": "Details", "columns": cols}, headers=admin).status_code == 200
-    mine = [v for v in client.get(f"{API}/views?kind=detail", headers=admin).json()["items"] if v["name"].endswith("· my view")]
-    assert len(mine) == 1 and mine[0]["owner_name"]
-    c = {x["key"]: x for x in mine[0]["columns"]}
-    assert c["item"]["required"] and c["note"]["visible"] is False
-    # a second change updates the same view, it does not add another
-    client.put(f"{API}/projects/{p['id']}/work-items/{t['id']}/details", json={"title": "Details", "columns": cols[:1]}, headers=admin)
-    assert len([v for v in client.get(f"{API}/views?kind=detail", headers=admin).json()["items"] if v["name"].endswith("· my view")]) == 1
-
-
 def test_a_detail_line_has_remarks_files_and_closing_remarks(client, admin):
     p = _project(client, admin, "dl1")[0]
     t = _task(client, admin, p, "Grid")
@@ -171,3 +127,24 @@ def test_a_project_adds_its_own_plan_columns(client, admin):
     client.put(f"{API}/projects/{p['id']}/plan-columns", json={"columns": [r.json()["columns"][1]]}, headers=admin)
     w = next(x for x in client.get(f"{API}/projects/{p['id']}/work-items?size=50", headers=admin).json()["items"] if x["id"] == t["id"])
     assert w["extra"] == {keys[1]: "QA"}
+
+
+def test_who_may_change_plan_columns_and_detail_columns(client, admin):
+    from tests.test_task_grid import _user
+
+    p = _project(client, admin, "pc2")[0]
+    t = _task(client, admin, p, "Build")
+    base = f"{API}/projects/{p['id']}"
+    # the PM (Admin here) renames and hides built-in columns and adds one: everyone on the project sees the same plan
+    r = client.put(f"{base}/plan-columns", json={"columns": [{"label": "Effort", "type": "number"}], "layout": {"labels": {"Mode": "Delivery mode"}, "hidden": ["Location"]}}, headers=admin)
+    assert r.status_code == 200, r.text
+    got = client.get(f"{base}/plan-columns", headers=admin).json()
+    assert got["layout"] == {"labels": {"Mode": "Delivery mode"}, "hidden": ["Location"]} and got["columns"][0]["label"] == "Effort"
+    # a developer cannot change the plan's columns, but can change the columns of a task's detail grid
+    dev_id = _user(client, admin, "dev.cols@x.example", "developer")
+    assert client.put(f"{API}/users/{dev_id}/project-access", json={"project_ids": [p["id"]], "view_only_ids": []}, headers=admin).status_code == 200
+    dev = _login(client, "dev.cols@x.example")
+    assert client.put(f"{base}/plan-columns", json={"columns": []}, headers=dev).status_code == 403
+    sheet = client.put(f"{base}/work-items/{t['id']}/details", json={"title": "Details", "columns": [{"key": "item", "label": "Item", "type": "text"}]}, headers=dev)
+    assert sheet.status_code == 200, sheet.text
+    assert client.get(f"{API}/views", headers=admin).status_code == 404  # the Views master is gone

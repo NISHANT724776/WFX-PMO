@@ -302,7 +302,7 @@ export function DraftRow({ ctx, opt, phaseId, parentId, afterId, place, onSaved,
   );
 }
 
-export function GridHead({ cols, onMove, onReset, custom, required = [], extra = [], onRemoveExtra }: { cols: readonly string[]; required?: readonly string[]; extra?: readonly ExtraCol[]; onRemoveExtra?: (c: ExtraCol) => void; onMove?: (from: string, to: string) => void; onReset?: () => void; custom?: boolean }) {
+export function GridHead({ cols, onMove, onReset, custom, required = [], extra = [], onRemoveExtra, labels = {} }: { labels?: Record<string, string>; cols: readonly string[]; required?: readonly string[]; extra?: readonly ExtraCol[]; onRemoveExtra?: (c: ExtraCol) => void; onMove?: (from: string, to: string) => void; onReset?: () => void; custom?: boolean }) {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   return (
@@ -311,7 +311,7 @@ export function GridHead({ cols, onMove, onReset, custom, required = [], extra =
         {cols.map((c) => (
           <th key={c} draggable={!!onMove} title={onMove ? "Drag to move this column" : undefined} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDrag(c); }} onDragEnd={() => { setDrag(null); setOver(null); }}
             onDragOver={onMove ? (e) => { e.preventDefault(); setOver(c); } : undefined} onDrop={onMove ? (e) => { e.preventDefault(); if (drag && drag !== c) onMove(drag, c); setDrag(null); setOver(null); } : undefined}
-            style={{ width: PX[c] }} className={cn("px-1 text-left font-medium transition-colors", W[c], onMove && "cursor-grab select-none hover:text-fg", drag === c && "opacity-40", over === c && drag !== c && "shadow-[inset_2px_0_0_var(--brand)]")}>{c}{required.includes(c) && <span className="text-danger" title="Mandatory when a task is added"> *</span>}</th>
+            style={{ width: PX[c] }} className={cn("px-1 text-left font-medium transition-colors", W[c], onMove && "cursor-grab select-none hover:text-fg", drag === c && "opacity-40", over === c && drag !== c && "shadow-[inset_2px_0_0_var(--brand)]")}>{labels[c] || c}{required.includes(c) && <span className="text-danger" title="Mandatory when a task is added"> *</span>}</th>
         ))}
         {extra.map((c) => <th key={c.key} style={{ width: 140 }} className="group/x px-1 text-left font-medium" title={`Added to this plan · ${c.type}`}><span className="inline-flex items-center gap-1">{c.label}{onRemoveExtra && <button type="button" onClick={() => onRemoveExtra(c)} aria-label={`Remove the column ${c.label}`} className="rounded px-1 text-fg-subtle opacity-0 transition-opacity hover:text-danger group-hover/x:opacity-100 focus-visible:opacity-100">×</button>}</span></th>)}
         <th style={{ width: 44 }} className="sticky right-0 z-[3] bg-surface-2 text-right font-normal normal-case">{custom && onReset && <button type="button" onClick={onReset} title="Back to the standard column order" className="px-1 text-caption text-fg-muted hover:text-fg">reset</button>}</th></tr>

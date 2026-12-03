@@ -136,7 +136,7 @@ def get_details(project_id: uuid.UUID, wid: uuid.UUID, db: Session = Depends(get
 
 
 @router.put("/{project_id}/work-items/{wid}/details")
-def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session = Depends(get_db), user: User = Depends(require("detail_columns.configure"))):
     """Sets the title and the columns of the grid (Admin / editor). Removing a column drops its values."""
     _, w = _guard(db, user, project_id, wid, True)
     keys = [c.key for c in body.columns]
@@ -154,7 +154,6 @@ def put_sheet(project_id: uuid.UUID, wid: uuid.UUID, body: SheetIn, db: Session 
     s.title, s.columns = body.title.strip(), cols
     for r in _rows(db, s):
         r.data = {k: v for k, v in (r.data or {}).items() if k in set(keys)}
-    remember_my_view(db, user, cols)
     write_audit(db, user, "update", "task_detail_sheet", w.id, before={"project_id": str(project_id), "work_item_id": str(w.id), "task": w.title, "grid": old_title, "columns": ", ".join(old_labels)},
                 after={"project_id": str(project_id), "work_item_id": str(w.id), "task": w.title, "grid": s.title, "columns": ", ".join(c["label"] for c in cols)}, project_id=project_id)
     db.commit()
