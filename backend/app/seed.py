@@ -112,6 +112,16 @@ def seed(db: Session) -> None:
                 r.permissions = list(r.permissions) + [perms[c] for c in sorted(cells) if c not in have]
         db.add(AppSetting(key="phase8_columns", value="done"))
 
+    if db.get(AppSetting, "phase10_sets") is None:  # once: sharing for viewing and detail lines join the sets that already existed
+        from app.core.permissions import SET_CELLS
+
+        for code, cells in SET_CELLS.items():
+            r = roles.get(code)
+            if r is not None:
+                have = {p.code for p in r.permissions}
+                r.permissions = list(r.permissions) + [perms[c] for c in sorted(cells) if c not in have]
+        db.add(AppSetting(key="phase10_sets", value="done"))
+
     if db.get(AppSetting, "phase9_designations") is None:
         from app.models import HierarchyLevel
 

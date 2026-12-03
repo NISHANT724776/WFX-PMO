@@ -332,7 +332,7 @@ def apply_view(project_id: uuid.UUID, wid: uuid.UUID, body: ApplyView, db: Sessi
 
 
 @router.post("/{project_id}/work-items/{wid}/details/rows", status_code=status.HTTP_201_CREATED)
-def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = Depends(get_db), user: User = Depends(require("plan_details.edit"))):
     project, w = _guard(db, user, project_id, wid, True)
     s = _ensure(db, project_id, w)
     order = (db.scalar(select(func.max(TaskDetailRow.sort_order)).where(TaskDetailRow.sheet_id == s.id)) or 0) + 1
@@ -358,7 +358,7 @@ def add_row(project_id: uuid.UUID, wid: uuid.UUID, body: RowIn, db: Session = De
 
 
 @router.patch("/{project_id}/work-items/{wid}/details/rows/{rid}")
-def patch_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, body: RowPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def patch_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, body: RowPatch, db: Session = Depends(get_db), user: User = Depends(require("plan_details.edit"))):
     project, w = _guard(db, user, project_id, wid, True)
     s = _get_sheet(db, wid)
     r = db.get(TaskDetailRow, rid)
@@ -373,7 +373,7 @@ def patch_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, body: RowPa
 
 
 @router.delete("/{project_id}/work-items/{wid}/details/rows/{rid}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def delete_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("plan_details.edit"))):
     project, w = _guard(db, user, project_id, wid, True)
     s = _get_sheet(db, wid)
     r = db.get(TaskDetailRow, rid)
@@ -385,7 +385,7 @@ def delete_row(project_id: uuid.UUID, wid: uuid.UUID, rid: uuid.UUID, db: Sessio
 
 
 @router.post("/{project_id}/work-items/{wid}/details/rows/reorder")
-def reorder_rows(project_id: uuid.UUID, wid: uuid.UUID, body: Reorder, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def reorder_rows(project_id: uuid.UUID, wid: uuid.UUID, body: Reorder, db: Session = Depends(get_db), user: User = Depends(require("plan_details.edit"))):
     _guard(db, user, project_id, wid, True)
     s = _get_sheet(db, wid)
     rows = {r.id: r for r in _rows(db, s)}

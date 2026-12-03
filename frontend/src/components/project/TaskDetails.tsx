@@ -101,7 +101,7 @@ function Designer({ sheet, onCancel, onSave }: { sheet: Sheet; onCancel: () => v
 
 /* ------------------------------------------------------------------------------------------------ the detailed view of a task */
 type Impact = { applied: boolean; proposed: boolean; finish: string | null; moved: { id: string; title: string }[] };
-export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }: { projectId: string; task: { id: string; title: string; milestone?: string | null }; canWrite: boolean; onClose: () => void; onChanged: () => void | Promise<void> }) {
+export function DetailsDialog({ projectId, task, canWrite: canWritePlan, onClose, onChanged }: { projectId: string; task: { id: string; title: string; milestone?: string | null }; canWrite: boolean; onClose: () => void; onChanged: () => void | Promise<void> }) {
   const toast = useToast();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [full, setFull] = useState(false);
@@ -113,6 +113,7 @@ export function DetailsDialog({ projectId, task, canWrite, onClose, onChanged }:
   const dragRef = useRef<string | null>(null);
   const base = `/projects/${projectId}/work-items/${task.id}/details`;
   const { me, can } = useAuth();
+  const canWrite = canWritePlan || can("plan_details.edit"); // the lines of the detailed view: also Consultants and Business analysts
   const canCols = can("detail_columns.configure"); // the columns of this grid: everyone who works on the task, by default
   const [showHist, setShowHist] = useState(false); // the log of this grid: who changed which line, and when
   const mineRow = (r: DRow) => !!me && !!sheet && sheet.columns.some((c) => c.type === "person" && r.data[c.key] === me.id); // a line that names me: I can fill it in even without edit rights

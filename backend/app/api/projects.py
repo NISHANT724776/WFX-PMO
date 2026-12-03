@@ -348,7 +348,11 @@ def data_fix_rescan(db: Session = Depends(get_db), user: User = Depends(require(
 
 @router.get("/{project_id}")
 def get_project(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
-    return _out(db, _load(db, user, project_id), user)
+    from app.core.deps import project_access_level
+
+    out = _out(db, _load(db, user, project_id), user)
+    out["my_access"] = project_access_level(db, user, project_id)  # full | view: an AM on a project not assigned to them, or someone it was shared with
+    return out
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

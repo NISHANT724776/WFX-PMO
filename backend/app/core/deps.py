@@ -175,6 +175,8 @@ def route_module_action(method: str, path: str) -> tuple[str | None, str | None]
         return "plan_columns", "configure"  # the plan's task-level columns
     if method == "PUT" and seg == "work-items" and len(rest) == 3 and rest[2] == "details":
         return "detail_columns", "configure"  # the columns of a task's detail grid
+    if method != "GET" and seg == "work-items" and len(rest) >= 4 and rest[2] == "details" and rest[3] == "rows":
+        return "plan_details", "edit"  # the lines of a task's detailed view
     module = KIND_MODULE.get(rest[1]) if seg == "records" and len(rest) > 1 else SEGMENT_MODULE.get(seg)
     if module is None:
         return None, None
@@ -220,7 +222,20 @@ def project_gate(request: Request, db: Session = Depends(get_db), user: User = D
 
 
 def project_access_level(db: Session, user: User, project_id) -> str:
-    """full | view, for a project the user can already open. Admins and global users always have full."""
+    """full | view, for a project the user can already open. Admins and global users always have full. An Account Manager sees every project but
+    works only on the ones assigned to them (a grant, the project owner, or a place in the project's tree): every other project is view."""
+    if user.is_admin:
+        return "full"
+    if user.account_type == "internal" and user.role.code == "account_manager":
+        row = db.query(UserProjectAccess.access_level).filter(UserProjectAccess.user_id == user.id, UserProjectAccess.project_id == project_id).first()
+        if row is not None:
+            return row[0]
+        from app.core import project_tree as pt
+        from app.models import Project
+
+        if db.query(Project.manager_id).filter(Project.id == project_id).scalar() == user.id or user.id in pt.people(db, project_id):
+            return "full"
+        return "view"
     if user.is_global:
         return "full"
     row = db.query(UserProjectAccess.access_level).filter(UserProjectAccess.user_id == user.id, UserProjectAccess.project_id == project_id).first()

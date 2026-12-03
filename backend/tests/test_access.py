@@ -63,7 +63,7 @@ def test_route_to_module_action_mapping():
 
 def test_catalogue_and_builtin_sets_are_listed(client, admin):
     cat = client.get(f"{API}/access/catalogue", headers=admin).json()
-    assert {m["key"] for m in cat["modules"]} == set(MODULES) and len(cat["actions"]) == 10
+    assert {m["key"] for m in cat["modules"]} == set(MODULES) and len(cat["actions"]) == 11  # with Share for viewing
     sets = {s["code"]: s for s in client.get(f"{API}/access/sets", headers=admin).json()}
     assert set(ROLE_MATRIX) <= set(sets) and all(sets[c]["is_system"] for c in ROLE_MATRIX)
     assert set(sets["project_manager"]["cells"]) == role_defaults("project_manager")

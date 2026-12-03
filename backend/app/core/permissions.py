@@ -42,6 +42,10 @@ ROLE_MATRIX: dict[str, tuple[str, bool, list[str]]] = {
     "qa": ("QA", False, [*_READ, "comments:read", "comments:write"]),
     "management": ("Management / Executive", True, [*_READ, "dashboards:export", "comments:read"]),
     "customer_user": ("Customer (view)", False, ["projects:read"]),
+    # AM: everything on the projects assigned to them, read-only on every other project (see deps.project_access_level)
+    "account_manager": ("Account Manager", True, [*_READ, "projects:write", "imports:read", "imports:upload", "imports:commit", "plan:approve", "dashboards:export", "comments:read", "comments:write"]),
+    # SR. Consultant, Consultant and the Business analysts: their assigned projects, read-only, except the detailed view of a task and their own tasks
+    "consultant": ("Consultant / Business analyst", False, [*_READ, "comments:read", "comments:write"]),
 }
 
 
@@ -68,11 +72,11 @@ ROLE_TO_ACCOUNT = {"super_admin": ("admin", None), "pmo": ("admin", "PMO Lead"),
 # so changing a cell in the matrix changes what every old and new endpoint allows.
 ACTIONS: dict[str, str] = {
     "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete / archive", "assign": "Assign",
-    "approve": "Approve", "import": "Import", "export": "Export", "manage": "Manage", "configure": "Configure",
+    "approve": "Approve", "import": "Import", "export": "Export", "manage": "Manage", "configure": "Configure", "share": "Share for viewing",
 }
 MODULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "masters": ("Master data", ("view", "create", "edit", "delete", "import", "export")),
-    "projects": ("Projects", ("view", "create", "edit", "delete", "assign")),
+    "projects": ("Projects", ("view", "create", "edit", "delete", "assign", "share")),
     "plan": ("Plan and dates", ("view", "create", "edit", "delete", "assign", "approve", "import", "export")),
     "delivery": ("Delivery and development", ("view", "create", "edit", "delete", "assign", "export")),
     "pending": ("Pending items", ("view", "create", "edit", "delete", "assign", "export")),
@@ -88,6 +92,7 @@ MODULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "settings": ("Settings and flex fields", ("view", "configure")),
     "plan_columns": ("Plan columns (task level): add, rename, hide, delete", ("configure",)),
     "detail_columns": ("Task detail columns: add, rename, hide, delete", ("configure",)),
+    "plan_details": ("Task detail lines: add, edit, close, delete", ("edit",)),
 }
 CATALOGUE: dict[str, str] = {f"{m}.{a}": f"{label}: {ACTIONS[a]}" for m, (label, acts) in MODULES.items() for a in acts}
 _WORKSPACE = ("plan", "delivery", "pending", "uat", "reports", "trackers")
@@ -137,6 +142,27 @@ def all_codes() -> set[str]:
     return set(CATALOGUE) | set(ALIASES)
 
 
+# phase 10: sharing a project for viewing, and the detail lines of a task (which no longer need the right to edit the whole plan)
+SET_CELLS: dict[str, set[str]] = {
+    "super_admin": {"projects.share", "plan_details.edit"}, "pmo": {"projects.share", "plan_details.edit"},
+    "account_manager": {"projects.share", "plan_details.edit", "plan_columns.configure", "detail_columns.configure"},
+    "project_manager": {"projects.share", "plan_details.edit"}, "assistant_pm": {"plan_details.edit"},
+    "consultant": {"plan_details.edit", "detail_columns.configure"},
+}
+
+# designation -> the permission set it gets (an Admin can still pick another set for one person)
+DESIGNATION_SET: dict[str, str] = {
+    **{d: "super_admin" for d in ("coo", "vp", "avp", "product manager", "product owner")},  # full access
+    "am": "account_manager", "pm": "project_manager",
+    **{d: "consultant" for d in ("sr. consultant", "consultant", "lead business analyst", "business analyst", "associate business analyst")},
+    "customer contact": "customer_user",
+}
+
+
+def set_for_designation(designation: str | None) -> str | None:
+    return DESIGNATION_SET.get((designation or "").strip().lower())
+
+
 def role_defaults(code: str) -> set[str]:
     """Matrix cells for a built-in permission set, taken from its old definition."""
-    return expand_legacy(ROLE_MATRIX[code][2]) | ROLE_EXTRA.get(code, set()) | COLUMN_CELLS.get(code, set())
+    return expand_legacy(ROLE_MATRIX[code][2]) | ROLE_EXTRA.get(code, set()) | COLUMN_CELLS.get(code, set()) | SET_CELLS.get(code, set())

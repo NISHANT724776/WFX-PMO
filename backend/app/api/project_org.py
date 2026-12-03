@@ -18,6 +18,60 @@ from app.models import User
 from app.models.org import OrgDepartment, OrgTeam, OrgNode
 
 project_router = APIRouter()
+
+
+# ------------------------------------------------------------------------------------------------ share for viewing
+class ViewerIn(BaseModel):
+    user_id: uuid.UUID
+
+
+def _viewers(db: Session, project_id: uuid.UUID) -> dict:
+    from app.models import UserProjectAccess
+
+    rows = db.execute(select(User, UserProjectAccess.access_level).join(UserProjectAccess, UserProjectAccess.user_id == User.id).where(UserProjectAccess.project_id == project_id).order_by(User.full_name)).all()
+    return {"items": [{"id": str(u.id), "name": u.full_name, "designation": u.designation, "level": lv} for u, lv in rows]}
+
+
+@project_router.get("/{project_id}/viewers")
+def list_viewers(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    """Who has been given this project, and whether to work on it (full) or only to see it (view)."""
+    project_or_404(db, user, project_id)
+    return _viewers(db, project_id)
+
+
+@project_router.post("/{project_id}/viewers")
+def add_viewer(project_id: uuid.UUID, body: ViewerIn, db: Session = Depends(get_db), user: User = Depends(require("projects.share"))):
+    """Lets someone see this project without changing it. Only people who work on the project can share it (a view-only person cannot)."""
+    from app.core.deps import accessible_project_ids
+    from app.models import UserProjectAccess
+
+    p = project_or_404(db, user, project_id)
+    u = db.get(User, body.user_id)
+    if u is None or u.status != "ACTIVE":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose an active user")
+    if u.account_type == "customer" and u.customer_id != p.customer_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A customer user can only see their own customer's projects")
+    allowed = accessible_project_ids(db, u)
+    if allowed is not None and p.id not in allowed:
+        db.add(UserProjectAccess(user_id=u.id, project_id=p.id, access_level="view"))
+        write_audit(db, user, "create", "project_viewer", u.id, after={"project": p.code, "user": u.email, "level": "view"}, project_id=p.id)
+        db.commit()
+    return _viewers(db, project_id)
+
+
+@project_router.delete("/{project_id}/viewers/{uid}")
+def remove_viewer(project_id: uuid.UUID, uid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects.share"))):
+    """Takes back a view-only share. Someone who works on the project is not removed here."""
+    from app.models import UserProjectAccess
+
+    project_or_404(db, user, project_id)
+    row = db.query(UserProjectAccess).filter(UserProjectAccess.user_id == uid, UserProjectAccess.project_id == project_id).first()
+    if row is None or row.access_level != "view":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only a view-only share can be taken back here")
+    db.delete(row)
+    write_audit(db, user, "delete", "project_viewer", uid, before={"level": "view"}, project_id=project_id)
+    db.commit()
+    return _viewers(db, project_id)
 SUGGESTED = ["ERP", "Finance", "PLM", "PPC", "Customer"]
 
 

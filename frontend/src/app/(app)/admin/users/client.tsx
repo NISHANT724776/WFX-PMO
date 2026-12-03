@@ -184,7 +184,7 @@ function NewUser({ open, prefillCustomer, roles, customers, allowAdmin, onCancel
             <Label text="Temporary password * (min 10)"><Input type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...register("password")} /><FieldError msg={errors.password?.message} /></Label>
             <Label text="WhatsApp number (optional)"><Input type="tel" placeholder="+91…" {...register("whatsapp_number")} /></Label>
             <Label text="Designation"><Select {...register("designation")}><option value="">—</option>{DESIGNATIONS.map((d) => <option key={d} value={d}>{d}</option>)}</Select></Label>
-            {type !== "admin" && <Label text="Permission set"><Select {...register("role_code")}><option value="">Default for this account type</option>{roles.filter((r) => r.code !== "super_admin").map((r) => <option key={r.id} value={r.code}>{r.name}</option>)}</Select></Label>}
+            {type !== "admin" && <Label text="Permission set"><Select {...register("role_code")}><option value="">From the designation</option>{roles.filter((r) => r.code !== "super_admin").map((r) => <option key={r.id} value={r.code}>{r.name}</option>)}</Select></Label>}
             {type === "customer" && <>
               <Label text="Customer *"><Select aria-invalid={!!errors.customer_id} {...register("customer_id")}><option value="">Select…</option>{customers.map((c) => <option key={c.id} value={c.id}>{String(c.name)}</option>)}</Select><FieldError msg={errors.customer_id?.message} /></Label>
               <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700"><input type="checkbox" {...register("is_customer_admin")} />Customer admin (sees every project of this customer)</label>

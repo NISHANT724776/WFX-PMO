@@ -160,7 +160,10 @@ def list_users(
 def create_user(body: UserCreate, db: Session = Depends(get_db), actor: User = Depends(require("users:write"))):
     if body.account_type == "admin" and not actor.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin can create another Admin")
-    role = _role(db, body.role_code or DEFAULT_SET[body.account_type])
+    from app.core.permissions import set_for_designation  # no set chosen: the designation decides (Consultant gets the Consultant set ...)
+
+    auto = set_for_designation(body.designation) if body.account_type == "internal" or (body.account_type == "customer" and (body.designation or "").lower() == "customer contact") else None
+    role = _role(db, body.role_code or auto or DEFAULT_SET[body.account_type])
     _may_assign(actor, role)
     _password_ok(body.password, body.email, body.full_name)
     if db.scalar(select(User.id).where(func.lower(User.email) == body.email.lower())):
@@ -203,6 +206,11 @@ def update_user(
         data["email"] = data["email"].lower()
         if db.scalar(select(User.id).where(func.lower(User.email) == data["email"], User.id != user.id)):
             raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    if "designation" in data and "role_code" not in data and data["designation"] != user.designation and user.account_type == "internal" and user.id != actor.id:
+        from app.core.permissions import set_for_designation
+
+        if (code := set_for_designation(data["designation"])) and code != "customer_user":
+            data["role_code"] = code  # a new designation brings its permission set; choosing a set afterwards overrides it for this person
     if "role_code" in data:
         new_role = _role(db, data.pop("role_code"))
         _may_assign(actor, new_role)
