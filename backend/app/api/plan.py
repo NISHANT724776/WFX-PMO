@@ -220,8 +220,8 @@ def _snap_dates(db: Session, project: Project, **dates) -> tuple[dict, list[dict
 
 
 def may_revise(user: User, project: Project) -> bool:
-    """Dates are revised by the project manager: an Admin, the project owner, or someone whose designation is PM or PMO Lead."""
-    return user.is_admin or user.id == project.manager_id or (user.designation or "").strip().lower() in ("pm", "pmo lead")
+    """Dates are revised by the project manager: an Admin, the project owner, or someone whose designation is COO, VP, AVP, AM, PM, Product manager or Product owner (or the older PMO Lead)."""
+    return user.is_admin or user.id == project.manager_id or (user.designation or "").strip().lower() in ("coo", "vp", "avp", "am", "pm", "product manager", "product owner", "pmo lead")
 
 
 def _require_revisor(user: User, project: Project) -> None:

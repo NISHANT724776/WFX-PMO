@@ -32,7 +32,8 @@ export const ACCOUNT_TYPES = [
   { value: "customer", label: "Customer user" },
   { value: "partner", label: "Partner" },
 ] as const;
-export const DESIGNATIONS = ["PM", "APM", "PMO Lead", "Consultant", "Developer", "Team member", "QA", "Management", "Customer contact"];
+// Customer contact stays: customer accounts carry it, and customer teams hold only those people
+export const DESIGNATIONS = ["COO", "VP", "AVP", "AM", "PM", "Product manager", "Product owner", "SR. Consultant", "Consultant", "Lead Business analyst", "Business analyst", "Associate Business analyst", "Customer contact"];
 
 export const userSchema = z
   .object({

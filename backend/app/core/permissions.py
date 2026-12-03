@@ -55,7 +55,7 @@ COLUMN_CELLS: dict[str, set[str]] = {
 ROLE_EXTRA_LEGACY: dict[str, set[str]] = {"project_manager": {"master:write"}}  # the old code those cells are worth
 
 ACCOUNT_TYPES = ("admin", "internal", "customer", "partner")
-DESIGNATIONS = ("PM", "APM", "PMO Lead", "Consultant", "Developer", "QA", "Management", "Customer contact")
+DESIGNATIONS = ("COO", "VP", "AVP", "AM", "PM", "Product manager", "Product owner", "SR. Consultant", "Consultant", "Lead Business analyst", "Business analyst", "Associate Business analyst", "Customer contact")
 # how each old role became an account type + designation (migration 0013)
 ROLE_TO_ACCOUNT = {"super_admin": ("admin", None), "pmo": ("admin", "PMO Lead"), "project_manager": ("internal", "PM"), "assistant_pm": ("internal", "APM"),
                    "functional_consultant": ("internal", "Consultant"), "developer": ("internal", "Developer"), "team_member": ("internal", "Team member"), "qa": ("internal", "QA"),

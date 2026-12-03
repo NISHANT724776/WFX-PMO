@@ -24,11 +24,12 @@ router = APIRouter()  # /hierarchy (Administration)
 project_router = APIRouter()  # /projects/{project_id}/...
 
 DEFAULT_LEVELS = [  # name, description, designations
-    ("Management", "Executive sponsors and senior leadership", ["Management"]),
+    ("Management", "Executive sponsors and senior leadership", ["COO", "VP", "AVP", "Management"]),
     ("PMO Lead", "Programme office; owns governance across projects", ["PMO Lead"]),
-    ("Project Manager", "Runs one project end to end", ["PM"]),
+    ("Project Manager", "Runs one project end to end", ["AM", "PM", "Product manager", "Product owner"]),
     ("Assistant Project Manager", "Supports the project manager", ["APM"]),
-    ("Delivery Team", "Consultants, developers and testers", ["Consultant", "Developer", "QA"]),
+    ("Delivery Team", "Consultants, business analysts, developers and testers",
+     ["SR. Consultant", "Consultant", "Lead Business analyst", "Business analyst", "Associate Business analyst", "Developer", "QA"]),
     ("Customer Contacts", "People on the customer side", ["Customer contact"]),
 ]
 DEFAULT_ESCALATION = [  # name, response hours, default rung, description

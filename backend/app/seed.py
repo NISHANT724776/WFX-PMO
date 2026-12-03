@@ -112,6 +112,20 @@ def seed(db: Session) -> None:
                 r.permissions = list(r.permissions) + [perms[c] for c in sorted(cells) if c not in have]
         db.add(AppSetting(key="phase8_columns", value="done"))
 
+    if db.get(AppSetting, "phase9_designations") is None:
+        from app.models import HierarchyLevel
+
+        add = {"Management": ["COO", "VP", "AVP"], "Project Manager": ["AM", "Product manager", "Product owner"],
+               "Delivery Team": ["SR. Consultant", "Lead Business analyst", "Business analyst", "Associate Business analyst"]}
+        levels = list(db.scalars(select(HierarchyLevel)))
+        taken = {str(d).strip().lower() for lv in levels for d in (lv.designations or [])}
+        for lv in levels:
+            extra = [d for d in add.get(lv.name, []) if d.lower() not in taken]
+            if extra:
+                lv.designations = list(lv.designations or []) + extra
+                taken |= {d.lower() for d in extra}
+        db.add(AppSetting(key="phase9_designations", value="done"))
+
     existing = {(s.entity_type, s.code) for s in db.scalars(select(StatusConfig))}
     for entity in STATUS_ENTITIES:
         for i, (code, label, cat, color) in enumerate(DEFAULT_STATUSES):
