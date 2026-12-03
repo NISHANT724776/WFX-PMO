@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Discussion, LifecycleBar } from "@/components/manage/Workspace";
 import { useToast } from "@/components/Toast";
 import { useDirtyGuard, useUnsaved } from "@/components/Unsaved";
-import { Badge, Button, DateJourney, Empty, ErrorBox, Input, Label, Select, Slip, Loading } from "@/components/ui";
+import { Badge, Button, DateJourney, Empty, ErrorBox, Input, Label, Select, Loading } from "@/components/ui";
 import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PENDING_LABEL, fmt, today, type PendingItem, type Revision, type Status } from "@/lib/plan";
 import { FlexFields } from "./WorkItemDrawer";
 import TaskPicker from "./TaskPicker";
+import PendingGrid from "./PendingGrid";
 import { BodyPortal } from "@/components/ui/portal";
 
 type Summary = { by_owner: Record<string, { open: number; overdue: number; closed: number }> };
@@ -26,6 +27,8 @@ export default function PendingTab({ projectId, products, onChanged }: { project
   const [summary, setSummary] = useState<Summary | null>(null);
   const [sel, setSel] = useState<string | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [statuses, setStatuses] = useState<Status[]>([]);
+  useEffect(() => { api<Page<Status>>(`/status-configs?q=dependency&size=50`).then((p) => setStatuses(p.items.filter((x) => x.entity_type === "dependency"))).catch(() => {}); }, []);
 
   const load = useCallback(async () => {
     try {
@@ -61,21 +64,7 @@ export default function PendingTab({ projectId, products, onChanged }: { project
         {can("projects:write") && <Button onClick={() => setSel("new")}>Add pending item</Button>}
       </div>
       {!data ? <Loading /> : data.items.length === 0 ? <Empty>No pending items match. Import a pending-items sheet under Smart Import, or add one.</Empty> : (
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-line-strong uppercase text-fg-muted"><tr><th className="py-2 pr-3">Item</th><th className="pr-3">With</th><th className="pr-3">Owner</th><th className="pr-3">Target</th><th className="pr-3">Revised</th><th className="pr-3">Closed</th><th className="pr-3">Status</th><th>Flag</th></tr></thead>
-          <tbody>
-            {data.items.map((p) => (
-              <tr key={p.id} className="cursor-pointer border-b border-line hover:bg-info-soft" onClick={() => setSel(p.id)}>
-                <td className="max-w-md py-1 pr-3">{p.category && <span className="mr-1 text-fg-subtle">{p.category} ›</span>}{p.description}</td>
-                <td className="pr-3">{PENDING_LABEL[p.pending_with]}</td><td className="pr-3">{p.owner_name}</td>
-                <td className="whitespace-nowrap pr-3">{fmt(p.original_target_date)}</td>
-                <td className="whitespace-nowrap pr-3">{p.revised_target_date ? <span className="font-medium text-primary">{fmt(p.revised_target_date)}</span> : fmt(p.revised_target_date)}<Slip days={p.slippage_days} /></td>
-                <td className="whitespace-nowrap pr-3">{fmt(p.actual_closure_date)}</td><td className="pr-3">{p.status_raw}</td>
-                <td>{p.is_overdue ? <Badge tone="red">{p.days_late}d late</Badge> : null}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PendingGrid projectId={projectId} items={data.items} statuses={statuses} canWrite={can("projects:write")} canApprove={can("plan:approve")} onOpen={(id) => setSel(id)} onChanged={changed} />
       )}
       {sel && <PendingDrawer projectId={projectId} id={sel === "new" ? null : sel} products={products} onClose={() => setSel(null)} onChanged={changed} />}
     </>

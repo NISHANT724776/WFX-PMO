@@ -156,10 +156,12 @@ def patch_pending(project_id: uuid.UUID, did: uuid.UUID, body: PendingPatch, db:
     _check(db, project, data)
     before = row_to_dict(d)
     code = data.pop("status", None)
+    was_done = d.status_category == "done"
     for k, v in data.items():
         setattr(d, k, v)
     if code:
         _apply_status_generic(db, d, "dependency", code)
+    sync_closure(db, d, bool(code), "actual_closure_date" in data, was_done)
     write_audit(db, user, "update", "dependency_item", d.id, before=before, after=row_to_dict(d))
     db.commit()
     return mask(di_out(d, project, date.today()), _modes(user, project))
@@ -182,6 +184,92 @@ def add_pending_revision(project_id: uuid.UUID, did: uuid.UUID, body: RevisionIn
     create_revision(db, user, project, "dependency_item", d, body)
     db.commit()
     return revisions_out(db, "dependency_item", did)
+
+
+def _status_code(db: Session, category: str) -> str | None:
+    from app.models import StatusConfig
+
+    sc = db.scalar(select(StatusConfig).where(StatusConfig.entity_type == "dependency", StatusConfig.category == category).order_by(StatusConfig.sort_order).limit(1))
+    return sc.code if sc else None
+
+
+def sync_closure(db: Session, d: DependencyItem, changed_status: bool, closure_sent: bool, was_done: bool) -> None:
+    """Closed and the closure date go together: Done fills the closure date (today) when empty, reopening clears it,
+    and typing a closure date marks the item Done."""
+    if changed_status:
+        if d.status_category == "done":
+            d.actual_closure_date = d.actual_closure_date or date.today()
+        elif was_done and not closure_sent:
+            d.actual_closure_date = None
+    elif closure_sent:
+        if d.actual_closure_date and d.status_category != "done" and (code := _status_code(db, "done")):
+            _apply_status_generic(db, d, "dependency", code)
+        elif not d.actual_closure_date and d.status_category == "done" and (code := _status_code(db, "in_progress") or _status_code(db, "not_started")):
+            _apply_status_generic(db, d, "dependency", code)
+    if d.actual_closure_date and d.actual_closure_date > date.today():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The closure date is in the future")
+
+
+class GridAction(BaseModel):
+    """What the Pending grid can do to one or many rows at once."""
+
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+    action: str = Field(pattern="^(close|reopen|status|update)$")
+    closure_date: Optional[date] = None
+    status: Optional[str] = None
+    note: Optional[str] = Field(None, max_length=2000)
+    pending_with: Optional[str] = Field(None, pattern=PENDING_WITH)
+    owner_name: Optional[str] = Field(None, max_length=200)
+    category: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/{project_id}/pending-items/actions")
+def grid_action(project_id: uuid.UUID, body: GridAction, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+    """Close, reopen, set the status, or set pending with / owner / group on the rows picked in the grid. All or nothing."""
+    project = project_or_404(db, user, project_id)
+    modes = _modes(user, project)
+    items = [di_or_404(db, project_id, i) for i in dict.fromkeys(body.ids)]
+    for d in items:
+        require_record(user, "pending_item", d.id, "edit", project.id, project.customer_id)
+    stamp = date.today().strftime("%d %b")
+    done = 0
+    for d in items:
+        before = row_to_dict(d)
+        was_done = d.status_category == "done"
+        if body.action == "close":
+            if was_done and d.actual_closure_date:
+                continue
+            code = _status_code(db, "done")
+            if not code:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "No Done status is set up for pending items")
+            d.actual_closure_date = body.closure_date or date.today()
+            _apply_status_generic(db, d, "dependency", code)
+            sync_closure(db, d, False, True, was_done)
+        elif body.action == "reopen":
+            if not was_done and not d.actual_closure_date:
+                continue
+            code = _status_code(db, "in_progress") or _status_code(db, "not_started")
+            d.actual_closure_date = None
+            if code:
+                _apply_status_generic(db, d, "dependency", code)
+        elif body.action == "status":
+            if not body.status:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pick a status")
+            _apply_status_generic(db, d, "dependency", body.status)
+            sync_closure(db, d, True, False, was_done)
+        else:
+            data = {k: v for k, v in (("pending_with", body.pending_with), ("owner_name", body.owner_name), ("category", body.category)) if v is not None}
+            if not data and not (body.note or "").strip():
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Nothing to change")
+            check_writable(data, modes)
+            for k, v in data.items():
+                setattr(d, k, v.strip() or None if k != "pending_with" else v)
+        if (body.note or "").strip():  # a note goes on the item's remarks, dated, so the history reads in order
+            d.remarks = (f"{d.remarks}\n" if d.remarks else "") + f"[{stamp}] {body.note.strip()}"
+        write_audit(db, user, "update", "dependency_item", d.id, before=before, after=row_to_dict(d))
+        done += 1
+    db.commit()
+    return {"done": done, "skipped": len(items) - done}
 
 
 def _modes(user, project):
