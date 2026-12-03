@@ -18,9 +18,9 @@ type Summary = {
 const RESULTS: [string, string, string][] = [["passed", "Passed", "#3e7a5c"], ["failed", "Failed", "#a8403c"], ["blocked", "Blocked", "#5d5683"], ["retest", "Retest", "#b0843a"], ["in_progress", "In progress", "#2f5a7a"], ["not_run", "Not run", "#64748b"]];
 
 /** UAT: the scenarios with their results, and the defects found. The numbers above are counted from the records below, as of today. */
-export default function UatTab({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
+export default function UatTab({ projectId, onChanged, initialSub }: { projectId: string; onChanged: () => void; initialSub?: string }) {
   const [sum, setSum] = useState<Summary | null>(null);
-  const [sub, setSub] = useState<"uat-scenarios" | "uat-defects">("uat-scenarios");
+  const [sub, setSub] = useState<"uat-scenarios" | "uat-defects">(initialSub === "uat-defects" ? "uat-defects" : "uat-scenarios");
   const [preset, setPreset] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {

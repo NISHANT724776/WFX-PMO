@@ -198,7 +198,7 @@ def test_derived_cards_know_when_they_are_planned_and_exports_include_planned_wo
     rows = [[c.value for c in r] for r in ws.iter_rows(min_row=5, values_only=False)]
     rows = [r for r in rows if isinstance(r[0], int)]  # the last row is a footer
     titles = [r[2] for r in rows]
-    assert titles.count("Prepare UAT scripts") == 2 and {r[6] for r in rows} == {"Due", "Planned"}
+    assert titles.count("Prepare UAT scripts") == 1 and {r[6] for r in rows} == {"Due"}  # put on the week from the plan: one row, not two
     assert client.get(f"{API}/projects/{pid}/dashboard-exports/overall?as_of={AS_OF}&format=xlsx", headers=admin).status_code == 422
     p = client.get(f"{API}/projects/{pid}/dashboard-exports/next_week?as_of={AS_OF}", headers=admin)  # PowerPoint still renders with planned cards
     assert p.status_code == 200 and p.content[:2] == b"PK"
@@ -231,3 +231,19 @@ def test_attention_items_become_actions_and_show_their_latest_step(client, admin
     assert len(mine) == 1 and "overdue" in mine[0]["text"] and mine[0]["action"]["owner"] == "Ravi"
     # PowerPoint export still renders with the new items
     assert client.get(f"{API}/projects/{pid}/dashboard-exports/product?as_of={AS_OF}&product_id={prods['PLM']}", headers=admin).status_code == 200
+
+
+def test_week_plan_follows_the_plan_and_shows_what_got_done(client, admin):
+    pid, _ = setup_project(client, admin)
+    t = new_item(client, admin, pid, title="Load opening stock", planned_start="2026-11-24", planned_finish="2026-11-27", owner_name="Ravi")
+    it = rec(client, admin, pid, "week-plan-items", "post", body={"title": "Load opening stock", "target_date": "2026-11-27", "owner_name": "Ravi", "source_type": "task", "source_id": t["id"]}).json()
+    w = week(client, admin, pid)
+    same = [c for g in w["groups"] for c in g["cards"] if c["title"] == "Load opening stock"]
+    assert len(same) == 1 and same[0]["source"]["type"] == "task" and same[0]["week_item_id"] == it["id"] and same[0]["in_plan"]  # one card, not two
+    assert w["counts"]["due"] >= 1 and "Ravi" in w["owners"]
+    # the task is finished on the plan: the week follows it
+    r = client.patch(f"{API}/projects/{pid}/work-items/{t['id']}", json={"status": "done", "actual_start": "2026-11-16", "actual_finish": "2026-11-17"}, headers=admin)
+    assert r.status_code == 200, r.text
+    assert not [c for g in week(client, admin, pid)["groups"] for c in g["cards"] if c["title"] == "Load opening stock"]
+    now = week(client, admin, pid, "this_week")
+    assert any(d["title"] == "Load opening stock" and d["source"]["id"] == t["id"] for d in now["done"]) and now["counts"]["done"] == now["done_total"] >= 1

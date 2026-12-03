@@ -149,8 +149,8 @@ function ActionDialog({ a, source, projectId, productId, onCancel, onDone }: { a
 }
 
 /* ------------------------------------------------------------------ week plan card */
-export function WeekCard({ c, group, d, projectId, onItem, onRecord, onChanged }: {
-  c: Card; group: string; d: WeekDash; projectId: string; onItem: (id: string) => void; onRecord: (r: OpenRecord) => void; onChanged: () => void;
+export function WeekCard({ c, group, d, projectId, onItem, onRecord, onChanged, onGroup }: {
+  c: Card; group: string; d: WeekDash; projectId: string; onItem: (id: string) => void; onRecord: (r: OpenRecord) => void; onChanged: () => void; onGroup?: () => void;
 }) {
   const { can } = useAuth();
   const canWrite = can("projects:write");
@@ -165,16 +165,18 @@ export function WeekCard({ c, group, d, projectId, onItem, onRecord, onChanged }
     return api(`/projects/${projectId}/records/week-plan-items`, { method: "POST", body: {
       title: c.title, owner_name: c.owner, workstream: group, week_start: mondayOf(inPeriod ? c.due! : d.week.start), target_date: inPeriod ? c.due : null, source_type: c.source.type, source_id: c.source.id } });
   });
-  const clickable = (c.source.type === "task" && c.source.id) || planned;
+  const clickable = (c.source.type === "task" && c.source.id) || planned || !!onGroup;
+  const open = () => (planned ? onRecord({ kind: "week-plan-items", id: c.source.id }) : c.source.type === "task" && c.source.id ? onItem(c.source.id) : onGroup?.());
   return (
     <div className={`flex gap-2 rounded-ctl border bg-surface p-2 ${late ? "border-danger/30" : planned ? "border-line-strong" : "border-line"}`}>
       <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-brand-on ${late ? "bg-danger-solid" : "bg-primary"}`}>{String(c.seq).padStart(2, "0")}</div>
       <div className="min-w-0 flex-1 text-xs">
-        {clickable ? <button className="text-left font-semibold text-fg hover:underline print:no-underline" onClick={() => (planned ? onRecord({ kind: "week-plan-items", id: c.source.id }) : onItem(c.source.id!))}>{c.title}</button> : <div className="font-semibold text-fg">{c.title}</div>}
+        {clickable ? <button className="text-left font-semibold text-fg hover:underline print:no-underline" onClick={open} title={onGroup && !planned && c.source.type !== "task" ? "Open the tab that holds these items" : undefined}>{c.title}</button> : <div className="font-semibold text-fg">{c.title}</div>}
         {c.description && <div className="mt-0.5 text-fg-muted">{c.description}</div>}
         <div className={`mt-1 ${late ? "font-semibold text-danger" : "text-primary"}`}>{tag} {fmt(c.due)} · {c.owner ?? c.responsibility ?? "unassigned"}{planned && c.plan_status ? ` · ${c.plan_status.replace("_", " ")}` : ""}</div>
         {planned && c.percent_complete != null && <div className="mt-1 flex items-center gap-1.5"><div className="h-1.5 flex-1 rounded-full bg-surface-2"><div className="wfx-grow h-1.5 rounded-full bg-health-green" style={{ width: `${c.percent_complete}%` }} /></div><span className="text-[10px] text-fg-muted">{c.percent_complete}%</span></div>}
-        {c.in_plan && <div className="mt-1"><Badge tone="green">on the plan</Badge></div>}
+        {c.in_plan && <div className="mt-1 flex items-center gap-1.5"><Badge tone="green">on the week plan</Badge>{c.week_item_id && <button className="text-[11px] text-primary hover:underline print:hidden" onClick={() => onRecord({ kind: "week-plan-items", id: c.week_item_id! })}>notes</button>}</div>}
+        {c.linked && <div className="mt-1 flex items-center gap-1.5"><Badge tone="slate">follows the plan task</Badge><button className="text-[11px] text-primary hover:underline print:hidden" onClick={() => onItem(c.linked!.id)}>open task</button></div>}
         {error && <div className="mt-1 text-danger">{error}</div>}
         {canWrite && (
           <div className="mt-1.5 flex flex-wrap gap-1 print:hidden">
@@ -182,7 +184,7 @@ export function WeekCard({ c, group, d, projectId, onItem, onRecord, onChanged }
               <button className="rounded-ctl border border-line-strong px-1.5 hover:bg-surface-2" title="Move to the previous week" onClick={() => act(() => api(`/projects/${projectId}/records/week-plan-items/${c.source.id}/move`, { method: "POST", body: { weeks: -1 } }))}>‹ week</button>
               <button className="rounded-ctl border border-line-strong px-1.5 hover:bg-surface-2" title="Move to the next week" onClick={() => act(() => api(`/projects/${projectId}/records/week-plan-items/${c.source.id}/move`, { method: "POST", body: { weeks: 1 } }))}>week ›</button>
               <button className="rounded-ctl border border-danger/30 px-1.5 text-danger hover:bg-danger-soft" onClick={() => setAsk(true)}>Remove</button>
-            </> : !c.in_plan && c.source.id && <button className="rounded-ctl border border-line-strong px-1.5 hover:bg-surface-2" onClick={addToPlan}>＋ Add to plan</button>}
+            </> : !c.in_plan && c.source.id && <button className="rounded-ctl border border-line-strong px-1.5 hover:bg-surface-2" onClick={addToPlan} title="Put this on the week plan so it can carry notes and a % done">＋ Put on week plan</button>}
           </div>
         )}
       </div>

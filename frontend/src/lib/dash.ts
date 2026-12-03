@@ -33,8 +33,10 @@ export type ProductDash = Meta & {
 };
 
 export type Card = { seq: number; id?: string; title: string; description: string; owner: string | null; responsibility: string | null; due: string | null; tag: "due" | "starts" | "ongoing" | "carry_over" | "planned"; days_late: number; source: { type: string; id: string | null; ids?: string[] };
-  percent_complete?: number | null; plan_status?: "planned" | "in_progress" | "done"; week_start?: string; in_plan?: boolean };
-export type WeekDash = Meta & { period: string; week: { start: string; end: string; label: string }; groups: { name: string; count: number; carry_over_hidden: number; cards: Card[] }[]; total_cards: number };
+  percent_complete?: number | null; plan_status?: "planned" | "in_progress" | "done"; week_start?: string; in_plan?: boolean; week_item_id?: string; linked?: { type: string; id: string } | null };
+export type DoneItem = { title: string; owner: string | null; date: string | null; group: string; source: { type: string; id: string } };
+export type WeekDash = Meta & { period: string; week: { start: string; end: string; label: string }; groups: { name: string; count: number; carry_over_hidden: number; cards: Card[] }[]; total_cards: number;
+  counts?: { due: number; starts: number; ongoing: number; planned: number; carry_over: number; done: number }; owners?: string[]; done?: DoneItem[]; done_total?: number };
 
 export type DelayRow = { source: string; id: string; title: string; product: string; owner: string | null; responsibility: string | null; party: string; due: string | null; baseline: string | null; days_late: number; slippage: number; kind: string };
 export type DelaySource = { key: string; label: string; available: boolean; count: number | null; reason?: string; refs?: string[] };

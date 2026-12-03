@@ -7,9 +7,9 @@ import { useAuth } from "@/lib/auth";
 import { DELIVERY_KINDS as KINDS } from "@/lib/records";
 import RecordsTab, { LinkSuggestions } from "./RecordsTab";
 
-export default function DeliveryTab({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
+export default function DeliveryTab({ projectId, onChanged, initialKind }: { projectId: string; onChanged: () => void; initialKind?: string }) {
   const { can } = useAuth();
-  const [kind, setKind] = useState(KINDS[0].slug);
+  const [kind, setKind] = useState(KINDS.some((k) => k.slug === initialKind) ? initialKind! : KINDS[0].slug);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [suggest, setSuggest] = useState(false);
   const [tick, setTick] = useState(0);

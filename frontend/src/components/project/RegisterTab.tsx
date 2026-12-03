@@ -32,7 +32,7 @@ const field = "h-10 w-full rounded-ctl border-[1.5px] border-line-strong bg-surf
 type Draft = { id?: string; kind: Kind; title: string; description: string; status: string; impact: string; likelihood: string; owner_user_id: string; due_date: string; response: string; work_item_id: string };
 
 /** Risks, issues, decisions and assumptions that people write down and own. Each has an owner, a due date and what is being done about it. */
-export default function RegisterTab({ projectId }: { projectId: string }) {
+export default function RegisterTab({ projectId, onChanged }: { projectId: string; onChanged?: () => void }) {
   const { can } = useAuth();
   const toast = useToast();
   const canWrite = can("projects:write");
@@ -66,15 +66,15 @@ export default function RegisterTab({ projectId }: { projectId: string }) {
     try {
       if (edit.id) await api(`/projects/${projectId}/register/${edit.id}`, { method: "PATCH", body });
       else await api(`/projects/${projectId}/register`, { method: "POST", body: { ...body, kind: edit.kind } });
-      setEdit(null); toast.success(edit.id ? "Saved." : `${KINDS.find((k) => k.key === edit.kind)?.label} added.`); await load();
+      setEdit(null); toast.success(edit.id ? "Saved." : `${KINDS.find((k) => k.key === edit.kind)?.label} added.`); await load(); onChanged?.();
     } catch (e) { setFormErr(e instanceof Error ? e.message : "Could not save"); } finally { setBusy(false); }
   }
   async function remove() {
     if (!edit?.id || !window.confirm("Delete this entry? This cannot be undone.")) return;
-    try { await api(`/projects/${projectId}/register/${edit.id}`, { method: "DELETE" }); setEdit(null); toast.success("Deleted."); await load(); } catch (e) { setFormErr(e instanceof Error ? e.message : "Could not delete"); }
+    try { await api(`/projects/${projectId}/register/${edit.id}`, { method: "DELETE" }); setEdit(null); toast.success("Deleted."); await load(); onChanged?.(); } catch (e) { setFormErr(e instanceof Error ? e.message : "Could not delete"); }
   }
   async function setStatus(i: Item, s: string) {
-    try { await api(`/projects/${projectId}/register/${i.id}`, { method: "PATCH", body: { status: s } }); await load(); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not change the status"); }
+    try { await api(`/projects/${projectId}/register/${i.id}`, { method: "PATCH", body: { status: s } }); await load(); onChanged?.(); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not change the status"); }
   }
 
   if (err) return <ErrorState description={err} onRetry={() => void load()} />;

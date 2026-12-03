@@ -131,6 +131,23 @@ def project_insight(db: Session, snap: metrics.Snapshot, with_radar: bool = True
             reasons.append(f"{len(snap.proposed)} date change(s) are waiting for approval.")
     else:
         light = "green"; reasons.append("No late items.")
+    if has_data:  # the same light everywhere (Home, Summary, Reports): two more checks that used to live only on the Summary tab
+        ends = [r["end"] for r in ov["rows"] if r.get("end")]
+        last = max(ends) if ends else None
+        last = date.fromisoformat(last) if isinstance(last, str) else last
+        if p.target_go_live and last and last > p.target_go_live:
+            if light == "green":
+                reasons.clear()
+            light = "red"
+            reasons.append(f"The plan ends {(last - p.target_go_live).days} day(s) after the target go-live.")
+        from app.models import RegisterItem
+
+        hot = db.scalar(select(func.count()).select_from(RegisterItem).where(RegisterItem.project_id == p.id, RegisterItem.kind.in_(["risk", "issue"]),
+                                                                            RegisterItem.impact == "high", RegisterItem.status.in_(["open", "mitigating", "in_progress"]))) or 0
+        if hot:
+            if light == "green":
+                light = "amber"; reasons.clear()
+            reasons.append(f"{hot} high-impact risk(s) or issue(s) are open on the Register.")
     days_by_party: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "days": 0})
     for r in dl["rows"]:
         days_by_party[r["party"]]["count"] += 1
@@ -168,14 +185,16 @@ def project_insight(db: Session, snap: metrics.Snapshot, with_radar: bool = True
 
 def portfolio(db: Session, user: User, as_of: date, customer_id: uuid.UUID | None = None, product_id: uuid.UUID | None = None) -> dict[str, Any]:
     allowed = accessible_project_ids(db, user)
-    stmt = select(Project).order_by(Project.code)
+    from app.core.kpis import OPEN
+
+    stmt = select(Project).where(Project.status.in_(OPEN)).order_by(Project.code)  # the same projects as the KPIs: every project that is not closed
     if allowed is not None:
         stmt = stmt.where(Project.id.in_(allowed))
     if customer_id:
         stmt = stmt.where(Project.customer_id == customer_id)
     if product_id:
         stmt = stmt.where(Project.id.in_(select(ProjectProduct.project_id).where(ProjectProduct.product_id == product_id)))
-    projects = list(db.scalars(stmt.limit(60)))
+    projects = list(db.scalars(stmt.limit(300)))  # a high safety cap; the KPIs have none
     items = [project_insight(db, metrics.load(db, p, as_of)) for p in projects]
     # for grouping on the dashboard: the products and the people of each project (customer and project are already on it)
     from app.api.hierarchy import team_users

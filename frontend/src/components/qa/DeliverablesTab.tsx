@@ -15,9 +15,9 @@ type Summary = { available: boolean; formula: string; integrations: Block; repor
 const KINDS = ["integration-items", "report-items"] as const;
 
 /** Integrations (the register) and reports + prints (the inventory): owner, status, target and revised dates, what is late. */
-export default function DeliverablesTab({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
+export default function DeliverablesTab({ projectId, onChanged, initialSub }: { projectId: string; onChanged: () => void; initialSub?: string }) {
   const [sum, setSum] = useState<Summary | null>(null);
-  const [sub, setSub] = useState<(typeof KINDS)[number]>("integration-items");
+  const [sub, setSub] = useState<(typeof KINDS)[number]>(initialSub === "report-items" ? "report-items" : "integration-items");
   const [preset, setPreset] = useState<Record<string, string>>({});
   const [view, setView] = useState<"Table" | "Gantt">("Table");
   const [error, setError] = useState<string | null>(null);

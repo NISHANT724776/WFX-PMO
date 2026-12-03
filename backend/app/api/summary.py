@@ -59,17 +59,14 @@ def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
     soon.sort(key=lambda r: r["finish"] or "")
     total, done = len(tasks), by_status["done"]
     pct = round(100 * done / total) if total else 0
-    health = "red" if (late and (len(late) >= max(3, total * 0.2) or late[0]["days_late"] > 14)) else "amber" if late else "green"
-    reasons = []
-    if late:
-        reasons.append(f"{len(late)} task{'s' if len(late) != 1 else ''} late or not started on time; the longest by {late[0]['days_late']} day{'s' if late[0]['days_late'] != 1 else ''}")
-    if p.target_go_live:
-        fin = max((r["finish"] for r in (per_phase[k] for k in per_phase) if r["finish"]), default=None)
-        if fin and fin > p.target_go_live:
-            health = "red"
-            reasons.append(f"the plan ends {(fin - p.target_go_live).days} day(s) after the target go-live")
-    if not reasons:
-        reasons.append("Nothing is late")
+    # one health rule for the whole app: the same light as the Home dashboard and Reports, counting late items from every tab
+    # (plan, trackers, Pending, Delivered, UAT, Reports & integrations, sign-offs) and high-impact risks on the Register
+    from app.modules.dashboards import insight, metrics
+
+    ins = insight.project_insight(db, metrics.load(db, p, today), with_radar=False)
+    health = "green" if ins["health"]["light"] == "none" else ins["health"]["light"]
+    reasons = list(ins["health"]["reasons"])
+    late_by_source = ins["delay"]["by_source"]
     # milestones: the next ones coming up
     ms = []
     for pid_, ph in phases.items():
@@ -105,7 +102,8 @@ def project_summary(project_id: uuid.UUID, as_of: date | None = None, db: Sessio
     if user.account_type == "customer":  # the customer sees progress, not the internal people, registers or files
         people, reg, appr, atts = [], [], 0, (0, 0)
     return cache.put(ckey, {
-        "as_of": today.isoformat(), "health": health, "health_reasons": reasons, "progress": pct,
+        "as_of": today.isoformat(), "health": health, "health_reasons": reasons, "progress": pct, "late_by_source": late_by_source,
+        "late_items": ins["health"]["delayed"], "open_items": ins["health"]["open"],
         "counts": {"total": total, "done": done, "in_progress": by_status["in_progress"], "not_started": by_status["not_started"] + by_status["pending"], "blocked": by_status["blocked"], "late": len(late), "due_soon": len(soon)},
         "go_live": _fmt(p.target_go_live), "late": late[:10], "due_soon": soon[:10], "milestones": ms, "blocked_by_late": blocked[:10], "people": people,
         "register": {k: n for k, n in reg}, "approvals_waiting": appr, "attachments": {"count": atts[0], "bytes": int(atts[1])}, "uat": {"scenarios": uat_total, "defects": defects},

@@ -29,7 +29,11 @@ ALLOWED_EXT = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"
 
 
 def _target(db: Session, user: User, project_id: uuid.UUID, entity_type: str, entity_id: uuid.UUID):
-    project_or_404(db, user, project_id)
+    project = project_or_404(db, user, project_id)
+    if entity_type == "project":  # a file for the whole project (Files tab → Add)
+        if entity_id != project_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+        return project
     if entity_type == "detail_row":  # a line of a task's detailed view: files and remarks live on the line itself
         from app.models import TaskDetailRow, TaskDetailSheet
 

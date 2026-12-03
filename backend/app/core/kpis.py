@@ -65,11 +65,16 @@ def closures(db: Session, projects: list[Project], a: date, b: date) -> list[dic
     tasks = {w.id: w for w in db.scalars(select(WorkItem).where(WorkItem.project_id.in_(ids), WorkItem.kind == "task", WorkItem.deleted_at.is_(None)))}
     proj = {p.id: p for p in projects}
     out, seen = [], set()
+    latest: dict[uuid.UUID, TaskClosure] = {}  # a task closed, reopened and closed again counts once (its last closure)
     for c in db.scalars(select(TaskClosure).where(TaskClosure.project_id.in_(ids), TaskClosure.closed_on >= a, TaskClosure.closed_on <= b).order_by(TaskClosure.closed_at)):
+        latest[c.work_item_id] = c
+    for c in latest.values():
         w = tasks.get(c.work_item_id)
         if w is None:
             continue
         seen.add(c.work_item_id)
+        if w.status_category != "done":
+            continue  # reopened since: no longer closed
         out.append({"id": str(w.id), "title": w.title, "project_id": str(c.project_id), "project": proj[c.project_id].code, "customer_id": str(c.customer_id) if c.customer_id else None,
                     "product_id": str(c.product_id) if c.product_id else None, "closed_on": c.closed_on.isoformat(), "due": c.due_date.isoformat() if c.due_date else None,
                     "on_time": c.on_time, "remarks": c.remarks, "files": c.files, "by": names.get(c.closed_by, "someone"),
@@ -277,7 +282,12 @@ def compute(db: Session, user: User, customer_id: uuid.UUID | None, week: date |
     with_proof = [c for c in done if c["proof"]]
     timed = [c for c in done if c["on_time"] is not None]
     on_time = [c for c in timed if c["on_time"]]
-    late = [w for w in tasks if w.status_category not in ("done", "cancelled") and due(w) and due(w) < today]
+    # overdue: the same rule as the Plan and the overdue tiles (the project's grace days, archived tasks left out)
+    from app.modules.planning.delays import assess
+
+    grace = {p.id: p.delay_grace_days or 0 for p in projects}
+    late = [w for w in tasks if w.archived_at is None and assess(w.planned_start, w.planned_finish, w.revised_start, w.revised_finish, w.status_category,
+                                                                w.actual_start, w.actual_finish, today, grace.get(w.project_id, 0)).overdue]
     by_user: Counter = Counter()
     for w in late:
         for uid in _responsible(db, w) or [None]:

@@ -16,6 +16,7 @@ import RegisterTab from "@/components/project/RegisterTab";
 import PlanSection from "@/components/project/PlanSection";
 import { ProjectImportButton, ProjectVersionsButton } from "@/components/project/ProjectImport";
 import ShareProjectButton from "@/components/project/ShareProject";
+import TabAdd, { SUB_FOR } from "@/components/project/TabAdd";
 import ArchiveTab from "@/components/manage/ArchiveTab";
 import DeliverablesTab from "@/components/qa/DeliverablesTab";
 import UatTab from "@/components/qa/UatTab";
@@ -124,7 +125,8 @@ export default function ProjectWorkspace() {
     const t = setInterval(ask, 20000);
     return () => clearInterval(t);
   }, [id, tab, customer]);
-  const { version } = useQuickAdd();
+  const { version, last } = useQuickAdd();
+  const sub = last ? SUB_FOR[last] : undefined; // the tab opens on the view that holds what was just added
   const unsaved = useUnsaved();
   const toast = useToast();
   const [shown, setShown] = useState(version);
@@ -139,14 +141,18 @@ export default function ProjectWorkspace() {
   const scoped = products.filter((x) => p.products.some((pp) => pp.product.code === x.code));
 
   const hue = projectColor(p.id);
+  const canAdd = !customer && can("projects:write") && (p as { my_access?: string }).my_access !== "view";
   return (
     <>
       <div aria-hidden="true" className="mb-4 h-1.5 w-full rounded-full" style={{ background: `linear-gradient(90deg, ${hue}, color-mix(in srgb, ${hue} 12%, transparent))` }} />
       <PageHeader title={`${p.code} · ${p.name}`} subtitle={`${p.status}${p.current_stage ? ` · Stage: ${p.current_stage}` : ""} · ${fmt(p.start_date)} → ${fmt(p.target_go_live)}`} actions={<><Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href="/projects">← Projects</Link>{(p as { my_access?: string }).my_access === "view" && <span className="inline-flex h-10 items-center rounded-btn bg-surface-2 px-3 text-small font-medium text-fg-muted" title="You can see this project but not change it">View only</span>}{can("projects.share") && (p as { my_access?: string }).my_access !== "view" && <ShareProjectButton projectId={p.id} />}{can("projects:write") && (p as { my_access?: string }).my_access !== "view" && <Link className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2" href={`/projects/${p.id}/edit`}>Edit project</Link>}{can("projects:write") && <ProjectImportButton projectId={p.id} onDone={() => window.location.reload()} />}<ProjectVersionsButton projectId={p.id} />{can("projects:read") && !customer && <button type="button" onClick={() => go({ hier: true })} className="inline-flex h-10 items-center gap-1.5 rounded-btn border-[1.5px] border-line-strong bg-surface px-4 text-small font-medium text-fg transition-colors hover:bg-surface-2"><Icon name="users" size={15} />Hierarchy</button>}</>} />
       <ErrorBox message={error} />
-      <div hidden={hier} className="relative mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line" role="tablist">
+      <div hidden={hier} className="mb-6 flex items-end gap-3 border-b border-line">
+      <div className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden" role="tablist">
         <span aria-hidden="true" className="pointer-events-none absolute bottom-0 h-0.5 rounded-full transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ left: ind.left, width: ind.width, opacity: ind.width ? 1 : 0, background: hue }} />
         {TABS.filter((t) => tabAllowed(t, can, customer)).map((t) => <button key={t} ref={(el) => { tabRefs.current[t] = el; }} onClick={() => { if (unsaved.confirmLeave()) go({ tab: t }); }} role="tab" aria-selected={tab === t} className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-small transition-colors duration-150 ${tab === t ? "border-transparent font-semibold" : "border-transparent text-fg-muted hover:border-line hover:text-fg"}`}><Icon name={TAB_ICON[t]} size={15} />{t === "Delivery" ? "Delivered" : t}{t === "Chat" && tab !== "Chat" && chatUnread.unread > 0 && <span className={`ml-1 grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${chatUnread.mentions ? "bg-danger-solid text-white" : "bg-primary text-brand-on"}`} aria-label={`${chatUnread.unread} unread message${chatUnread.unread === 1 ? "" : "s"}${chatUnread.mentions ? `, ${chatUnread.mentions} tag you` : ""}`}>{chatUnread.unread > 99 ? "99+" : chatUnread.unread}</span>}</button>)}
+      </div>
+      {canAdd && <TabAdd tab={tab} />}
       </div>
       <div key={shown} className="wfx-enter">
       {hier && (
@@ -160,12 +166,12 @@ export default function ProjectWorkspace() {
       {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} onHierarchy={() => { if (unsaved.confirmLeave()) go({ hier: true }); }} />}
       {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} onTab={(t) => go({ tab: t as Tab })} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
-      {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} />}
-      {!hier && tab === "Register" && <RegisterTab projectId={id} />}
-      {!hier && tab === "Delivery" && <DeliveryTab projectId={id} onChanged={loadKpi} />}
+      {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} />}
+      {!hier && tab === "Register" && <RegisterTab projectId={id} onChanged={loadKpi} />}
+      {!hier && tab === "Delivery" && <DeliveryTab projectId={id} onChanged={loadKpi} initialKind={sub} />}
       {!hier && tab === "Pending" && <PendingTab projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
-      {!hier && tab === "UAT" && <UatTab projectId={id} onChanged={loadKpi} />}
-      {!hier && tab === "Reports & integrations" && <DeliverablesTab projectId={id} onChanged={loadKpi} />}
+      {!hier && tab === "UAT" && <UatTab projectId={id} onChanged={loadKpi} initialSub={sub} />}
+      {!hier && tab === "Reports & integrations" && <DeliverablesTab projectId={id} onChanged={loadKpi} initialSub={sub} />}
       {!hier && tab === "Archive" && <ArchiveTab projectId={id} onChanged={loadKpi} />}
       {!customer && (hier ? <FloatingLog projectId={id} label="the hierarchy and rules" areas={["rules", "project"]} /> : HISTORY[tab] && <FloatingLog projectId={id} label={HISTORY[tab]!.label} areas={HISTORY[tab]!.areas} actions={HISTORY[tab]!.actions} />)}
       </div>

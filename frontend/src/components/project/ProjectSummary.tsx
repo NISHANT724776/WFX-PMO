@@ -18,8 +18,12 @@ import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
 
 type Row = { id: string; title: string; phase: string | null; finish: string | null; days_late: number; slip: number; who: string | null; kind?: "finish" | "start" };
+/** Which tab holds the late items of each source. */
+const LATE_TAB: Record<string, string> = { plan_task: "Plan", tracker_event: "Dashboard", approval_gate: "Dashboard", pending_item: "Pending", gap_specification: "Delivery", delivery_item: "Delivery", uat_scenario: "UAT", uat_defect: "UAT", integration_item: "Reports & integrations", report_item: "Reports & integrations" };
+
 type Sum = {
   as_of: string; health: "green" | "amber" | "red"; health_reasons: string[]; progress: number; go_live: string | null;
+  late_by_source?: { key: string; label: string; count: number }[]; late_items?: number; open_items?: number;
   counts: { total: number; done: number; in_progress: number; not_started: number; blocked: number; late: number; due_soon: number };
   late: Row[]; due_soon: Row[]; milestones: { id: string; name: string; total: number; done: number; late: number; finish: string | null; pct: number }[];
   blocked_by_late: { id: string; title: string; waiting_on: string; waiting_on_id: string; days_late: number }[];
@@ -118,7 +122,12 @@ export default function ProjectSummary({ projectId, onTab, onHierarchy }: { proj
         <ProgressRing value={s.progress} size={88} tone={h.tone}><span className="text-h3 font-semibold tabular">{s.progress}%</span></ProgressRing>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2"><h2 className={cn("text-h2 font-semibold", h.text)}>{h.label}</h2><Badge tone="neutral">as of {fmt(s.as_of)}</Badge>{s.go_live && <Badge tone="brand">Go-live {fmt(s.go_live)}</Badge>}</div>
-          <p className="mt-1 text-body text-fg">{s.health_reasons.join(" · ").replace(/^./, (c) => c.toUpperCase())}.</p>
+          <p className="mt-1 text-body text-fg">{s.health_reasons.map((r) => r.replace(/\.$/, "")).join(" · ").replace(/^./, (c) => c.toUpperCase())}.</p>
+          {!!s.late_by_source?.length && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-small"><span className="text-fg-muted">Late across the project:</span>
+              {s.late_by_source.map((x) => <button key={x.key} type="button" onClick={() => onTab(LATE_TAB[x.key] ?? "Dashboard")} className="rounded-full border border-danger/30 bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger hover:border-danger">{x.label} {x.count}</button>)}
+            </p>
+          )}
           <p className="text-small text-fg-muted">{c.done} of {c.total} tasks done{c.in_progress ? `, ${c.in_progress} in progress` : ""}{c.not_started ? `, ${c.not_started} not started` : ""}.</p>
         </div>
       </section>

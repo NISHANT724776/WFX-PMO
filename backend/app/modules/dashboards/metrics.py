@@ -492,9 +492,14 @@ def next_week(snap: Snapshot, period: str = "next_week", include_overdue: bool =
                 return
         groups[group].append(card)
 
+    tasks: dict[str, tuple[WorkItem, dict]] = {}
+    done: list[dict] = []  # finished in the period: what the week achieved
     for w in snap.tasks:
         t = task_item(snap, w)
+        tasks[t["id"]] = (w, t)
         if t["closed"]:
+            if w.actual_finish and s <= w.actual_finish <= e:
+                done.append({"title": t["title"], "owner": w.owner_name, "date": d_iso(w.actual_finish), "group": pname(w.product_id), "source": {"type": "task", "id": t["id"]}})
             continue
         fin, st = t["finish"], t["start"]
         phase = snap.phases[w.phase_id].name if w.phase_id in snap.phases else None
@@ -511,6 +516,8 @@ def next_week(snap: Snapshot, period: str = "next_week", include_overdue: bool =
             add(grp, {**base, "due": d_iso(fin), "tag": "carry_over", "days_late": t["days_late"]}, True)
     for ev in snap.events:
         i = event_item(snap, ev)
+        if i["closed"] and ev.actual_date and s <= ev.actual_date <= e:
+            done.append({"title": ev.event_name, "owner": ev.spoc, "date": d_iso(ev.actual_date), "group": pname(ev.product_id), "source": {"type": "event", "id": i["id"]}})
         if i["closed"] or not ev.planned_date:
             continue
         base = {"title": ev.event_name, "description": f"Tracker milestone · {pname(ev.product_id)}", "owner": ev.spoc, "responsibility": ev.responsibility, "source": {"type": "event", "id": i["id"]}}
@@ -519,6 +526,8 @@ def next_week(snap: Snapshot, period: str = "next_week", include_overdue: bool =
         elif include_overdue and i["overdue"] and is_gate_text(ev.event_name):
             add(pname(ev.product_id), {**base, "due": d_iso(ev.planned_date), "tag": "carry_over", "days_late": i["days_late"]}, True)
     for p in snap.pending:
+        if p.actual_closure_date and s <= p.actual_closure_date <= e:
+            done.append({"title": p.description, "owner": p.owner_name, "date": d_iso(p.actual_closure_date), "group": "Pending items", "source": {"type": "pending", "id": str(p.id)}})
         if p.status_category in ("done", "cancelled") or p.actual_closure_date:
             continue
         due = p.revised_target_date or p.original_target_date
@@ -593,15 +602,34 @@ def next_week(snap: Snapshot, period: str = "next_week", include_overdue: bool =
                 add(grp, {**base, "due": d_iso(a.effective_finish), "tag": "carry_over", "days_late": a.days_late}, True)
     # activities people put on the plan (Monday-Sunday weeks): shown with the derived cards, editable
     in_plan = {(w.source_type, str(w.source_id)) for w in snap.week_items if w.source_id and w.week_start + timedelta(days=6) >= s and w.week_start <= e}
+    derived = {(c["source"]["type"], c["source"]["id"]): c for g in groups.values() for c in g if c["source"].get("id")}
     for w in snap.week_items:
         w_end = w.week_start + timedelta(days=6)
         grp = w.workstream or (snap.products[w.product_id].code if w.product_id in snap.products else "Planned activities")
+        status, pct = w.status, w.percent_complete
+        linked = tasks.get(str(w.source_id)) if w.source_type == "task" and w.source_id else None
+        if linked:  # put on the week from a plan task: it follows the task, so the week and the plan never disagree
+            lw, lt = linked
+            status = "done" if lt["closed"] else "in_progress" if lt["in_progress"] else "planned"
+            pct = 100 if lt["closed"] else lw.percent_complete if lw.percent_complete is not None else pct
+        in_week = w_end >= s and w.week_start <= e
+        twin = derived.get((w.source_type, str(w.source_id))) if w.source_id else None
+        if twin is not None and in_week:  # the same work is already a card from the plan: one card, marked as planned for the week
+            twin.update({"week_item_id": str(w.id), "percent_complete": pct, "plan_status": status, "week_start": d_iso(w.week_start)})
+            continue
+        if status == "done" and not linked:
+            if not in_week:
+                continue  # done in an earlier week: nothing to carry
+            done.append({"title": w.title, "owner": w.owner_name, "date": d_iso(w.target_date or w_end), "group": grp, "source": {"type": "week_plan_item", "id": str(w.id)}})
+        if linked and status == "done":
+            continue  # finished on the plan: already in "done"
         base = {"id": str(w.id), "title": w.title, "description": " · ".join(x for x in (w.module, w.remarks) if x)[:160], "owner": w.owner_name, "responsibility": None,
-                "source": {"type": "week_plan_item", "id": str(w.id)}, "percent_complete": w.percent_complete, "plan_status": w.status, "week_start": d_iso(w.week_start)}
+                "source": {"type": "week_plan_item", "id": str(w.id)}, "percent_complete": pct, "plan_status": status, "week_start": d_iso(w.week_start),
+                "linked": {"type": "task", "id": str(w.source_id)} if linked else None}
         due = w.target_date or w_end
-        if w_end >= s and w.week_start <= e:
+        if in_week:
             add(grp, {**base, "due": d_iso(due), "tag": "planned", "days_late": 0})
-        elif include_overdue and w_end < s and w.status != "done":
+        elif include_overdue and w_end < s and not (linked and twin is not None):
             add(grp, {**base, "due": d_iso(due), "tag": "carry_over", "days_late": (snap.as_of - due).days}, True)
     for g in groups.values():
         for c in g:
@@ -616,8 +644,14 @@ def next_week(snap: Snapshot, period: str = "next_week", include_overdue: bool =
             n += 1
             c["seq"] = n
         out_groups.append({"name": g, "count": len(cards), "carry_over_hidden": max(0, carry[g] - sum(1 for c in cards if c["tag"] == "carry_over")), "cards": cards})
+    every = [c for g in groups.values() for c in g]
+    counts = {k: sum(1 for c in every if c["tag"] == k) for k in ("due", "starts", "ongoing", "planned")}
+    counts["carry_over"] = sum(carry.values())
+    counts["done"] = len(done)
+    owners = sorted({c["owner"] for c in every if c.get("owner")}, key=str.lower)
+    done.sort(key=lambda d: (d["date"] or "", d["title"]))
     return {**_meta(snap, "next_week", {"period": period}), "week": {"start": s.isoformat(), "end": e.isoformat(), "label": label}, "groups": out_groups,
-            "total_cards": n, "available": n > 0,
+            "total_cards": n, "available": n > 0, "counts": counts, "owners": owners, "done": done[:80], "done_total": len(done),
             "notes": ["Cards are sorted by due date; overdue carry-overs are labelled and capped at 5 per group."]}
 
 

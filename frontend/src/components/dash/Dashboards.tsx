@@ -107,7 +107,8 @@ export default function Dashboards({ projectId, products, onChanged, initialKind
         </>
       ) : kind === "overall" ? <MyDashboard onTab={onTab} d={data as Overall} onRow={setRowOpen} onDrill={setDrill} onItem={setItemOpen} projectId={projectId} products={products} canEdit={can("projects:write")} onChanged={refresh} editing={editing} setEditing={setEditing} tick={tick} />
         : kind === "product" ? <ProductDashboard d={data as ProductDash} projectId={projectId} onRow={setRowOpen} onItem={setItemOpen} onRecord={setRecOpen} onChanged={refresh} />
-        : kind === "next-week" ? <WeekPlan d={data as WeekDash} projectId={projectId} onItem={setItemOpen} onRecord={setRecOpen} onChanged={refresh} />
+        : kind === "next-week" ? <WeekPlan d={data as WeekDash} projectId={projectId} onItem={setItemOpen} onRecord={setRecOpen} onChanged={refresh} onTab={onTab}
+            onShift={(days) => setAsOf(days === 0 ? today() : new Date(new Date(asOf + "T00:00:00Z").getTime() + days * 86400000).toISOString().slice(0, 10))} />
         : <DelayView d={data as DelayDash} onItem={setItemOpen} />}
       {drill && <Drilldown refreshKey={tick} projectId={projectId} metric={drill} asOf={asOf} onClose={() => setDrill(null)} onItem={setItemOpen} />}
       {recOpen && <RecordDrawer projectId={projectId} start={recOpen} onClose={() => setRecOpen(null)} onChanged={refresh} onOpen={(kind, id) => setRecOpen({ kind, id })} />}
@@ -206,29 +207,82 @@ function RowDrawer({ projectId, row, asOf, onClose, onItem }: { projectId: strin
 }
 
 /* ------------------------------------------------------------------ C. week plan */
-function WeekPlan({ d, projectId, onItem, onRecord, onChanged }: { d: WeekDash; projectId: string; onItem: (id: string) => void; onRecord: (r: OpenRecord) => void; onChanged: () => void }) {
+/** Which tab holds the items behind a grouped card (deliveries, UAT, gaps ...). */
+const GROUP_TAB: Record<string, string> = { delivery_group: "Delivery", gap_group: "Delivery", uat_group: "UAT", uat_defect: "UAT", pending: "Pending", integration_item: "Reports & integrations", report_item: "Reports & integrations" };
+type WeekFilter = "all" | "due" | "starts" | "ongoing" | "planned" | "carry_over" | "done";
+const WEEK_TILES: { key: Exclude<WeekFilter, "all">; label: string; color: string }[] = [
+  { key: "due", label: "Due", color: "#1e3a8a" }, { key: "starts", label: "Starting", color: "#0e7490" }, { key: "ongoing", label: "In progress", color: "#7c3aed" },
+  { key: "planned", label: "Planned by hand", color: "#2f5a7a" }, { key: "carry_over", label: "Overdue carry-over", color: STATE_COLOR.overdue }, { key: "done", label: "Done", color: STATE_COLOR.done },
+];
+
+function WeekPlan({ d, projectId, onItem, onRecord, onChanged, onShift, onTab }: { d: WeekDash; projectId: string; onItem: (id: string) => void; onRecord: (r: OpenRecord) => void; onChanged: () => void; onShift: (days: number) => void; onTab?: (tab: string) => void }) {
   const { can } = useAuth();
+  const [filter, setFilter] = useState<WeekFilter>("all");
+  const [owner, setOwner] = useState("");
+  const [q, setQ] = useState("");
+  const month = d.period === "this_month" || d.period === "next_month";
+  const match = (title: string, who: string | null) => (!owner || who === owner) && (!q || title.toLowerCase().includes(q.toLowerCase()));
+  const groups = d.groups.map((g) => ({ ...g, cards: g.cards.filter((c) => (filter === "all" || c.tag === filter) && match(c.title, c.owner)) })).filter((g) => g.cards.length);
+  const done = (d.done ?? []).filter((x) => match(x.title, x.owner));
+  const counts = d.counts;
+  const showCards = filter !== "done";
+  const openDone = (x: { source: { type: string; id: string } }) => x.source.type === "task" ? onItem(x.source.id) : x.source.type === "week_plan_item" ? onRecord({ kind: "week-plan-items", id: x.source.id }) : onTab && GROUP_TAB[x.source.type] ? onTab(GROUP_TAB[x.source.type]) : undefined;
   return (
     <div>
-      <div className="mb-3 flex items-start justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <Title t={`${d.week.label}  —  Plan`} sub={`${d.project.name} · report date ${fmt(d.as_of)} · weeks run Monday to Sunday`} />
-        <div className="flex items-start gap-2">
-          {can("projects:write") && <Button className="print:hidden" onClick={() => onRecord({ kind: "week-plan-items", id: null, initial: { week_start: mondayOf(d.week.start) } })}>＋ Add activity</Button>}
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="inline-flex overflow-hidden rounded-ctl border border-line-strong">
+            <button type="button" className="px-2.5 py-1.5 text-small hover:bg-surface-2" title={month ? "The month before" : "The week before"} onClick={() => onShift(month ? -30 : -7)}>‹ {month ? "Month" : "Week"}</button>
+            <button type="button" className="border-x border-line-strong px-2.5 py-1.5 text-small hover:bg-surface-2" onClick={() => onShift(0)}>Today</button>
+            <button type="button" className="px-2.5 py-1.5 text-small hover:bg-surface-2" title={month ? "The month after" : "The week after"} onClick={() => onShift(month ? 30 : 7)}>{month ? "Month" : "Week"} ›</button>
+          </div>
+          {can("projects:write") && <Button onClick={() => onRecord({ kind: "week-plan-items", id: null, initial: { week_start: mondayOf(d.week.start) } })}>＋ Add activity</Button>}
           <div className="rounded-lg bg-primary px-4 py-2 text-center text-brand-on"><div className="text-[10px] uppercase opacity-70">Period</div><div className="text-sm font-semibold">{fmt(d.week.start)} – {fmt(d.week.end)}</div></div>
         </div>
       </div>
-      {d.groups.length === 0 && <Empty>Nothing is due or planned in this period. Use “Add activity” to put work on the plan.</Empty>}
-      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))" }}>
-        {d.groups.map((g) => (
-          <section key={g.name}>
-            <div className="rounded-t bg-primary px-3 py-1.5 text-sm font-semibold text-brand-on">{g.name} <span className="font-normal opacity-80">· {g.count} activit{g.count === 1 ? "y" : "ies"}</span></div>
-            <div className="space-y-2 rounded-b border border-t-0 border-line p-2">
-              {g.cards.map((c) => <WeekCard key={c.seq} c={c} group={g.name} d={d} projectId={projectId} onItem={onItem} onRecord={onRecord} onChanged={onChanged} />)}
-              {g.carry_over_hidden > 0 && <p className="text-[11px] text-fg-muted">+ {g.carry_over_hidden} more overdue carry-over(s) not shown (see Delays)</p>}
-            </div>
-          </section>
-        ))}
+      {counts && (
+        <div className="mb-3 grid grid-cols-3 gap-2 md:grid-cols-6 print:hidden">
+          {WEEK_TILES.map((t) => <Kpi key={t.key} value={counts[t.key]} label={t.label} color={counts[t.key] ? t.color : "#64748b"} active={filter === t.key} onClick={() => setFilter(filter === t.key ? "all" : t.key)} />)}
+        </div>
+      )}
+      <div className="mb-3 flex flex-wrap items-end gap-2 print:hidden">
+        <Label text="Owner"><Select value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Everyone</option>{(d.owners ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</Select></Label>
+        <Label text="Search"><Input value={q} placeholder="Find an activity" onChange={(e) => setQ(e.target.value)} /></Label>
+        {(filter !== "all" || owner || q) && <Button variant="ghost" onClick={() => { setFilter("all"); setOwner(""); setQ(""); }}>Clear</Button>}
       </div>
+      {showCards && groups.length === 0 && <Empty>{d.groups.length ? "Nothing matches these filters." : "Nothing is due or planned in this period. Use “Add activity” to put work on the plan."}</Empty>}
+      {showCards && (
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))" }}>
+          {groups.map((g) => (
+            <section key={g.name}>
+              <div className="rounded-t bg-primary px-3 py-1.5 text-sm font-semibold text-brand-on">{g.name} <span className="font-normal opacity-80">· {g.cards.length} activit{g.cards.length === 1 ? "y" : "ies"}</span></div>
+              <div className="space-y-2 rounded-b border border-t-0 border-line p-2">
+                {g.cards.map((c) => <WeekCard key={c.seq} c={c} group={g.name} d={d} projectId={projectId} onItem={onItem} onRecord={onRecord} onChanged={onChanged} onGroup={onTab && GROUP_TAB[c.source.type] ? () => onTab(GROUP_TAB[c.source.type]) : undefined} />)}
+                {g.carry_over_hidden > 0 && <p className="text-[11px] text-fg-muted">+ {g.carry_over_hidden} more overdue carry-over(s) not shown (see Delays)</p>}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {(filter === "all" || filter === "done") && (d.done_total ?? 0) > 0 && (
+        <section className="mt-5">
+          <h3 className="mb-1.5 text-sm font-semibold text-primary">Done in this period <span className="font-normal text-fg-muted">· {d.done_total}</span></h3>
+          {done.length === 0 ? <p className="text-xs text-fg-muted">Nothing done matches these filters.</p> : (
+            <ul className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
+              {done.map((x, k) => (
+                <li key={x.source.type + x.source.id + k}>
+                  <button type="button" onClick={() => openDone(x)} className="flex w-full items-start gap-2 rounded-ctl border border-line bg-surface p-2 text-left text-xs hover:border-line-strong">
+                    <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-health-green text-[11px] font-bold text-white">✓</span>
+                    <span className="min-w-0 flex-1"><span className="block font-semibold text-fg">{x.title}</span><span className="text-fg-muted">{fmt(x.date)} · {x.owner ?? "unassigned"} · {x.group}</span></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {(d.done ?? []).length < (d.done_total ?? 0) && <p className="mt-1 text-[11px] text-fg-muted">Showing the first {(d.done ?? []).length}.</p>}
+        </section>
+      )}
       <DashFooter meta={d} extra={d.notes[0]} />
     </div>
   );
