@@ -71,7 +71,7 @@ export default function PortfolioKpis({ projects, items, where, periods = {}, as
   const pct = (n: number) => (k.open ? Math.round((n / k.open) * 100) : 0);
   const top = (g: Group[]) => (g[0] ? `most: ${g[0].label} (${g[0].items.length})` : "none");
   const groupName = group === "customer" ? "customer › project" : group;
-  const tiles: { key: Metric; label: string; n: number; sub: string; color: string; pct?: number; of?: string }[] = [
+  const tiles: { key: Metric; label: string; n: number; sub: string; color: string; pct?: number | null; of?: string }[] = [
     { key: "user", label: "Overdue by user", n: k.late.length, sub: `${k.groups.user.length} people · ${top(k.groups.user)}`, color: "#a8403c" },
     { key: "project", label: "Overdue by project", n: k.late.length, sub: `${k.groups.project.length} projects · ${top(k.groups.project)}`, color: "#8c4a3c" },
     { key: "product", label: "Overdue by product", n: k.late.length, sub: `${k.groups.product.length} products · ${top(k.groups.product)}`, color: "#b0843a" },
@@ -79,8 +79,8 @@ export default function PortfolioKpis({ projects, items, where, periods = {}, as
     { key: "thisweek", label: "This week's plan", n: k.thisWeek.length, sub: `${k.labels.thisweek} · by ${groupName}`, color: "#3e6b5c" },
     { key: "nextweek", label: "Next week's plan", n: k.nextWeek.length, sub: `${k.labels.nextweek} · by ${groupName}`, color: "#2f5a7a" },
     { key: "thismonth", label: "This month's plan", n: k.thisMonth.length, sub: `${k.labels.thismonth} · by ${groupName}`, color: "#4a6488" },
-    { key: "update", label: "Weekly customer update log", n: wt?.update_sent ?? 0, pct: wt?.customers ? Math.round((wt.update_sent / wt.customers) * 100) : 0, of: `of ${wt?.customers ?? 0} customers sent`, sub: wt ? `week of ${fmt(wt.week_start)} · team mails` : "loading…", color: "#2f6f73" },
-    { key: "review", label: "Management project review", n: wt?.review_done ?? 0, pct: wt?.review_sent ? Math.round((wt.review_done / wt.review_sent) * 100) : 0, of: `of ${wt?.review_sent ?? 0} sent, reviewed`, sub: wt ? `week of ${fmt(wt.week_start)} · management` : "loading…", color: "#6a4f7d" },
+    { key: "update", label: "Weekly customer updates sent", n: wt?.update_sent ?? 0, pct: wt?.customers ? Math.round((wt.update_sent / wt.customers) * 100) : null, of: wt ? (wt.customers ? `of ${wt.customers} customer${wt.customers === 1 ? "" : "s"} sent their update` : "no customers with active projects") : "loading…", sub: wt ? `week of ${fmt(wt.week_start)} · sent by the project team` : "loading…", color: "#2f6f73" },
+    { key: "review", label: "Management reviews done", n: wt?.review_done ?? 0, pct: wt?.review_sent ? Math.round((wt.review_done / wt.review_sent) * 100) : null, of: wt ? (wt.review_sent ? `of ${wt.review_sent} review${wt.review_sent === 1 ? "" : "s"} sent, marked reviewed` : "no review sent yet this week") : "loading…", sub: wt ? `week of ${fmt(wt.week_start)} · reviewed by management` : "loading…", color: "#6a4f7d" },
   ];
   const t = tiles.find((x) => x.key === sel);
   const rows = (list: WorkItem[]) => (
@@ -99,7 +99,7 @@ export default function PortfolioKpis({ projects, items, where, periods = {}, as
             className={cn("wfx-tile relative overflow-hidden p-4 text-left", sel === x.key && "ring-2 ring-brand/40")}>
             <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1" style={{ background: x.color }} />
             <span className="block text-xs font-medium text-fg-muted">{x.label}</span>
-            <span className="mt-1 flex items-baseline gap-2"><span className="text-3xl font-semibold tabular leading-none" style={{ color: x.n ? x.color : undefined }}>{x.n}</span><span className="text-sm font-medium text-fg-muted">{x.pct ?? pct(x.n)}%</span></span>
+            <span className="mt-1 flex items-baseline gap-2"><span className="text-3xl font-semibold tabular leading-none" style={{ color: x.n ? x.color : undefined }}>{x.n}</span><span className="text-sm font-medium text-fg-muted">{x.pct === null ? "n/a" : `${x.pct ?? pct(x.n)}%`}</span></span>
             <span className="mt-1 block text-[11px] text-fg-subtle">{x.of ?? `of ${k.open} open tasks`}</span>
             <span className="mt-0.5 block truncate text-[11px] text-fg-muted" title={x.sub}>{x.sub}</span>
           </button>
