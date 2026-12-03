@@ -90,6 +90,11 @@ def closures(db: Session, projects: list[Project], a: date, b: date) -> list[dic
 # ------------------------------------------------------------------------------------------------ 2. weekly logs
 def management_users(db: Session, project: Project) -> list[User]:
     """The project's management: levels of its WFX team marked Management; with none marked, its top level; with no team, the project owner."""
+    from app.core import project_tree as pt
+
+    if pt.has_tree(db, project.id):  # the project tree: the top person of each WFX branch
+        top = pt.heads(db, project.id, "wfx")
+        return list(db.scalars(select(User).where(User.id.in_(top)))) if top else []
     ids: list[uuid.UUID] = []
     if project.team_id:
         levels = list(db.scalars(select(HierarchyTeamLevel).where(HierarchyTeamLevel.team_id == project.team_id).order_by(HierarchyTeamLevel.position)))
@@ -104,7 +109,14 @@ def management_users(db: Session, project: Project) -> list[User]:
 
 
 def customer_management(db: Session, customer: Customer) -> list[User]:
-    """The customer's management: levels of its customer team marked Management, else its top level."""
+    """The customer's management: the top person of each customer branch in its projects' trees; else the levels of its customer team marked Management, else its top level."""
+    from app.core import project_tree as pt
+
+    top: set = set()
+    for pid in db.scalars(select(Project.id).where(Project.customer_id == customer.id, Project.status.in_(OPEN))):
+        top |= pt.heads(db, pid, "customer")
+    if top:
+        return list(db.scalars(select(User).where(User.id.in_(top))))
     if not customer.customer_team_id:
         return []
     levels = list(db.scalars(select(HierarchyTeamLevel).where(HierarchyTeamLevel.team_id == customer.customer_team_id).order_by(HierarchyTeamLevel.position)))

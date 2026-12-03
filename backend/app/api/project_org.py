@@ -298,5 +298,13 @@ def get_project_tree(project_id: uuid.UUID, db: Session = Depends(get_db), user:
 def save_project_tree(project_id: uuid.UUID, body: TreeIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     _editor(user)
+    p = project_or_404(db, user, project_id)
     _save(db, user, project_id, None, body)
+    from app.api.hierarchy import _grant_if_missing  # everyone placed in the tree can open the project
+
+    for uid in {n.user_id for n in body.nodes if n.user_id}:
+        u = db.get(User, uid)
+        if u is not None and u.status == "ACTIVE" and (u.account_type != "customer" or u.customer_id == p.customer_id):
+            _grant_if_missing(db, p, u)
+    db.commit()
     return get_project_tree(project_id, db, user)

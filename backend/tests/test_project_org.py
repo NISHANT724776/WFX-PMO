@@ -82,3 +82,30 @@ def test_project_tree_is_drawn_directly_under_the_project(client, admin):
     # someone who is not a Super Admin cannot change it
     h = _login(client, "anupam.tree@x.example")
     assert client.put(f"{API}/projects/{p1['id']}/org/tree", json={"nodes": []}, headers=h).status_code in (403, 404)
+
+
+def test_the_project_tree_decides_escalation_assignment_and_management(client, admin):
+    import uuid as _uuid
+
+    from app.api.hierarchy import assignable_ids, level_map, team_users
+    from app.core import kpis as K
+    from app.core import project_tree as pt
+    from app.db.session import SessionLocal
+    from app.models import Project, User
+
+    cust = mk_customer(client, admin, "ALN")
+    p = mk_project(client, admin, cust, "ALN1")
+    a, b, c = (_user(client, admin, f"{x}.aln@x.example", "project_manager") for x in ("a", "b", "c"))
+    nodes = [{"key": "t", "parent_key": None, "designation": "Team Anupam"}, {"key": "a", "parent_key": "t", "designation": "PM", "user_id": a},
+             {"key": "b", "parent_key": "a", "designation": "APM", "user_id": b}, {"key": "c", "parent_key": "b", "designation": "Consultant", "user_id": c}]
+    assert client.put(f"{API}/projects/{p['id']}/org/tree", json={"nodes": nodes}, headers=admin).status_code == 200
+    with SessionLocal() as db:
+        proj = db.get(Project, _uuid.UUID(p["id"]))
+        ua, ub, uc = (_uuid.UUID(x) for x in (a, b, c))
+        assert pt.above(db, proj.id, uc) == ("APM", [ub]) and pt.above(db, proj.id, ua) is None  # late work goes one box up; the top has nobody above
+        assert {ua, ub, uc} <= {u.id for u in team_users(db, proj)}
+        assert level_map(db, proj)[uc] == (3, "Consultant")
+        assert assignable_ids(db, proj, db.get(User, ub)) == {ub, uc}  # work goes down only
+        assert [u.id for u in K.management_users(db, proj)] == [ua]  # the top of the branch
+    h = _login(client, "c.aln@x.example")
+    assert client.get(f"{API}/projects/{p['id']}", headers=h).status_code == 200  # placed in the tree, so they can open it

@@ -73,6 +73,10 @@ def _rung_of(user: User, levels: list[HierarchyLevel]) -> uuid.UUID | None:
 
 def level_map(db: Session, project: Project, users: list[User] | None = None) -> dict[uuid.UUID, tuple[int, str]]:
     """user id -> (rank, level name), 1 = top. From the project's hierarchy team when it has one; otherwise from each person's designation (older projects)."""
+    from app.core import project_tree as pt
+
+    if pt.has_tree(db, project.id):  # the project's own tree decides
+        return pt.depth_map(db, project.id)
     out: dict[uuid.UUID, tuple[int, str]] = {}
     if project.team_id:
         for lv in db.scalars(select(HierarchyTeamLevel).where(HierarchyTeamLevel.team_id == project.team_id).order_by(HierarchyTeamLevel.position)):
@@ -96,6 +100,9 @@ def team_users(db: Session, project: Project) -> list[User]:
     ids |= set(db.scalars(select(ProjectEscalation.user_id).where(ProjectEscalation.project_id == project.id)))
     if project.team_id:
         ids |= set(db.scalars(select(HierarchyTeamMember.user_id).where(HierarchyTeamMember.team_id == project.team_id)))
+    from app.core import project_tree as pt
+
+    ids |= pt.people(db, project.id)  # everyone placed in the project's tree
     if project.manager_id:
         ids.add(project.manager_id)
     if not ids:
@@ -598,6 +605,13 @@ def rung_rank(user: User, levels: list[HierarchyLevel]) -> int | None:
 def assignable_ids(db: Session, project: Project, actor: User) -> set[uuid.UUID]:
     """Who this person may give work to. An Admin or the project owner: anyone placed on the hierarchy. Anyone else: only people on a lower level
     than their own (so the person above hands work down, one level at a time or several). Nobody can assign upwards or sideways."""
+    from app.core import project_tree as pt
+
+    if pt.has_tree(db, project.id):  # the tree: you give work to the people below you
+        everyone = pt.people(db, project.id)
+        if actor.is_admin or actor.id == project.manager_id:
+            return everyone | {actor.id}
+        return (pt.below(db, project.id, actor.id) | {actor.id}) if actor.id in everyone else set()
     team = team_users(db, project)
     lm = level_map(db, project, team + [actor])
     placed = [(u, lm[u.id][0]) for u in team if u.id in lm]
@@ -615,6 +629,12 @@ def check_assignable(db: Session, project: Project, actor: User, user_ids: list[
         if uid not in ok:
             u = db.get(User, uid)
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name if u else 'This person'} cannot be assigned by you. Work goes to people on the project hierarchy at a lower level than yours.")
+
+
+def _has_tree(db: Session, project: Project) -> bool:
+    from app.core import project_tree as pt
+
+    return pt.has_tree(db, project.id)
 
 
 def check_on_team(db: Session, project: Project, user_ids: list[uuid.UUID]) -> None:
@@ -636,7 +656,7 @@ def _assignee_view(db: Session, project: Project, w: WorkItem, actor: User) -> d
     lm = level_map(db, project, team)
     ok = assignable_ids(db, project, actor)
     return {"assignees": assignees_map(db, [w.id]).get(w.id, []),
-            "has_team": bool(project.team_id), "team_name": (db.get(HierarchyTeam, project.team_id).name if project.team_id and db.get(HierarchyTeam, project.team_id) else None),
+            "has_team": bool(project.team_id) or _has_tree(db, project), "team_name": (db.get(HierarchyTeam, project.team_id).name if project.team_id and db.get(HierarchyTeam, project.team_id) else None),
             "team": [_u(u, level=lm[u.id][1] if u.id in lm else None, assignable=u.id in ok) for u in team],
             "can_assign": bool(ok - {actor.id})}  # taking a task yourself does not count as handing work to others
 

@@ -120,7 +120,7 @@ export default function ProjectTree({ projectId }: { projectId: string }) {
     const who = n.user_id ? names.get(n.user_id) ?? n.user_name : null;
     return (
       <li key={n.key}>
-        <div className="relative z-10 flex flex-col items-center">
+        <div className={cn("relative flex flex-col items-center", on ? "z-50" : "z-10")}>
           <button type="button" draggable={edit} onDragStart={() => setDrag(n.key)} onDragEnd={() => { setDrag(null); setOver(null); }} {...dropProps(n.key)}
             onClick={() => edit && setSel(on ? null : n.key)} title={edit ? "Click to edit · drag onto another box to connect it there" : undefined}
             className={cn("min-w-32 max-w-48 border border-[#1f2937]/70 px-3 py-1.5 text-left text-small text-[#111827] shadow-sm transition-shadow", edit && "cursor-pointer hover:shadow-md",

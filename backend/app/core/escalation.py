@@ -81,6 +81,13 @@ def customer_recipients(db: Session, customer: Customer | None) -> list[str]:
     if customer is None:
         return []
     out: list[str] = []
+    from app.core import project_tree as pt
+
+    tree_ids = set()
+    for pid in db.scalars(select(Project.id).where(Project.customer_id == customer.id, Project.status.in_(("DRAFT", "ACTIVE", "ON_HOLD")))):
+        tree_ids |= pt.side_people(db, pid, "customer")  # the customer side of each project's tree
+    if tree_ids:
+        out += [u.email.strip().lower() for u in db.scalars(select(User).where(User.id.in_(tree_ids), User.status == "ACTIVE").order_by(User.full_name)) if _real(u.email)]
     if customer.customer_team_id:
         ids = list(db.scalars(select(HierarchyTeamMember.user_id).where(HierarchyTeamMember.team_id == customer.customer_team_id)))
         if ids:
@@ -120,6 +127,10 @@ def _next_up(db: Session, project: Project, holder: uuid.UUID | None, lm: dict, 
         ok = {u.id for u in db.scalars(select(User).where(User.id.in_(ids), User.status == "ACTIVE"))} if ids else set()
         return [i for i in ids if i in ok and i != holder]
 
+    from app.core import project_tree as pt
+
+    if holder is not None and pt.has_tree(db, project.id) and holder in pt.people(db, project.id):  # the project tree: the nearest person above
+        return pt.above(db, project.id, holder)
     if holder is None or holder not in lm:
         mgr = [project.manager_id] if project.manager_id and project.manager_id != holder else []
         mgr = active(mgr)
