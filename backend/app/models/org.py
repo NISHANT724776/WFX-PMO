@@ -4,7 +4,7 @@ Every row carries its project, so one project's structure never touches another'
 a node belongs to exactly one team, and its parent is a node of the same team."""
 import uuid
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import ForeignKey, Integer, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, TimestampMixin
@@ -36,3 +36,4 @@ class OrgNode(IdMixin, Base):
     designation: Mapped[str] = mapped_column(String(120))
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     color: Mapped[str | None] = mapped_column(String(20))  # the box colour, e.g. "#c7e5f5"
+    hierarchy_team_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # the box stands for this team of the Hierarchy master (its people are filled in from it)

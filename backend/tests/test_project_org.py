@@ -66,11 +66,12 @@ def test_project_tree_is_drawn_directly_under_the_project(client, admin):
     nodes = [{"key": "a", "parent_key": None, "designation": "", "user_id": u, "color": "#c7e5f5"},
              {"key": "g", "parent_key": "a", "designation": "Gaurav Sharma"},
              {"key": "n", "parent_key": "g", "designation": "Nishant"}, {"key": "ar", "parent_key": "g", "designation": "Arun"},
-             {"key": "pmo", "parent_key": None, "designation": "Tegra PMO", "color": "#f3d3ee"}]
+             {"key": "pmo", "parent_key": None, "designation": "Tegra PMO", "color": "#f3d3ee", "hierarchy_team_id": "8d5346a5-a2f3-4cef-9a97-ac1dcf21bae2"}]
     r = client.put(f"{API}/projects/{p1['id']}/org/tree", json={"nodes": nodes}, headers=admin)
     assert r.status_code == 200, r.text
     t = r.json()
     assert len(t["nodes"]) == 5 and t["project"]["code"] == "TRE1"
+    assert next(n for n in t["nodes"] if n["designation"] == "Tegra PMO")["hierarchy_team_id"] == "8d5346a5-a2f3-4cef-9a97-ac1dcf21bae2"
     top = [n for n in t["nodes"] if n["parent_id"] is None]
     assert [n["user_name"] or n["designation"] for n in top][1] == "Tegra PMO" and top[0]["color"] == "#c7e5f5"
     assert client.get(f"{API}/projects/{p2['id']}/org/tree", headers=admin).json()["nodes"] == []  # other projects untouched

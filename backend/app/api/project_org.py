@@ -205,7 +205,7 @@ def _of(team_id: uuid.UUID | None):
 def _nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None) -> list[dict]:
     nodes = list(db.scalars(select(OrgNode).where(OrgNode.project_id == project_id, _of(team_id)).order_by(OrgNode.position)))
     names = {u.id: (u.full_name, u.status) for u in db.scalars(select(User).where(User.id.in_([n.user_id for n in nodes if n.user_id])))} if any(n.user_id for n in nodes) else {}
-    return [{"id": str(n.id), "parent_id": str(n.parent_id) if n.parent_id else None, "position": n.position, "designation": n.designation, "color": n.color,
+    return [{"id": str(n.id), "parent_id": str(n.parent_id) if n.parent_id else None, "position": n.position, "designation": n.designation, "color": n.color, "hierarchy_team_id": str(n.hierarchy_team_id) if n.hierarchy_team_id else None,
              "user_id": str(n.user_id) if n.user_id else None, "user_name": names.get(n.user_id, (None, None))[0], "user_status": names.get(n.user_id, (None, None))[1]} for n in nodes]
 
 
@@ -226,6 +226,7 @@ class NodeIn(BaseModel):
     designation: str = Field("", max_length=120)
     user_id: Optional[uuid.UUID] = None
     color: Optional[str] = Field(None, max_length=20)
+    hierarchy_team_id: Optional[uuid.UUID] = None
 
 
 class TreeIn(BaseModel):
@@ -267,7 +268,7 @@ def _save(db: Session, user: User, project_id: uuid.UUID, team_id: uuid.UUID | N
                 continue
             order[n.parent_key] = order.get(n.parent_key, 0) + 1
             row = OrgNode(project_id=project_id, team_id=team_id, parent_id=ids.get(n.parent_key) if n.parent_key else None, position=order[n.parent_key],
-                           designation=n.designation.strip(), user_id=n.user_id, color=n.color)
+                           designation=n.designation.strip(), user_id=n.user_id, color=n.color, hierarchy_team_id=n.hierarchy_team_id)
             db.add(row)
             db.flush()
             ids[n.key] = row.id

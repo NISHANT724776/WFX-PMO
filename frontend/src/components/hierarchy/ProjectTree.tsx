@@ -9,9 +9,10 @@ import { useDirtyGuard } from "@/components/Unsaved";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
-type NodeOut = { id: string; parent_id: string | null; designation: string; color: string | null; user_id: string | null; user_name: string | null; user_status: string | null };
+type NodeOut = { id: string; parent_id: string | null; designation: string; color: string | null; hierarchy_team_id: string | null; user_id: string | null; user_name: string | null; user_status: string | null };
 type Tree = { can_edit: boolean; project: { id: string; code: string; name: string }; nodes: NodeOut[] };
-type N = { key: string; parent: string | null; label: string; user_id: string | null; user_name: string | null; color: string | null };
+type N = { key: string; parent: string | null; label: string; user_id: string | null; user_name: string | null; color: string | null; team: string | null };
+type MTeam = { id: string; name: string; kind: string; customer: string | null; levels: { name: string; members: { id: string; full_name: string; reports_to: string | null }[] }[] };
 type Person = { id: string; name: string; designation?: string | null };
 
 // soft fills, like the colours of a spreadsheet: one per branch
@@ -19,7 +20,7 @@ const COLORS = ["#c7e5f5", "#fde0cf", "#c8ecd2", "#f3d3ee", "#fff1b8", "#dcdcf7"
 const ROOT = "__root__";
 let seq = 0;
 const newKey = () => `n-${Date.now().toString(36)}-${seq++}`;
-const toN = (n: NodeOut): N => ({ key: n.id, parent: n.parent_id, label: n.designation, user_id: n.user_id, user_name: n.user_name, color: n.color });
+const toN = (n: NodeOut): N => ({ key: n.id, parent: n.parent_id, label: n.designation, user_id: n.user_id, user_name: n.user_name, color: n.color, team: n.hierarchy_team_id });
 
 /**
  * Project → Hierarchy: the project's own tree. The project at the top; under it the branches (Anupam, Hari, Tegra PMO ...), each going down as a chain,
@@ -36,11 +37,13 @@ export default function ProjectTree({ projectId }: { projectId: string }) {
   const [over, setOver] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState(false);
+  const [teams, setTeams] = useState<MTeam[]>([]);
 
   const take = useCallback((t: Tree) => { const ns = t.nodes.map(toN); setTree(t); setNodes(ns); setSaved(JSON.stringify(ns)); }, []);
   const load = useCallback(() => api<Tree>(`/projects/${projectId}/org/tree`).then(take).catch((e) => toast.error(e instanceof Error ? e.message : "Could not load the tree")), [projectId, take, toast]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { api<{ items: Person[] }>("/my/adhoc/people").then((r) => setPeople(r.items)).catch(() => {}); }, []);
+  useEffect(() => { api<{ items: MTeam[] }>("/hierarchy/teams").then((r) => setTeams(r.items)).catch(() => {}); }, []);
   const dirty = JSON.stringify(nodes) !== saved;
   useDirtyGuard(dirty);
   const edit = !!tree?.can_edit;
@@ -52,9 +55,32 @@ export default function ProjectTree({ projectId }: { projectId: string }) {
 
   const set = (key: string, patch: Partial<N>) => setNodes((ns) => ns.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   function add(parent: string | null, after?: string) {
-    const n: N = { key: newKey(), parent, label: "", user_id: null, user_name: null, color: parent === null ? COLORS[kids(null).length % COLORS.length] : null };
+    const n: N = { key: newKey(), parent, label: "", user_id: null, user_name: null, team: null, color: parent === null ? COLORS[kids(null).length % COLORS.length] : null };
     setNodes((ns) => { if (!after) return [...ns, n]; const i = ns.findIndex((x) => x.key === after); return [...ns.slice(0, i + 1), n, ...ns.slice(i + 1)]; });
     setSel(n.key);
+  }
+  /** The box becomes the master team: its name, and under it the team's levels, each person under the one they report to (else the first of the level above). */
+  function fromTeam(key: string, teamId: string) {
+    if (!teamId) { set(key, { team: null }); return; }
+    const t = teams.find((x) => x.id === teamId);
+    if (!t) return;
+    const old = below(key);
+    if (old.size && !window.confirm(`Replace the ${old.size} box${old.size === 1 ? "" : "es"} under this one with the people of ${t.name}?`)) return;
+    const add: N[] = [];
+    const byUser = new Map<string, string>();
+    let prev: string[] = [];
+    t.levels.forEach((lv) => {
+      const now: string[] = [];
+      lv.members.forEach((m) => {
+        const parent = (m.reports_to && byUser.get(m.reports_to)) || prev[0] || key;
+        const k = newKey();
+        add.push({ key: k, parent, label: lv.name, user_id: m.id, user_name: m.full_name, color: null, team: null });
+        byUser.set(m.id, k); now.push(k);
+      });
+      if (now.length) prev = now;
+    });
+    setNodes((ns) => [...ns.filter((x) => !old.has(x.key)).map((x) => (x.key === key ? { ...x, label: t.name, team: t.id } : x)), ...add]);
+    toast.success(add.length ? `${t.name}: ${add.length} ${add.length === 1 ? "person" : "people"} added from the Hierarchy master. Change anyone here; the master stays as it is.` : `${t.name} has nobody on its levels yet.`);
   }
   function remove(key: string) {
     const gone = below(key);
@@ -78,7 +104,7 @@ export default function ProjectTree({ projectId }: { projectId: string }) {
     if (bad) { setSel(bad.key); toast.error("Give every box a name or a person."); return; }
     setBusy(true);
     try {
-      const t = await api<Tree>(`/projects/${projectId}/org/tree`, { method: "PUT", body: { nodes: nodes.map((n) => ({ key: n.key, parent_key: n.parent, designation: n.label.trim(), user_id: n.user_id, color: n.color })) } });
+      const t = await api<Tree>(`/projects/${projectId}/org/tree`, { method: "PUT", body: { nodes: nodes.map((n) => ({ key: n.key, parent_key: n.parent, designation: n.label.trim(), user_id: n.user_id, color: n.color, hierarchy_team_id: n.team })) } });
       take(t); setSel(null); toast.success("Tree saved.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save the tree"); } finally { setBusy(false); }
   }
@@ -100,14 +126,23 @@ export default function ProjectTree({ projectId }: { projectId: string }) {
             className={cn("min-w-32 max-w-48 border border-[#1f2937]/70 px-3 py-1.5 text-left text-small text-[#111827] shadow-sm transition-shadow", edit && "cursor-pointer hover:shadow-md",
               on && "ring-2 ring-brand ring-offset-2", over === n.key && "ring-2 ring-success ring-offset-2", drag === n.key && "opacity-50")}
             style={{ background: branchColor(n) }}>
+            {n.team && <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#374151]">Team</span>}
             <span className="block truncate font-medium">{title(n)}</span>
             {who && n.label && <span className="block truncate text-[11px] text-[#374151]">{n.label}</span>}
           </button>
           {on && edit && (
             <div className="absolute top-full z-20 mt-2 w-64 rounded-card border border-line bg-surface p-2.5 text-left shadow-pop" onClick={(e) => e.stopPropagation()}>
               <div className="mb-1.5 flex items-center justify-between"><span className="text-xs font-semibold text-fg">Edit box</span><button type="button" aria-label="Close" onClick={() => setSel(null)} className="text-fg-muted hover:text-fg"><X className="size-3.5" /></button></div>
-              <label className="block text-[11px] text-fg-muted">Name or role
-                <input autoFocus value={n.label} onChange={(e) => set(n.key, { label: e.target.value })} placeholder="e.g. Tegra PMO, Team Hari" className="mt-0.5 h-8 w-full rounded-md border border-line bg-surface px-2 text-small text-fg outline-none focus:border-brand" />
+              <label className="block text-[11px] text-fg-muted">Team (from the Hierarchy master)
+                <select value={n.team ?? ""} onChange={(e) => fromTeam(n.key, e.target.value)} className="mt-0.5 h-8 w-full rounded-md border border-line bg-surface px-1.5 text-small text-fg">
+                  <option value="">Not a team</option>
+                  {(["wfx", "customer"] as const).map((k) => { const list = teams.filter((t) => (k === "customer") === (t.kind === "customer")); return list.length ? (
+                    <optgroup key={k} label={k === "wfx" ? "WFX teams" : "Customer teams"}>{list.map((t) => <option key={t.id} value={t.id}>{t.name}{t.customer ? ` · ${t.customer}` : ""}</option>)}</optgroup>) : null; })}
+                </select>
+              </label>
+              {n.team && <button type="button" onClick={() => fromTeam(n.key, n.team!)} className="mt-1 text-[11px] text-brand hover:underline">Fill again from the master</button>}
+              <label className="mt-1.5 block text-[11px] text-fg-muted">{n.team ? "Team name" : "Name or role"}
+                <input value={n.label} onChange={(e) => set(n.key, { label: e.target.value })} placeholder="e.g. Tegra PMO, Team Hari" className="mt-0.5 h-8 w-full rounded-md border border-line bg-surface px-2 text-small text-fg outline-none focus:border-brand" />
               </label>
               <label className="mt-1.5 block text-[11px] text-fg-muted">Person
                 <select value={n.user_id ?? ""} onChange={(e) => set(n.key, { user_id: e.target.value || null, user_name: null })} className="mt-0.5 h-8 w-full rounded-md border border-line bg-surface px-1.5 text-small text-fg">
