@@ -45,12 +45,15 @@ def _pct(n: int, d: int) -> float | None:
     return round(n / d * 100, 1) if d else None
 
 
-def uat_summary(db: Session, project: Project, as_of: date, product_id: uuid.UUID | None = None) -> dict:
+def uat_summary(db: Session, project: Project, as_of: date, product_id: uuid.UUID | None = None, cycle: str | None = None) -> dict:
     grace = project.delay_grace_days or 0
     sq = select(UatScenario).where(UatScenario.project_id == project.id)
     dq = select(UatDefect).where(UatDefect.project_id == project.id)
     if product_id:
         sq, dq = sq.where(UatScenario.product_id == product_id), dq.where(UatDefect.product_id == product_id)
+    if cycle:  # one cycle: its scenarios and the defects raised against them
+        sq = sq.where(UatScenario.cycle == cycle)
+        dq = dq.where(UatDefect.scenario_id.in_(select(UatScenario.id).where(UatScenario.project_id == project.id, UatScenario.cycle == cycle)))
     scenarios, defects = list(db.scalars(sq)), list(db.scalars(dq))
     by_result = Counter(u.result for u in scenarios)
     total = len(scenarios)

@@ -50,7 +50,7 @@ from app.models.canonical import (  # noqa: F401
     WorkItemDependency,
 )
 from app.models.workspace import (  # noqa: F401,E402
-    ActionItem, AdhocFile, AdhocTask, Attachment, ProjectVersion, ChatMessage, ChatRead, Comment, CoverageActivity, DashboardLayout, DashboardPref, IntegrationItem, ReportItem, UatDefect, UatScenario, WeekPlanItem,
+    ActionItem, AdhocFile, AdhocTask, Attachment, ProjectVersion, ChatMessage, ChatRead, Comment, CoverageActivity, DashboardLayout, DashboardPref, IntegrationItem, ReportItem, UatCycle, UatDefect, UatRun, UatScenario, WeekPlanItem,
 )
 from app.models.notifications import Notification, OutboundEmail, OutboundWhatsApp, TaskEscalation  # noqa: F401
 import app.db.lifecycle_filter  # noqa: F401,E402  (registers the archive/trash filter)

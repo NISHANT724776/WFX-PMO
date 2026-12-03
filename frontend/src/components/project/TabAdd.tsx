@@ -6,12 +6,11 @@ import { useQuickAdd, type QType } from "@/components/QuickAdd";
 
 /** What each project tab adds: the first is the main button, the rest are in its menu. */
 export const TAB_ADDS: Record<string, QType[]> = {
-  Summary: ["task", "milestone", "pending", "risk", "issue", "file"],
-  Dashboard: ["task", "weekly", "pending", "risk", "issue"],
+  Summary: ["task", "milestone", "pending", "uat", "file"],
+  Dashboard: ["task", "weekly", "pending", "uat"],
   Plan: ["task", "milestone", "phase", "dependency", "weekly"],
   Delivery: ["delivery", "requirement", "helpdesk", "gap", "discussion", "scope", "activity"],
   Pending: ["pending", "dependency"],
-  Register: ["risk", "issue", "decision", "assumption"],
   UAT: ["uat", "defect"],
   "Reports & integrations": ["integration", "report"],
   Files: ["file"],

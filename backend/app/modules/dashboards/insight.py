@@ -148,14 +148,14 @@ def project_insight(db: Session, snap: metrics.Snapshot, with_radar: bool = True
                 reasons.clear()
             light = "red"
             reasons.append(f"The plan ends {(last - p.target_go_live).days} day(s) after the target go-live.")
-        from app.models import RegisterItem
+        from app.models import UatDefect
 
-        hot = db.scalar(select(func.count()).select_from(RegisterItem).where(RegisterItem.project_id == p.id, RegisterItem.kind.in_(["risk", "issue"]),
-                                                                            RegisterItem.impact == "high", RegisterItem.status.in_(["open", "mitigating", "in_progress"]))) or 0
+        hot = db.scalar(select(func.count()).select_from(UatDefect).where(UatDefect.project_id == p.id, UatDefect.severity.in_(["critical", "high"]),
+                                                                         UatDefect.status.in_(["open", "in_fix", "retest"]))) or 0
         if hot:
             if light == "green":
                 light = "amber"; reasons.clear()
-            reasons.append(f"{hot} high-impact risk(s) or issue(s) are open on the Register.")
+            reasons.append(f"{hot} critical or high UAT defect(s) are open.")
     days_by_party: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "days": 0})
     for r in dl["rows"]:
         days_by_party[r["party"]]["count"] += 1

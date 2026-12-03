@@ -103,8 +103,9 @@ const DEFS = {
   },
   uat: {
   label: "UAT scenario", hint: "A test scenario for user acceptance testing", primary: ["title"],
-  fields: [{ key: "title", label: "Scenario", required: true, wide: true, kind: "area" }, { key: "scenario_id", label: "Scenario ID" }, { key: "module", label: "Module" }, { key: "tester", label: "Tester" }, { key: "planned_date", label: "Planned date", kind: "date" }],
-  submit: async ({ project, product, v }) => { await post(`/projects/${project}/records/uat-scenarios`, { title: v.title, scenario_id: nz(v.scenario_id), module: nz(v.module), tester: nz(v.tester), planned_date: nz(v.planned_date), product_id: product }); return v.title; },
+  fields: [{ key: "title", label: "Scenario", required: true, wide: true, kind: "area" }, { key: "scenario_id", label: "Scenario ID" }, { key: "module", label: "Module" }, { key: "tester", label: "Tester" }, { key: "cycle", label: "Cycle (e.g. Cycle 1)" }, { key: "planned_date", label: "Planned date", kind: "date" },
+    { key: "steps", label: "Steps (one per line)", wide: true, kind: "area" }, { key: "expected_result", label: "Expected result", wide: true, kind: "area" }],
+  submit: async ({ project, product, v }) => { await post(`/projects/${project}/records/uat-scenarios`, { title: v.title, scenario_id: nz(v.scenario_id), module: nz(v.module), tester: nz(v.tester), cycle: nz(v.cycle), planned_date: nz(v.planned_date), steps: nz(v.steps), expected_result: nz(v.expected_result), product_id: product }); return v.title; },
   },
   integration: {
   label: "Integration", hint: "An interface with a partner or another system", primary: ["name"],
@@ -169,7 +170,7 @@ const DEFS = {
     },
   },
 } satisfies Record<QType, Def> as Record<QType, Def>;
-const ORDER: QType[] = ["task", "milestone", "phase", "activity", "pending", "dependency", "delivery", "discussion", "weekly", "gate", "risk", "issue", "decision", "assumption", "uat", "defect", "integration", "report", "requirement", "helpdesk", "gap", "scope", "file"];
+const ORDER: QType[] = ["task", "milestone", "phase", "activity", "pending", "dependency", "delivery", "discussion", "weekly", "gate", "uat", "defect", "integration", "report", "requirement", "helpdesk", "gap", "scope", "file"];
 
 export function QuickAddProvider({ children }: { children: ReactNode }) {
   const { can } = useAuth();

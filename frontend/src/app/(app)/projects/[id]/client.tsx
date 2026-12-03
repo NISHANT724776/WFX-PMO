@@ -12,7 +12,6 @@ import ProjectHierarchyTab from "@/components/hierarchy/ProjectHierarchyTab";
 import ChatTab from "@/components/project/ChatTab";
 import { FloatingLog } from "@/components/project/LogPanel";
 import PendingTab from "@/components/project/PendingTab";
-import RegisterTab from "@/components/project/RegisterTab";
 import PlanSection from "@/components/project/PlanSection";
 import { ProjectImportButton, ProjectVersionsButton } from "@/components/project/ProjectImport";
 import ShareProjectButton from "@/components/project/ShareProject";
@@ -35,16 +34,16 @@ type Project = {
   products: { id: string; go_live_date: string | null; product: { code: string; name: string } }[];
   sites: { id: string; entity_name: string | null; location: { code: string; name: string; country: string | null } }[];
 };
-const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "Register", "UAT", "Reports & integrations", "Files", "Chat", "Archive"] as const;
+const TABS = ["Summary", "Dashboard", "Plan", "Delivery", "Pending", "UAT", "Reports & integrations", "Files", "Chat", "Archive"] as const;
 /** Older links and bookmarks: the tabs that were folded into others. */
-const TAB_ALIAS: Record<string, string> = { Log: "Summary", Rules: "Summary", Dashboards: "Dashboard", Overview: "Dashboard", Trackers: "Dashboard", RACI: "Dashboard" };
+const TAB_ALIAS: Record<string, string> = { Log: "Summary", Rules: "Summary", Dashboards: "Dashboard", Overview: "Dashboard", Trackers: "Dashboard", RACI: "Dashboard", Register: "Summary" }; // the Register tab was removed; old links open the Summary
 type Tab = (typeof TABS)[number];
-const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Chat: "users", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", Register: "reports", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
+const TAB_ICON: Record<Tab, IconName> = { Summary: "overview", Files: "box", Chat: "users", Dashboard: "dashboards", Plan: "plan", Delivery: "delivery", Pending: "pending", UAT: "uat", "Reports & integrations": "reports", Archive: "archive" };
 
 /** What each tab's own activity log shows (Summary shows everything). */
 const HISTORY: Partial<Record<Tab, { label: string; areas?: string[]; actions?: string[] }>> = {
   Summary: { label: "the whole project" }, Dashboard: { label: "the trackers", areas: ["trackers"] }, Plan: { label: "the plan", areas: ["plan", "details", "approvals", "comments"] },
-  Delivery: { label: "delivery", areas: ["delivery"] }, Pending: { label: "pending items", areas: ["pending"] }, Register: { label: "the register", areas: ["register"] },
+  Delivery: { label: "delivery", areas: ["delivery"] }, Pending: { label: "pending items", areas: ["pending"] },
   UAT: { label: "UAT", areas: ["uat"] }, "Reports & integrations": { label: "reports and integrations", areas: ["reports"] }, Files: { label: "files", areas: ["files"] }, Archive: { label: "the archive", actions: ["archive", "restore", "delete", "purge"] },
 };
 
@@ -57,7 +56,7 @@ function tabAllowed(t: Tab, can: (p: string) => boolean, customer: boolean): boo
     case "Pending": return can("pending.view") || can("projects:read");
     case "UAT": return can("uat.view") || can("projects:read");
     case "Reports & integrations": return can("reports.view") || can("projects:read");
-    case "Register": case "Files": case "Chat": return !customer;
+    case "Files": case "Chat": return !customer;
     case "Archive": return !customer && can("projects:write");
     default: return true;
   }
@@ -167,7 +166,6 @@ export default function ProjectWorkspace() {
       {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} onTab={(t) => go({ tab: t as Tab })} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
       {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} />}
-      {!hier && tab === "Register" && <RegisterTab projectId={id} onChanged={loadKpi} />}
       {!hier && tab === "Delivery" && <DeliveryTab projectId={id} onChanged={loadKpi} initialKind={sub} />}
       {!hier && tab === "Pending" && <PendingTab projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
       {!hier && tab === "UAT" && <UatTab projectId={id} onChanged={loadKpi} initialSub={sub} />}

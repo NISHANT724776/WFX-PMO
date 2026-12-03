@@ -357,6 +357,10 @@ def _apply(db: Session, spec: Spec, o: Any, data: dict, user: User) -> None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say why the defect is rejected (Resolution)")
         if o.status != "closed" and o.closed_on is not None:
             o.closed_on = None  # reopened: the earlier close stays in the audit log
+        if o.status in ("closed", "rejected") and sc is not None and sc.result == "failed":
+            others = db.scalar(select(func.count()).select_from(UatDefect).where(UatDefect.scenario_id == sc.id, UatDefect.id != o.id, UatDefect.status.in_(DEFECT_OPEN))) or 0
+            if not others:
+                sc.result = "retest"  # fixed: the scenario is due to be run again
         if o.status in DEFECT_OPEN and sc is not None and sc.result == "passed":
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Scenario '{sc.title[:60]}' is marked Passed. Mark it Failed or Retest before raising an open defect against it")
     if spec.type_name == "coverage_activity":

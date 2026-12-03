@@ -298,3 +298,40 @@ class AdhocFile(IdMixin, Base):
     storage_name: Mapped[str] = mapped_column(String(80))
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UatCycle(IdMixin, TimestampMixin, Base):
+    """A UAT test cycle (Cycle 1, Cycle 2, Regression...): its dates, entry and exit criteria, and the customer's sign-off.
+    Scenarios name their cycle in uat_scenarios.cycle; at sign-off and at carry-over the cycle keeps a snapshot of its results."""
+
+    __tablename__ = "uat_cycles"
+    __table_args__ = (UniqueConstraint("project_id", "name", name="uq_uat_cycle_name"),)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(10), default="planned", server_default="planned")  # planned | active | closed
+    start_date: Mapped[date | None] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    entry_criteria: Mapped[str | None] = mapped_column(Text)
+    exit_criteria: Mapped[str | None] = mapped_column(Text)
+    target_pass_rate: Mapped[int] = mapped_column(Integer, default=95, server_default="95")
+    signoff_by: Mapped[str | None] = mapped_column(String(150))
+    signoff_date: Mapped[date | None] = mapped_column(Date)
+    signoff_note: Mapped[str | None] = mapped_column(Text)
+    snapshot: Mapped[dict | None] = mapped_column(JSON)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class UatRun(IdMixin, Base):
+    """One execution of a UAT scenario: who ran it, when, in which cycle, the result and what actually happened. Every run is kept."""
+
+    __tablename__ = "uat_runs"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    scenario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("uat_scenarios.id", ondelete="CASCADE"), index=True)
+    cycle: Mapped[str | None] = mapped_column(String(60))
+    tester: Mapped[str | None] = mapped_column(String(150))
+    executed_date: Mapped[date | None] = mapped_column(Date)
+    result: Mapped[str] = mapped_column(String(15))
+    actual_result: Mapped[str | None] = mapped_column(Text)
+    defect_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    recorded_by: Mapped[str | None] = mapped_column(String(200))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

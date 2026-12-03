@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Flag, ShieldAlert, UserCheck } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Flag, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Card } from "@/components/ui/display";
@@ -112,7 +112,6 @@ export default function ProjectSummary({ projectId, onTab, onHierarchy }: { proj
   const h = HEALTH[s.health];
   const c = s.counts;
   const link = (id: string) => `/projects/${projectId}?tab=Plan&task=${id}`;
-  const open = Object.values(s.register).reduce((a, b) => a + b, 0);
   if (!c.total) return <EmptyState title="No tasks yet" description="Add milestones and tasks on the Plan tab, or import your tracker. The summary fills in by itself." actionLabel="Go to Plan" onAction={() => onTab("Plan")} />;
 
   return (
@@ -132,10 +131,9 @@ export default function ProjectSummary({ projectId, onTab, onHierarchy }: { proj
         </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile icon={AlertTriangle} label="Overdue" value={c.late} tone="bg-danger-soft text-danger" hint={c.late ? "needs action" : "all good"} onClick={() => onTab("Dashboard")} />
         <Tile icon={CalendarClock} label="Due in 14 days" value={c.due_soon} tone="bg-warning-soft text-warning" onClick={() => onTab("Plan")} />
-        <Tile icon={ShieldAlert} label="Open risks & issues" value={open} tone="bg-lavender-soft text-primary" onClick={() => onTab("Register")} />
         <Tile icon={UserCheck} label="Waiting approval" value={s.approvals_waiting} tone="bg-peach-soft text-primary" />
         <Tile icon={FileText} label="Files" value={s.attachments.count} hint={size(s.attachments.bytes)} tone="bg-blue-soft text-primary" onClick={() => onTab("Files")} />
       </div>

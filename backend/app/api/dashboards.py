@@ -103,9 +103,9 @@ def coverage(project_id: uuid.UUID, product_id: uuid.UUID | None = None, db: Ses
 
 
 @router.get("/{project_id}/uat/summary")
-def uat_summary(project_id: uuid.UUID, as_of: date | None = None, product_id: uuid.UUID | None = None, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+def uat_summary(project_id: uuid.UUID, as_of: date | None = None, product_id: uuid.UUID | None = None, cycle: str | None = None, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     ensure_project_access(db, user, project_id)
-    return trackers.uat_summary(db, db.get(Project, project_id), as_of or date.today(), product_id)
+    return trackers.uat_summary(db, db.get(Project, project_id), as_of or date.today(), product_id, cycle)
 
 
 @router.get("/{project_id}/deliverables/summary")
