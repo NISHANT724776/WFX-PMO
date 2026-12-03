@@ -373,12 +373,96 @@ class TeamLevelIn(BaseModel):
     reports_to: dict[uuid.UUID, Optional[uuid.UUID]] = Field(default_factory=dict)  # person -> the person they report to (on a higher level)
 
 
+class TeamTreeNodeIn(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    parent_key: Optional[str] = Field(None, max_length=80)
+    label: str = Field("", max_length=120)
+    user_id: Optional[uuid.UUID] = None
+    color: Optional[str] = Field(None, max_length=20)
+
+
 class TeamIn(BaseModel):
     name: str = Field(min_length=2, max_length=150)
     description: Optional[str] = Field(None, max_length=500)
-    levels: list[TeamLevelIn] = Field(min_length=1, max_length=12)
+    levels: list[TeamLevelIn] = Field(default_factory=list, max_length=12)
+    # drawn as a tree (Administration → Hierarchy): the boxes are kept and the levels are rebuilt from them; `management` names the levels that are management
+    tree: Optional[list[TeamTreeNodeIn]] = Field(None, max_length=400)
+    management: Optional[list[str]] = None
     kind: Literal["wfx", "customer"] = "wfx"
     customer_id: Optional[uuid.UUID] = None
+
+
+def _tree_out(db: Session, t: HierarchyTeam, levels: list[dict]) -> list[dict]:
+    """The team as boxes. A team saved as a tree gives its boxes back; an older team is drawn from its levels (each person under the one they report
+    to, else under the first person of the level above)."""
+    if t.tree:
+        ids = [uuid.UUID(n["user_id"]) for n in t.tree if n.get("user_id")]
+        names = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
+        return [{**n, "user_name": names.get(uuid.UUID(n["user_id"])) if n.get("user_id") else None} for n in t.tree]
+    out, prev = [], None
+    for lv in levels:
+        here = {m["id"] for m in lv["members"]}
+        for m in lv["members"]:
+            boss = m["reports_to"] if m["reports_to"] and m["reports_to"] not in here and any(n["key"] == m["reports_to"] for n in out) else prev
+            out.append({"key": m["id"], "parent_key": boss, "label": lv["name"], "user_id": m["id"], "user_name": m["full_name"], "color": None})
+        if lv["members"]:
+            prev = lv["members"][0]["id"]
+    return out
+
+
+def _levels_from_tree(db: Session, t: HierarchyTeam, body: TeamIn) -> list[TeamLevelIn]:
+    """Levels from the drawn boxes: a person's level is the number of people above them on their line; the level is named after the role most of
+    its people carry (else Level n); each person reports to the nearest person above them."""
+    nodes = body.tree or []
+    by_key = {n.key: n for n in nodes}
+    if len(by_key) != len(nodes):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Two boxes have the same key")
+    seen: set[uuid.UUID] = set()
+    for n in nodes:
+        if n.parent_key is not None and n.parent_key not in by_key:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A box hangs under a box that is not in the tree")
+        if not n.label.strip() and n.user_id is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give every box a name or a person")
+        if n.user_id is not None:
+            if n.user_id in seen:
+                u = db.get(User, n.user_id)
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name if u else 'A person'} is in two boxes. A person sits in one place of a team.")
+            seen.add(n.user_id)
+    kids: dict[Optional[str], list] = {}
+    for n in nodes:
+        kids.setdefault(n.parent_key, []).append(n)
+    order: list[tuple] = []  # (node, depth among people, nearest person above)
+    reached: set[str] = set()
+
+    def walk(parent: Optional[str], depth: int, boss: Optional[uuid.UUID], path: set[str]) -> None:
+        for n in kids.get(parent, []):
+            if n.key in path:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A box cannot hang under itself")
+            reached.add(n.key)
+            if n.user_id is not None:
+                order.append((n, depth, boss))
+            walk(n.key, depth + (1 if n.user_id is not None else 0), n.user_id or boss, path | {n.key})
+
+    walk(None, 0, None, set())
+    if len(reached) != len(nodes):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A box hangs under itself")
+    depth = max((d for _, d, _ in order), default=-1) + 1
+    if depth > 12:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A team has at most 12 levels of people")
+    was = {lv.name.lower(): lv.is_management for lv in db.scalars(select(HierarchyTeamLevel).where(HierarchyTeamLevel.team_id == t.id))}
+    flagged = {x.strip().lower() for x in body.management} if body.management is not None else None
+    levels: list[TeamLevelIn] = []
+    taken: set[str] = set()
+    for d in range(depth):
+        here = [(n, b) for n, dd, b in order if dd == d]
+        roles = [n.label.strip() for n, _ in here if n.label.strip()]
+        name = max(set(roles), key=lambda r: (roles.count(r), -roles.index(r))) if roles else f"Level {d + 1}"
+        if name.lower() in taken:
+            name = f"{name} {d + 1}"
+        taken.add(name.lower())
+        mgmt = name.lower() in flagged if flagged is not None else was.get(name.lower(), d == 0)
+        levels.append(TeamLevelIn(name=name[:120], is_management=mgmt, user_ids=[n.user_id for n, _ in here], reports_to={n.user_id: b for n, b in here}))
+    return levels
 
 
 def _team_out(db: Session, t: HierarchyTeam) -> dict:
@@ -387,7 +471,7 @@ def _team_out(db: Session, t: HierarchyTeam) -> dict:
         ms = db.execute(select(User, HierarchyTeamMember.reports_to_user_id).join(HierarchyTeamMember, HierarchyTeamMember.user_id == User.id).where(HierarchyTeamMember.level_id == lv.id).order_by(HierarchyTeamMember.position)).all()
         levels.append({"id": str(lv.id), "name": lv.name, "position": lv.position, "is_management": lv.is_management, "members": [{**_u(u), "reports_to": str(rt) if rt else None} for u, rt in ms]})
     n = db.scalar(select(func.count()).select_from(Project).where(Project.team_id == t.id)) or 0
-    return {"id": str(t.id), "name": t.name, "description": t.description, "levels": levels, "member_count": sum(len(x["members"]) for x in levels), "project_count": n,
+    return {"id": str(t.id), "name": t.name, "description": t.description, "levels": levels, "tree": _tree_out(db, t, levels), "member_count": sum(len(x["members"]) for x in levels), "project_count": n,
             "kind": t.kind, "customer_id": str(t.customer_id) if t.customer_id else None, "customer": c.name if (c := db.get(Customer, t.customer_id) if t.customer_id else None) else None}
 
 
@@ -404,6 +488,13 @@ def _team_or_404(db: Session, tid: uuid.UUID) -> HierarchyTeam:
 
 
 def _write_team(db: Session, t: HierarchyTeam, body: TeamIn, actor: User | None = None) -> None:
+    if body.tree is not None:
+        body.levels = _levels_from_tree(db, t, body)
+        t.tree = [{"key": n.key, "parent_key": n.parent_key, "label": n.label.strip(), "user_id": str(n.user_id) if n.user_id else None, "color": n.color} for n in body.tree]
+    else:
+        if not body.levels:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A team needs at least one level")
+        t.tree = None  # edited as levels: the tree is drawn from them again
     names = [x.name.strip().lower() for x in body.levels]
     if len(set(names)) != len(names):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Two levels have the same name")

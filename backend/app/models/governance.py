@@ -92,6 +92,7 @@ class HierarchyTeam(IdMixin, TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(String(500))
     kind: Mapped[str] = mapped_column(String(10), default="wfx", server_default="wfx")  # wfx: our people | customer: the customer's own people
     customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="SET NULL"), index=True)  # the customer this team belongs to (always set for a customer team)
+    tree: Mapped[list | None] = mapped_column(JSON)  # the boxes as drawn in the master: [{key, parent_key, label, user_id, color}]; levels are rebuilt from it
 
 
 class HierarchyTeamLevel(IdMixin, Base):

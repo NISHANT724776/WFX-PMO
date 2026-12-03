@@ -365,6 +365,9 @@ th.col-drop-right { box-shadow: inset -3px 0 0 var(--brand); }
 .org-tree li:last-child::before { border-right: 2px solid var(--line-strong); border-radius: 0 8px 0 0; }
 .org-tree li:first-child::after { border-radius: 8px 0 0 0; }
 .org-tree ul ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 26px; border-left: 2px solid var(--line-strong); animation: org-line 0.5s ease both; }
+/* the hierarchy editor: amber lines on a dotted canvas */
+.org-tree-amber li::before, .org-tree-amber li::after, .org-tree-amber ul ul::before { border-color: #f2b84b; }
+.org-canvas { background-color: var(--surface); background-image: radial-gradient(color-mix(in srgb, var(--line-strong) 55%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
 @keyframes org-line { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .org-tree li::before, .org-tree li::after, .org-tree ul ul::before { animation: none; } }
 

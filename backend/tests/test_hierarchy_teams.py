@@ -200,3 +200,31 @@ def test_customer_notices_reach_the_customer_team(client, admin):
     assert check()["ok"] is True
     with SessionLocal() as db:
         assert customer_recipients(db, db.get(Customer, __import__("uuid").UUID(cust["id"]))) == ["darwin.reach@x.example"]
+
+
+def test_a_team_drawn_as_a_tree_keeps_its_boxes_and_rebuilds_its_levels(client, admin):
+    t, a, b, c, d, d2 = _team(client, admin, "tr")
+    drawn = t["tree"]  # an older team is drawn from its levels
+    assert [n["user_id"] for n in drawn] == [a, b, c, d, d2] and drawn[1]["parent_key"] == a and drawn[4]["parent_key"] == c
+    tree = [
+        {"key": "acme", "parent_key": None, "label": "Acme", "user_id": None, "color": "#2f80ed"},
+        {"key": "ka", "parent_key": "acme", "label": "CEO", "user_id": a},
+        {"key": "sac", "parent_key": "ka", "label": "Sacramento", "user_id": None},
+        {"key": "kb", "parent_key": "sac", "label": "PM", "user_id": b},
+        {"key": "kc", "parent_key": "ka", "label": "PM", "user_id": c},
+        {"key": "kd", "parent_key": "kb", "label": "", "user_id": d},
+    ]
+    r = client.put(f"{API}/hierarchy/teams/{t['id']}", json={"name": t["name"], "tree": tree, "management": ["CEO"]}, headers=admin)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert [lv["name"] for lv in out["levels"]] == ["CEO", "PM", "Level 3"] and out["member_count"] == 4
+    assert [lv["is_management"] for lv in out["levels"]] == [True, False, False]
+    assert {m["id"]: m["reports_to"] for m in out["levels"][1]["members"]} == {b: a, c: a} and out["levels"][2]["members"][0]["reports_to"] == b
+    assert [n["key"] for n in out["tree"]] == [n["key"] for n in tree] and out["tree"][3]["user_name"]  # the boxes come back as drawn
+    twice = client.put(f"{API}/hierarchy/teams/{t['id']}", json={"name": t["name"], "tree": [*tree, {"key": "x", "parent_key": "acme", "label": "", "user_id": a}]}, headers=admin)
+    assert twice.status_code == 422
+    loop = client.put(f"{API}/hierarchy/teams/{t['id']}", json={"name": t["name"], "tree": [{"key": "p", "parent_key": "q", "label": "P"}, {"key": "q", "parent_key": "p", "label": "Q"}]}, headers=admin)
+    assert loop.status_code == 422
+    # edited as levels again: the tree is drawn from the levels
+    r = client.put(f"{API}/hierarchy/teams/{t['id']}", json={"name": t["name"], "levels": [{"name": "Top", "user_ids": [a]}]}, headers=admin)
+    assert [n["key"] for n in r.json()["tree"]] == [a]
