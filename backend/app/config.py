@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = "WFX PMO <no-reply@localhost>"
+    smtp_from: str = "WFX Flow <no-reply@localhost>"
     cors_origins: str = "http://localhost:3000"
     upload_dir: str = ""  # default: backend/uploads
     max_upload_mb: int = 25

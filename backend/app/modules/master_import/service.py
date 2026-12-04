@@ -508,7 +508,7 @@ def template_xlsx() -> bytes:
         for i in range(1, len(cols) + 1):
             ws.column_dimensions[chr(64 + i)].width = 24
     note = wb.create_sheet("Read me")
-    for line in ["WFX PMO: master data template", "", "Keep the heading row. Delete the example rows and type yours.", "Code: letters, numbers, - _ . only (no spaces). If you leave Code empty it is made from the Name.",
+    for line in ["WFX Flow: master data template", "", "Keep the heading row. Delete the example rows and type yours.", "Code: letters, numbers, - _ . only (no spaces). If you leave Code empty it is made from the Name.",
                  "Active: Yes or No (empty means Yes).", "Customers: Contact email is required and must be a valid email address.",
                  "Status category: not started, in progress, done, blocked or cancelled.", "Delete any sheet you do not need."]:
         note.append([line])

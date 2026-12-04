@@ -76,7 +76,7 @@ export default function Home() {
         </>
       )}
       <Link href="/guide" className="wfx-enter mt-6 flex max-w-4xl items-center justify-between rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm transition-colors hover:border-blue-200 hover:bg-blue-50/50">
-        <span><b className="text-blue-950">How WFX PMO works</b><span className="ml-2 text-slate-500">A nine-stage visual guide with the ten business requirements</span></span>
+        <span><b className="text-blue-950">How WFX Flow works</b><span className="ml-2 text-slate-500">A nine-stage visual guide with the ten business requirements</span></span>
         <Icon name="slash" size={16} className="text-slate-400" />
       </Link>
       </>}

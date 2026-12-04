@@ -68,7 +68,7 @@ def feed(token: str, db: Session = Depends(get_db)):
     data = my_tasks(include_done=False, project_id=None, as_of=None, size=1000, db=db, user=user)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     base = get_settings().frontend_url.rstrip("/")
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WFX PMO//My tasks//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:WFX PMO: my tasks", "REFRESH-INTERVAL;VALUE=DURATION:PT6H"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WFX Flow//My tasks//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:WFX Flow: my tasks", "REFRESH-INTERVAL;VALUE=DURATION:PT6H"]
     for i in data["items"]:
         if not i["finish"]:
             continue

@@ -93,7 +93,7 @@ function Frame({ shot }: { shot: Shot }) {
     <figure className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_8px_30px_rgba(16,24,40,0.06)]">
       <div className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50 px-3 py-2" aria-hidden="true">
         <span className="h-2.5 w-2.5 rounded-full bg-slate-300" /><span className="h-2.5 w-2.5 rounded-full bg-slate-300" /><span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-        <span className="ml-3 rounded-md bg-white px-3 py-0.5 text-[11px] text-slate-400 ring-1 ring-slate-200">WFX PMO</span>
+        <span className="ml-3 rounded-md bg-white px-3 py-0.5 text-[11px] text-slate-400 ring-1 ring-slate-200">WFX Flow</span>
       </div>
       <Image src={shot.src} alt={shot.alt} width={1440} height={900} className="h-auto w-full" />
       <figcaption className="border-t border-slate-100 bg-slate-50/60 px-4 py-3">
@@ -129,7 +129,7 @@ function DateDiagram() {
 export default function GuidePage() {
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="How WFX PMO works" subtitle="A read-only guide in nine stages, using screens from the live application" actions={<Link href="/projects" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Open Projects</Link>} />
+      <PageHeader title="How WFX Flow works" subtitle="A read-only guide in nine stages, using screens from the live application" actions={<Link href="/projects" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Open Projects</Link>} />
 
       <nav aria-label="Stages" className="sticky top-14 z-20 -mx-1 mb-8 overflow-x-auto bg-white/90 py-2 backdrop-blur">
         <ol className="flex min-w-max items-center gap-1 px-1">

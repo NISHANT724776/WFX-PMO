@@ -68,7 +68,7 @@ function PasswordCard() {
 function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [saved, setSaved] = useState(false);
   const toast = useToast();
-  const text = `WFX PMO backup codes\nEach code works once.\n\n${codes.join("\n")}\n`;
+  const text = `WFX Flow backup codes\nEach code works once.\n\n${codes.join("\n")}\n`;
   return (
     <div className="space-y-4">
       <p className="text-body text-fg-muted">Keep these somewhere safe. If you lose your phone, each code lets you in once. <b className="text-fg">They are shown only now.</b></p>
@@ -156,7 +156,7 @@ function MfaCard({ autoStart }: { autoStart: boolean }) {
         <Badge tone={on ? "success" : "neutral"}>{on ? "On" : "Off"}</Badge>
       </CardHeader>
       <CardContent className="space-y-3">
-        {me.mfa.must_enroll && <p role="alert" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">Your organisation requires two-step verification for Admin accounts. Set it up to continue using WFX PMO.</p>}
+        {me.mfa.must_enroll && <p role="alert" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">Your organisation requires two-step verification for Admin accounts. Set it up to continue using WFX Flow.</p>}
         {on ? (
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setRegen(true)}><KeyRound className="size-4" aria-hidden="true" />New backup codes</Button>

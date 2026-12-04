@@ -249,7 +249,7 @@ def blank_xlsx() -> bytes:
     for dv in src.data_validations.dataValidation:
         dst.add_data_validation(dv)
     note = wb.create_sheet("Read me", 0)
-    for line in ["WFX PMO: project workbook (one file sets up everything)", "",
+    for line in ["WFX Flow: project workbook (one file sets up everything)", "",
                  "1. Master sheets (Customers, Products, Locations, Departments, Resources, Status words, Customer products) are optional. Delete the ones you do not need.",
                  "2. Project: one row. Customer, Project code and Project name are required. Products and Sites are comma separated codes or names.",
                  f"3. {teggra_template.SHEET}: the frozen Teggra plan layout ({teggra_template.VERSION}). Do not change its headings.",

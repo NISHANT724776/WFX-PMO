@@ -39,7 +39,7 @@ export default function ChangePassword() {
   if (!me) return <AuthShell title="Change password"><div className="h-40" aria-busy="true" /></AuthShell>;
   return (
     <AuthShell title={forced ? "Choose your own password" : "Change your password"} subtitle={forced ? "Your account was created for you with a temporary password. Choose a new one to continue." : "Other devices signed in to your account will be signed out."}
-      banner={forced ? <Notice tone="info">You cannot use WFX PMO until you do this.</Notice> : undefined}
+      banner={forced ? <Notice tone="info">You cannot use WFX Flow until you do this.</Notice> : undefined}
       footer={<button onClick={() => void logout("logout").then(() => router.replace("/login"))} className="inline-flex items-center gap-1.5 font-medium text-fg-muted hover:text-fg"><LogOut className="size-3.5" aria-hidden="true" />Sign out instead</button>}>
       <form onSubmit={submit} noValidate className="space-y-4">
         {err && <Notice tone="danger">{err}</Notice>}

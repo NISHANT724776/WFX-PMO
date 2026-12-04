@@ -9,7 +9,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from app.config import get_settings
 
-ISSUER = "WFX PMO"
+ISSUER = "WFX Flow"
 
 
 def _fernet() -> Fernet:

@@ -153,7 +153,7 @@ def test_email(body: TestMail, db: Session = Depends(get_db), _: User = Depends(
     to = body.to.strip()
     if "@" not in to or " " in to or len(to) > 254:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Enter a valid e-mail address")
-    row = queue_email(db, to, "WFX PMO test e-mail", "This is a test message from WFX PMO. If you can read it, e-mail from the platform works.", "info")
+    row = queue_email(db, to, "WFX Flow test e-mail", "This is a test message from WFX Flow. If you can read it, e-mail from the platform works.", "info")
     db.commit()
     return {"status": row.status, "to": to}
 

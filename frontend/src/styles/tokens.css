@@ -1,5 +1,5 @@
 /*
- * WFX PMO design tokens: the single source of truth.
+ * WFX Flow design tokens: the single source of truth.
  *
  *  - Semantic colours, surfaces, glass, health and status colours: CSS variables below, light in :root, dark in .dark.
  *  - Spacing (8px grid), radius, shadow, motion and z-index tokens: further down, mapped into Tailwind in globals.css (@theme).

@@ -334,7 +334,7 @@ def forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
             plain, _ = make_reset_token(db, user)
             write_audit(db, user, "password_reset_requested", "user", user.id)
             db.commit()
-            mail.send(user.email, "Reset your WFX PMO password", f"Use this link within {get_settings().reset_token_minutes} minutes to choose a new password:\n\n{_reset_url(plain)}\n\nIf you did not ask for this, ignore this message.")
+            mail.send(user.email, "Reset your WFX Flow password", f"Use this link within {get_settings().reset_token_minutes} minutes to choose a new password:\n\n{_reset_url(plain)}\n\nIf you did not ask for this, ignore this message.")
     return {"ok": True}
 
 

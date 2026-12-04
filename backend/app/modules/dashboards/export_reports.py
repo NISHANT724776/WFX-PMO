@@ -155,7 +155,7 @@ def _gantt(rows: list[dict], as_of: str, width: float) -> Drawing:
 def to_pdf(r: Report) -> bytes:
     buf = io.BytesIO()
     page = landscape(A4)
-    doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=14 * mm, title=safe(r.title), author="WFX PMO", pageCompression=0)
+    doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=14 * mm, title=safe(r.title), author="WFX Flow", pageCompression=0)
     ss = getSampleStyleSheet()
     h1 = ParagraphStyle("h1", parent=ss["Title"], fontName="Helvetica-Bold", fontSize=18, textColor=colors.HexColor(NAVY), alignment=0, spaceAfter=2)
     sub = ParagraphStyle("sub", parent=ss["Normal"], fontSize=9, textColor=colors.HexColor("#64748B"), spaceAfter=8)
@@ -190,7 +190,7 @@ def to_pdf(r: Report) -> bytes:
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#64748B"))
-        canvas.drawString(12 * mm, 8 * mm, safe(f"WFX PMO · {r.project['code']} · {r.title} · report date {date.fromisoformat(r.as_of).strftime('%d-%b-%Y')}"))
+        canvas.drawString(12 * mm, 8 * mm, safe(f"WFX Flow · {r.project['code']} · {r.title} · report date {date.fromisoformat(r.as_of).strftime('%d-%b-%Y')}"))
         canvas.drawRightString(page[0] - 12 * mm, 8 * mm, f"Page {d.page}")
         canvas.restoreState()
 

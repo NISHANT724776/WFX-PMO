@@ -56,7 +56,7 @@ export default function PresentMode({ data, onClose }: { data: Portfolio; onClos
     <div role="dialog" aria-modal="true" aria-label="Presentation" className="fixed inset-0 z-[90] flex flex-col bg-gradient-to-br from-blue-950 via-blue-950 to-blue-800 p-8 text-white">
       <div className="flex items-center gap-3">
         <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/15 text-sm font-bold">W</span>
-        <div><div className="text-xs uppercase tracking-wider text-blue-200">WFX PMO · as of {fmt(data.as_of)}</div><h2 className="text-2xl font-semibold tracking-tight">{slides[i].title}</h2></div>
+        <div><div className="text-xs uppercase tracking-wider text-blue-200">WFX Flow · as of {fmt(data.as_of)}</div><h2 className="text-2xl font-semibold tracking-tight">{slides[i].title}</h2></div>
         <div className="ml-auto flex items-center gap-2">
           <button onClick={() => setAuto((a) => !a)} className="rounded-md bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">{auto ? "Pause" : "Auto-play"}</button>
           <button onClick={onClose} aria-label="Exit presentation" className="rounded-md bg-white/10 p-2 hover:bg-white/20"><Icon name="close" size={16} /></button>

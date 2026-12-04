@@ -56,7 +56,7 @@ def create_app() -> FastAPI:
     if s.environment != "production":
         import email_validator
         email_validator.TEST_ENVIRONMENT = True  # development and tests may use reserved example domains such as *.test; production never does
-    app = FastAPI(title="WFX PMO Platform API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="WFX Flow Platform API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(GZipMiddleware, minimum_size=1024)  # the plan's JSON shrinks to a fraction on the wire
     app.add_middleware(
         CORSMiddleware,

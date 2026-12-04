@@ -84,7 +84,7 @@ export function Brand({ compact }: { compact?: boolean }) {
     <Link href="/" aria-label="WFX Flow home" className="flex h-16 shrink-0 items-center gap-2.5 px-4 focus-visible:outline-none focus-visible:shadow-glow">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {compact ? <img src="/brand/wfx-flow-mark.png" alt="WFX" width={42} height={29} className="h-6 w-auto" /> : <img src="/brand/wfx-flow-logo.png" alt="WFX" width={100} height={29} className="h-7 w-auto shrink-0" />}
-      {!compact && <span className="text-caption font-semibold uppercase tracking-[0.2em] text-fg-subtle">PMO</span>}
+      {!compact && <span className="text-caption font-semibold uppercase tracking-[0.2em] text-fg-subtle">Flow</span>}
     </Link>
   );
 }

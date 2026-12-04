@@ -5,7 +5,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * WFX PMO design tokens.
+ * WFX Flow design tokens.
  * The existing screens use Tailwind's blue-* shades for headings, links, buttons and active states, so the
  * brand palette is defined here once by re-pointing those shades: navy ink for headings, a refined indigo-blue
  * as the single accent. No screen needs editing for the palette to apply.

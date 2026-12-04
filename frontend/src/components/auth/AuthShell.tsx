@@ -91,7 +91,7 @@ function Mark({ className = "" }: { className?: string }) {
     <Link href="/login" aria-label="WFX Flow" className={`inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:shadow-glow ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/wfx-flow-logo.png" alt="WFX" width={100} height={29} className="h-8 w-auto" />
-      <span className="text-caption font-semibold uppercase tracking-[0.2em] text-fg-subtle">PMO</span>
+      <span className="text-caption font-semibold uppercase tracking-[0.2em] text-fg-subtle">Flow</span>
     </Link>
   );
 }

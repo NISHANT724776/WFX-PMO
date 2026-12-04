@@ -10,7 +10,7 @@ const poppins = Poppins({ variable: "--font-poppins", weight: ["300", "400", "50
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "WFX Flow | PMO",
+  title: "WFX Flow",
   description: "Project management and delivery governance",
 };
 
