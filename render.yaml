@@ -4,6 +4,7 @@ services:
     name: wfx-pmo-api
     runtime: docker
     plan: free
+    region: singapore          # next to the Neon database (AWS ap-southeast-1); Render's default is Oregon
     dockerContext: ./backend
     dockerfilePath: ./backend/Dockerfile
     healthCheckPath: /health
