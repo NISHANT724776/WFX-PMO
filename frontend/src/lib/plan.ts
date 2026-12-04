@@ -100,7 +100,22 @@ export type PendingItem = {
   slippage_days: number;
   revisions?: Revision[];
   linked_work_item_id?: string | null;
+  department_id?: string | null;
+  department_name?: string | null;
+  last_notified_at?: string | null;
+  notify_count?: number;
+  departments?: Dept[];
 };
+
+/** A WFX department a pending item can be with. */
+export type Dept = { id: string; name: string; code?: string };
+
+/** Whole days from today to an ISO date (negative when it has passed). */
+export function daysTo(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const a = new Date(`${iso.slice(0, 10)}T00:00:00`), b = new Date(`${today()}T00:00:00`);
+  return Math.round((a.getTime() - b.getTime()) / 86400000);
+}
 
 export type Status = { code: string; label: string; category: string; entity_type: string; color?: string | null };
 

@@ -200,6 +200,9 @@ class DependencyItem(LifecycleMixin, ImportedMixin, IdMixin, TimestampMixin, Bas
     remarks: Mapped[str | None] = mapped_column(Text)
     linked_work_item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("work_items.id", ondelete="SET NULL"))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id"))  # which WFX department, when pending with WFX
+    last_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the last manual reminder
+    notify_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class DeliveryItem(LifecycleMixin, ImportedMixin, IdMixin, TimestampMixin, Base):

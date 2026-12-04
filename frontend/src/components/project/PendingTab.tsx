@@ -7,7 +7,7 @@ import { useDirtyGuard, useUnsaved } from "@/components/Unsaved";
 import { Badge, Button, DateJourney, Empty, ErrorBox, Input, Label, Select, Loading } from "@/components/ui";
 import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { PENDING_LABEL, fmt, today, type PendingItem, type Revision, type Status } from "@/lib/plan";
+import { PENDING_LABEL, fmt, today, type Dept, type PendingItem, type Revision, type Status } from "@/lib/plan";
 import { FlexFields } from "./WorkItemDrawer";
 import TaskPicker from "./TaskPicker";
 import PendingGrid from "./PendingGrid";
@@ -23,7 +23,8 @@ export default function PendingTab({ projectId, products, onChanged }: { project
   const [openOnly, setOpenOnly] = useState(true);
   const [asOf, setAsOf] = useState(today());
   const [q, setQ] = useState("");
-  const [data, setData] = useState<Page<PendingItem> | null>(null);
+  const [data, setData] = useState<(Page<PendingItem> & { departments?: Dept[] }) | null>(null);
+  const [dept, setDept] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [sel, setSel] = useState<string | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,10 +34,10 @@ export default function PendingTab({ projectId, products, onChanged }: { project
   const load = useCallback(async () => {
     try {
       setError(null);
-      setData(await api<Page<PendingItem>>(`/projects/${projectId}/pending-items${qs({ size: 500, as_of: asOf, pending_with: who, overdue: lateOnly ? true : undefined, open_only: openOnly, q })}`));
+      setData(await api<Page<PendingItem> & { departments?: Dept[] }>(`/projects/${projectId}/pending-items${qs({ size: 500, as_of: asOf, pending_with: who, department_id: who === "wfx" ? dept || undefined : undefined, overdue: lateOnly ? true : undefined, open_only: openOnly, q })}`));
       setSummary(await api<Summary>(`/projects/${projectId}/pending-summary?as_of=${asOf}`));
     } catch (e) { setError(e instanceof Error ? e.message : "Failed to load"); }
-  }, [projectId, asOf, who, lateOnly, openOnly, q]);
+  }, [projectId, asOf, who, dept, lateOnly, openOnly, q]);
   useEffect(() => { void load(); }, [load]);
   const changed = async () => { await load(); onChanged(); };
 
@@ -60,24 +61,25 @@ export default function PendingTab({ projectId, products, onChanged }: { project
         <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} /> open only</label>
         <label className="pb-1.5 text-xs text-fg-muted"><input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} /> overdue only</label>
         <Label text="Report date"><Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></Label>
-        {who && <Button variant="ghost" onClick={() => setWho("")}>Showing: {PENDING_LABEL[who]} ✕</Button>}
+        {who === "wfx" && (data?.departments?.length ?? 0) > 0 && <Label text="WFX department"><Select value={dept} onChange={(e) => setDept(e.target.value)}><option value="">All departments</option>{data!.departments!.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Label>}
+        {who && <Button variant="ghost" onClick={() => { setWho(""); setDept(""); }}>Showing: {PENDING_LABEL[who]} ✕</Button>}
         {can("projects:write") && <Button onClick={() => setSel("new")}>Add pending item</Button>}
       </div>
       {!data ? <Loading /> : data.items.length === 0 ? <Empty>No pending items match. Import a pending-items sheet under Smart Import, or add one.</Empty> : (
-        <PendingGrid projectId={projectId} items={data.items} statuses={statuses} canWrite={can("projects:write")} canApprove={can("plan:approve")} onOpen={(id) => setSel(id)} onChanged={changed} />
+        <PendingGrid projectId={projectId} items={data.items} statuses={statuses} departments={data.departments ?? []} canWrite={can("projects:write")} canApprove={can("plan:approve")} onOpen={(id) => setSel(id)} onChanged={changed} />
       )}
-      {sel && <PendingDrawer projectId={projectId} id={sel === "new" ? null : sel} products={products} onClose={() => setSel(null)} onChanged={changed} />}
+      {sel && <PendingDrawer projectId={projectId} id={sel === "new" ? null : sel} products={products} departments={data?.departments ?? []} onClose={() => setSel(null)} onChanged={changed} />}
     </>
   );
 }
 
-function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projectId: string; id: string | null; products: Row[]; onClose: () => void; onChanged: () => Promise<void> }) {
+function PendingDrawer({ projectId, id, products, departments, onClose, onChanged }: { projectId: string; id: string | null; products: Row[]; departments: Dept[]; onClose: () => void; onChanged: () => Promise<void> }) {
   const { can } = useAuth();
   const canWrite = can("projects:write");
   const [d, setD] = useState<PendingItem | null>(null);
   const [statuses, setStatuses] = useState<Status[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [v, setV] = useState<Record<string, string>>({ pending_with: "customer", description: "", owner_name: "", category: "", product_id: "", original_target_date: "", remarks: "", status: "not_started", actual_closure_date: "", linked_work_item_id: "" });
+  const [v, setV] = useState<Record<string, string>>({ pending_with: "customer", department_id: "", description: "", owner_name: "", category: "", product_id: "", original_target_date: "", remarks: "", status: "not_started", actual_closure_date: "", linked_work_item_id: "" });
   const [rev, setRev] = useState({ date: "", reason: "", approve: false });
 
   const load = useCallback(async () => {
@@ -85,7 +87,7 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
     try {
       const x = await api<PendingItem>(`/projects/${projectId}/pending-items/${id}?as_of=${today()}`);
       setD(x);
-      setV({ pending_with: x.pending_with, description: x.description, owner_name: x.owner_name ?? "", category: x.category ?? "", product_id: x.product_id ?? "", original_target_date: x.original_target_date ?? "", remarks: x.remarks ?? "", status: "", actual_closure_date: x.actual_closure_date ?? "", linked_work_item_id: x.linked_work_item_id ?? "" });
+      setV({ pending_with: x.pending_with, department_id: x.department_id ?? "", description: x.description, owner_name: x.owner_name ?? "", category: x.category ?? "", product_id: x.product_id ?? "", original_target_date: x.original_target_date ?? "", remarks: x.remarks ?? "", status: "", actual_closure_date: x.actual_closure_date ?? "", linked_work_item_id: x.linked_work_item_id ?? "" });
     } catch (e) { setError(e instanceof Error ? e.message : "Failed to load"); }
   }, [projectId, id]);
   useEffect(() => { void load(); }, [load]);
@@ -96,7 +98,8 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
   useDirtyGuard(touched && canWrite);
   const requestClose = () => { if (!unsaved.confirmLeave("Discard your unsaved changes?")) return; onClose(); };
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => { setTouched(true); setV((s) => ({ ...s, [k]: e.target.value })); };
-  const clean = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x === "" ? null : x]));
+  const clean = (o: Record<string, string>) => Object.fromEntries(Object.entries({ ...o, department_id: o.pending_with === "wfx" ? o.department_id : "" }).map(([k, x]) => [k, x === "" ? null : x]));
+  const deptOpts = d?.departments ?? departments;
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null);
@@ -125,6 +128,9 @@ function PendingDrawer({ projectId, id, products, onClose, onChanged }: { projec
           <Label text="Description *"><textarea required disabled={!canWrite} className="w-full rounded-ctl border border-line-strong px-2.5 py-1.5 text-sm" rows={2} value={v.description} onChange={set("description")} /></Label>
           <div className="grid grid-cols-2 gap-3">
             <Label text="Pending with *"><Select disabled={!canWrite} value={v.pending_with} onChange={set("pending_with")}>{OWNERS.map((o) => <option key={o} value={o}>{PENDING_LABEL[o]}</option>)}</Select></Label>
+            {v.pending_with === "wfx" && <Label text="WFX department"><Select disabled={!canWrite} value={v.department_id} onChange={set("department_id")}><option value="">Not set</option>
+              {v.department_id && !deptOpts.some((x) => x.id === v.department_id) && <option value={v.department_id}>{d?.department_name ?? "Current department"}</option>}
+              {deptOpts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Label>}
             <Label text="Owner"><Input disabled={!canWrite} value={v.owner_name} onChange={set("owner_name")} /></Label>
             <Label text="Group / category"><Input disabled={!canWrite} value={v.category} onChange={set("category")} /></Label>
             <Label text="Product"><Select disabled={!canWrite} value={v.product_id} onChange={set("product_id")}><option value="">All</option>{products.map((p) => <option key={String(p.id)} value={String(p.id)}>{String(p.code)}</option>)}</Select></Label>

@@ -12,7 +12,7 @@ from app.models import UserPref
 KEY = "notify.settings"
 # key: (label, hint, kinds, defaults (app, email, whatsapp), app channel locked on)
 GROUPS: dict[str, tuple[str, str, set[str], tuple[bool, bool, bool], bool]] = {
-    "assignment": ("Work given to me", "Assigned or taken off a task or detail line, or a date moved", {"assignment", "date_moved"}, (True, True, True), True),
+    "assignment": ("Work given to me", "Assigned or taken off a task or detail line, a date moved, or a reminder about pending work", {"assignment", "date_moved", "reminder"}, (True, True, True), True),
     "approvals": ("Approvals", "Someone asks for my approval, or decides on my request", {"approval"}, (True, True, True), True),
     "delays": ("Delays and escalations", "Late tasks, late notices to the project manager and top management, escalations", {"delay3", "delay5", "escalation", "digest"}, (True, True, True), True),
     "progress": ("Progress on work I follow", "Someone finishes or updates a task or line I follow", {"progress"}, (True, True, False), False),
