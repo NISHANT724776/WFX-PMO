@@ -428,12 +428,13 @@ def send_weekly_completed(db: Session, today: date, dry_run: bool = False) -> di
     return report
 
 
-# ------------------------------------------------------------------------------------------------ 3-day and 5-day delay notices
-NOTICE_DAYS = (3, 5)
+# ------------------------------------------------------------------------------------------------ late-task notices (the waits are set per project)
 
 
 def send_delay_notices(db: Session, today: date, dry_run: bool = False) -> dict:
-    """A task that is 3 working days late tells its owner and the project manager; at 5 days it tells top management. Each notice is sent once per task."""
+    """A late task tells its owner and the project manager once it is late by the project's notice_pm_after (3 working days unless changed), and top
+    management once late by notice_top_after (5 unless changed). Each notice is sent once per task: kind delay3 is the first, delay5 the second."""
+    from app.core.automation import WAITS, wait_over
     report: dict = {"as_of": today.isoformat(), "dry_run": dry_run, "sent": []}
     projects, _ = _projects(db, None)
     for p in projects:
@@ -449,24 +450,21 @@ def send_delay_notices(db: Session, today: date, dry_run: bool = False) -> dict:
             if fin is None or fin >= today:
                 continue
             late = wd.working_days_between(fin, today, cal)
-            for n in sorted(NOTICE_DAYS, reverse=True):
-                if late < n:
+            for kind, token, who in (("delay3", p.notice_pm_after or "3", "pm"), ("delay5", p.notice_top_after or "5", "top")):
+                if token == "0" or not wait_over(fin, today, token, cal):  # "straight away" is not offered here: a task is late from the day after its due date
                     continue
-                kind = f"delay{n}"
                 if db.scalar(select(Notification.id).where(Notification.work_item_id == w.id, Notification.kind == kind)) is not None:
-                    break  # the highest stage reached has been sent; lower ones were sent before it
-                owners = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "responsible")))
-                if w.responsible_user_id:
-                    owners.add(w.responsible_user_id)
-                to = set(top) if n >= 5 else (owners | ({p.manager_id} if p.manager_id else set()))
+                    continue
+                if who == "top":
+                    to = set(top)
+                else:
+                    to = set(db.scalars(select(WorkItemPerson.user_id).where(WorkItemPerson.work_item_id == w.id, WorkItemPerson.kind == "responsible")))
+                    to |= {x for x in (w.responsible_user_id, p.manager_id) if x}
                 for uid in to:
                     u = db.get(User, uid)
                     if u is None or u.status != "ACTIVE":
                         continue
-                    report["sent"].append({"task": w.title, "project": p.code, "days": n, "to": u.full_name})
+                    report["sent"].append({"task": w.title, "project": p.code, "days": late, "after": WAITS.get(token, token), "to": u.full_name})
                     if not dry_run:
-                        notify(db, u, kind, f"{n} working days late: {w.title}", f"{p.code} · {w.title} was due {fin.isoformat()} and is now {late} working days late.", f"/projects/{p.id}?tab=Plan&task={w.id}", p.id, w.id)
-                if dry_run:
-                    break
-                break
+                        notify(db, u, kind, f"{late} working day{'s' if late != 1 else ''} late: {w.title}", f"{p.code} · {w.title} was due {fin.isoformat()} and is now {late} working day(s) late.", f"/projects/{p.id}?tab=Plan&task={w.id}", p.id, w.id)
     return report

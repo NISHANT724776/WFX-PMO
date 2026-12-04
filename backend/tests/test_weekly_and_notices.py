@@ -14,7 +14,7 @@ def test_weekly_mail_and_delay_notices(client, admin):
     r = client.post(f"{API}/notifications/delay-notices/run", json={"as_of": "2020-01-20", "dry_run": False}, headers=admin)
     assert r.status_code == 200, r.text
     sent = r.json()["sent"]
-    assert sent and all(s["days"] == 5 for s in sent)  # 8 working days late: the 5-day stage is the one sent
+    assert sent and {s["after"] for s in sent} == {"3 days", "5 days"}  # 8 working days late: both the PM and top management notices go
     again = client.post(f"{API}/notifications/delay-notices/run", json={"as_of": "2020-01-21", "dry_run": False}, headers=admin).json()
     assert again["sent"] == []  # once per task
     cu = _login(client, "c.wkm@x.example")

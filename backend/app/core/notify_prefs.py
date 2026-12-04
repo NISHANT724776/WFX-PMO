@@ -14,7 +14,7 @@ KEY = "notify.settings"
 GROUPS: dict[str, tuple[str, str, set[str], tuple[bool, bool, bool], bool]] = {
     "assignment": ("Work given to me", "Assigned or taken off a task or detail line, or a date moved", {"assignment", "date_moved"}, (True, True, True), True),
     "approvals": ("Approvals", "Someone asks for my approval, or decides on my request", {"approval"}, (True, True, True), True),
-    "delays": ("Delays and escalations", "Late tasks, 3 and 5 day notices, escalations", {"delay3", "delay5", "escalation", "digest"}, (True, True, True), True),
+    "delays": ("Delays and escalations", "Late tasks, late notices to the project manager and top management, escalations", {"delay3", "delay5", "escalation", "digest"}, (True, True, True), True),
     "progress": ("Progress on work I follow", "Someone finishes or updates a task or line I follow", {"progress"}, (True, True, False), False),
     "mentions": ("Mentions and comments", "Someone tags me, or comments on a task I follow", {"mention", "comment"}, (True, True, False), False),
     "weekly": ("My weekly summary", "Every Monday: overdue, due next week, done last week", {"weekly"}, (True, True, True), False),

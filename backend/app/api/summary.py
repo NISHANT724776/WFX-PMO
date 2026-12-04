@@ -171,6 +171,38 @@ def set_date_rule(project_id: uuid.UUID, body: DateRuleIn, db: Session = Depends
     return {"mode": p.date_rule}
 
 
+# ------------------------------------------------------------------ how late a task is before the project manager and top management are told
+class NoticeWaitsIn(BaseModel):
+    pm_after: str
+    top_after: str
+
+
+@router.get("/{project_id}/delay-notices")
+def get_notice_waits(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    p = project_or_404(db, user, project_id)
+    return {"pm_after": p.notice_pm_after or "3", "top_after": p.notice_top_after or "5"}
+
+
+@router.put("/{project_id}/delay-notices")
+def set_notice_waits(project_id: uuid.UUID, body: NoticeWaitsIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+    """Days are working days of the project calendar; 1w, 2w and 1m are calendar time; off never tells them."""
+    from app.api.plan import may_revise
+    from app.core.audit import write_audit
+    from app.core.automation import WAITS
+
+    p = project_or_404(db, user, project_id)
+    if not may_revise(user, p):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the project manager can change when people are told")
+    ok = [k for k in WAITS if k != "0"]
+    if body.pm_after not in ok or body.top_after not in ok:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose 1 to 6 days, 1 week, 2 weeks, 1 month or never")
+    before = {"notice_pm_after": p.notice_pm_after, "notice_top_after": p.notice_top_after}
+    p.notice_pm_after, p.notice_top_after = body.pm_after, body.top_after
+    write_audit(db, user, "update", "project", p.id, before=before, after={"notice_pm_after": p.notice_pm_after, "notice_top_after": p.notice_top_after})
+    db.commit()
+    return {"pm_after": p.notice_pm_after, "top_after": p.notice_top_after}
+
+
 # ------------------------------------------------------------------ is this project set up so that people are actually reached?
 @router.get("/{project_id}/setup-health")
 def setup_health(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):

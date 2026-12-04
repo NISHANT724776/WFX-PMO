@@ -38,6 +38,11 @@ def tick(now: datetime | None = None) -> dict:
         with SessionLocal() as db:
             did["delay_notices"] = len(send_delay_notices(db, today)["sent"])
             db.commit()
+        from app.core.automation import run_rule_followups
+
+        with SessionLocal() as db:  # rules that tell the project manager or top management after a wait
+            did["rule_followups"] = len(run_rule_followups(db, today)["sent"])
+            db.commit()
     if _claim("trash_purge_last_run", today):  # records stay in the trash for 30 days, then go for good
         from app.api.lifecycle import purge_expired_trash
 

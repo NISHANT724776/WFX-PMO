@@ -13,17 +13,22 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 
-type Rule = { id: string; name: string; trigger: string; condition: { to_category?: string; min_days?: number; phase_id?: string }; action: string; params: { user_ids?: string[]; message?: string; title?: string }; enabled: boolean; run_count: number; last_run_at: string | null };
+type Rule = { id: string; name: string; trigger: string; condition: { to_category?: string; min_days?: number; phase_id?: string }; action: string; params: { user_ids?: string[]; message?: string; title?: string; pm_after?: string; top_after?: string }; enabled: boolean; run_count: number; last_run_at: string | null };
 type Member = { id: string; full_name: string };
-type Draft = { id?: string; name: string; trigger: string; to_category: string; min_days: number; phase_id: string; action: string; user_ids: string[]; message: string; title: string };
+type Draft = { id?: string; name: string; trigger: string; to_category: string; min_days: number; phase_id: string; action: string; user_ids: string[]; message: string; title: string; pm_after: string; top_after: string };
 
 const CATS: [string, string][] = [["", "any status"], ["done", "Done"], ["in_progress", "In progress"], ["blocked", "Blocked"], ["not_started", "Not started"], ["cancelled", "Cancelled"]];
 const field = "h-10 w-full rounded-ctl border-[1.5px] border-line-strong bg-surface-2 px-3 text-body text-fg outline-none focus:border-brand";
-const blank = (): Draft => ({ name: "", trigger: "status_changed", to_category: "blocked", min_days: 5, phase_id: "", action: "notify", user_ids: [], message: "", title: "Date slipped" });
+const blank = (): Draft => ({ name: "", trigger: "status_changed", to_category: "blocked", min_days: 5, phase_id: "", action: "notify", user_ids: [], message: "", title: "Date slipped", pm_after: "3", top_after: "5" });
+/** How long to wait. Days are working days of the project calendar; a week and a month are calendar time. */
+const WAITS: [string, string][] = [["0", "Straight away"], ["1", "1 day"], ["2", "2 days"], ["3", "3 days"], ["4", "4 days"], ["5", "5 days"], ["6", "6 days"], ["1w", "1 week"], ["2w", "2 weeks"], ["1m", "1 month"], ["off", "Never"]];
+const waitLabel = (k?: string) => WAITS.find(([v]) => v === (k ?? "off"))?.[1] ?? "Never";
+const LATE_WAITS = WAITS.filter(([v]) => v !== "0");
 const PRESETS: { label: string; hint: string; d: Partial<Draft> }[] = [
   { label: "Task blocked", hint: "Tell someone the moment a task is blocked", d: { name: "Task blocked", trigger: "status_changed", to_category: "blocked", action: "notify" } },
-  { label: "Task done", hint: "Tell someone when a task is finished", d: { name: "Task done", trigger: "status_changed", to_category: "done", action: "notify" } },
+  { label: "Task done", hint: "Tell someone when a task is finished", d: { name: "Task done", trigger: "status_changed", to_category: "done", action: "notify", pm_after: "0", top_after: "off" } },
   { label: "Date slips", hint: "Flag a risk when a finish date moves 5+ days later", d: { name: "Finish date slipped", trigger: "finish_moved_later", min_days: 5, action: "flag_risk", title: "Date slipped" } },
+  { label: "New task", hint: "Tell someone when a task is added", d: { name: "New task added", trigger: "task_created", action: "notify", pm_after: "off", top_after: "off" } },
 ];
 
 /** "When this happens, do that." Rules run by themselves when a task changes; they never block the change. */
@@ -49,6 +54,14 @@ export default function RulesTab({ projectId }: { projectId: string }) {
     try { await api(`/projects/${projectId}/date-rule`, { method: "PUT", body: { mode } }); toast.success("Date rule saved."); }
     catch (e) { setDateRule(was); toast.error(e instanceof Error ? e.message : "Only the project manager can change this rule"); }
   }
+  const [waits, setWaits] = useState<{ pm_after: string; top_after: string }>({ pm_after: "3", top_after: "5" });
+  useEffect(() => { api<{ pm_after: string; top_after: string }>(`/projects/${projectId}/delay-notices`).then(setWaits).catch(() => {}); }, [projectId]);
+  async function saveWaits(next: { pm_after: string; top_after: string }) {
+    const was = waits;
+    setWaits(next);
+    try { await api(`/projects/${projectId}/delay-notices`, { method: "PUT", body: next }); toast.success("Saved. Late tasks follow the new waits from the next daily run."); }
+    catch (e) { setWaits(was); toast.error(e instanceof Error ? e.message : "Only the project manager can change this"); }
+  }
   useEffect(() => {
     api<{ items: Member[] }>(`/projects/${projectId}/team`).then((r) => setTeam(r.items)).catch(() => {});
     api<{ id: string; name: string }[]>(`/projects/${projectId}/phases`).then((r) => setPhases(r.map((p) => ({ id: String(p.id), name: String(p.name) })))).catch(() => {});
@@ -60,15 +73,16 @@ export default function RulesTab({ projectId }: { projectId: string }) {
     const when = r.trigger === "status_changed" ? `a task becomes ${CATS.find(([k]) => k === (r.condition.to_category ?? ""))?.[1] ?? "any status"}` : r.trigger === "finish_moved_later" ? `a finish date moves ${r.condition.min_days ?? 1}+ days later` : "a task is added";
     const scope = r.condition.phase_id ? ` in ${phaseName.get(r.condition.phase_id) ?? "a milestone"}` : "";
     const then = r.action === "notify" ? `tell ${(r.params.user_ids ?? []).map((id) => who.get(id) ?? "someone").join(", ") || "nobody"}` : `flag a risk (“${r.params.title ?? "Needs attention"}”)`;
-    return { when: `${when}${scope}`, then };
+    const also = [r.params.pm_after && r.params.pm_after !== "off" ? `the project manager ${r.params.pm_after === "0" ? "straight away" : `after ${waitLabel(r.params.pm_after)}`}` : "", r.params.top_after && r.params.top_after !== "off" ? `top management ${r.params.top_after === "0" ? "straight away" : `after ${waitLabel(r.params.top_after)}`}` : ""].filter(Boolean).join(" and ");
+    return { when: `${when}${scope}`, then: also ? `${then}; also tell ${also}` : then };
   };
 
-  function fromRule(r: Rule): Draft { return { id: r.id, name: r.name, trigger: r.trigger, to_category: r.condition.to_category ?? "", min_days: r.condition.min_days ?? 1, phase_id: r.condition.phase_id ?? "", action: r.action, user_ids: r.params.user_ids ?? [], message: r.params.message ?? "", title: r.params.title ?? "Date slipped" }; }
+  function fromRule(r: Rule): Draft { return { id: r.id, name: r.name, trigger: r.trigger, to_category: r.condition.to_category ?? "", min_days: r.condition.min_days ?? 1, phase_id: r.condition.phase_id ?? "", action: r.action, user_ids: r.params.user_ids ?? [], message: r.params.message ?? "", title: r.params.title ?? "Date slipped", pm_after: r.params.pm_after ?? "off", top_after: r.params.top_after ?? "off" }; }
   async function save() {
     if (!edit) return;
     setBusy(true); setFormErr(null);
     const condition: Record<string, unknown> = { ...(edit.trigger === "status_changed" && edit.to_category ? { to_category: edit.to_category } : {}), ...(edit.trigger === "finish_moved_later" ? { min_days: edit.min_days } : {}), ...(edit.phase_id ? { phase_id: edit.phase_id } : {}) };
-    const params = edit.action === "notify" ? { user_ids: edit.user_ids, message: edit.message } : { title: edit.title };
+    const params = { ...(edit.action === "notify" ? { user_ids: edit.user_ids, message: edit.message } : { title: edit.title }), pm_after: edit.pm_after, top_after: edit.top_after };
     try {
       if (edit.id) await api(`/projects/${projectId}/rules/${edit.id}`, { method: "PATCH", body: { name: edit.name, condition, params } });
       else await api(`/projects/${projectId}/rules`, { method: "POST", body: { name: edit.name, trigger: edit.trigger, condition, action: edit.action, params } });
@@ -94,14 +108,18 @@ export default function RulesTab({ projectId }: { projectId: string }) {
       <section aria-label="Always on" className="rounded-card border-[1.5px] border-card-edge bg-lavender-soft p-5">
         <h3 className="text-body font-semibold text-primary">Always on for every project</h3>
         <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-small text-fg sm:grid-cols-2">
-          <li><b>3 working days late:</b> the task&rsquo;s owner and the project manager are told.</li>
-          <li><b>5 working days late:</b> top management is told.</li>
+          <li className="flex flex-wrap items-center gap-1.5 sm:col-span-2"><b>The task&rsquo;s owner and the project manager</b> are told when a task is late by
+            <select aria-label="Late by how much before the owner and project manager are told" value={waits.pm_after} disabled={!canWrite} onChange={(e) => void saveWaits({ ...waits, pm_after: e.target.value })} className="h-8 rounded-ctl border-[1.5px] border-line-strong bg-surface px-2 text-small">{LATE_WAITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+</li>
+          <li className="flex flex-wrap items-center gap-1.5 sm:col-span-2"><b>Top management</b> is told when a task is late by
+            <select aria-label="Late by how much before top management is told" value={waits.top_after} disabled={!canWrite} onChange={(e) => void saveWaits({ ...waits, top_after: e.target.value })} className="h-8 rounded-ctl border-[1.5px] border-line-strong bg-surface px-2 text-small">{LATE_WAITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+</li>
           <li><b>Keeps slipping:</b> the task moves up the escalation matrix one level every few days.</li>
           <li><b>Every Monday:</b> each person gets a mail with what is overdue, due next week and done last week.</li>
           <li><b>Every Monday:</b> management gets the delay digest.</li>
           <li><b>A detail date moves:</b> the task and the tasks that follow it move with it.</li>
         </ul>
-        <p className="mt-2 text-caption text-fg-muted">Your own rules below add to these.</p>
+        <p className="mt-2 text-caption text-fg-muted">Days are working days of the project calendar; a week and a month are calendar time. Your own rules below add to these.</p>
         <label className="mt-3 flex flex-wrap items-center gap-2 text-small text-fg">
           <b>When a date on a detail line changes:</b>
           <select aria-label="Date rule" value={dateRule} disabled={!canWrite} onChange={(e) => void saveRule(e.target.value)} className="h-10 rounded-ctl border-[1.5px] border-line-strong bg-surface px-3 text-body">
@@ -162,6 +180,14 @@ export default function RulesTab({ projectId }: { projectId: string }) {
                     <label className="mt-2 block text-small">Message (optional)<Input value={edit.message} onChange={(e) => setEdit({ ...edit, message: e.target.value })} className="mt-1" maxLength={500} /></label>
                   </>
                 ) : <label className="mt-2 block text-small">Risk title<Input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} className="mt-1" maxLength={200} /><span className="text-caption text-fg-muted">The task&rsquo;s name is added. It is not raised twice while the first one is open.</span></label>}
+              </div>
+              <div className="rounded-card bg-surface-2/60 p-3">
+                <p className="mb-2 text-small font-semibold">Also tell, if it is still the case</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="block text-small">The project manager<select aria-label="When to tell the project manager" value={edit.pm_after} onChange={(e) => setEdit({ ...edit, pm_after: e.target.value })} className={`${field} mt-1`}>{WAITS.map(([v, l]) => <option key={v} value={v}>{v === "0" || v === "off" ? l : `After ${l}`}</option>)}</select></label>
+                  <label className="block text-small">Top management<select aria-label="When to tell top management" value={edit.top_after} onChange={(e) => setEdit({ ...edit, top_after: e.target.value })} className={`${field} mt-1`}>{WAITS.map(([v, l]) => <option key={v} value={v}>{v === "0" || v === "off" ? l : `After ${l}`}</option>)}</select></label>
+                </div>
+                <p className="mt-1.5 text-caption text-fg-muted">Counted from when the rule fired. Nobody is chased if the task has moved on by then (for example it is no longer blocked, or it is finished).</p>
               </div>
               {formErr && <p role="alert" className="rounded-ctl border border-danger bg-danger-soft px-3 py-1.5 text-small text-danger">{formErr}</p>}
               <div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setEdit(null)}>Cancel</Button><Button loading={busy} disabled={edit.name.trim().length < 2 || (edit.action === "notify" && edit.user_ids.length === 0)} onClick={() => void save()}>Save rule</Button></div>

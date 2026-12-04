@@ -255,3 +255,18 @@ class AutomationRule(IdMixin, TimestampMixin, Base):
     run_count: Mapped[int] = mapped_column(Integer, default=0)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class RuleFollowup(IdMixin, TimestampMixin, Base):
+    """A rule fired on a task: the project manager and top management are told later (the waits are on the rule), while what fired it still holds."""
+
+    __tablename__ = "rule_followups"
+    rule_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("automation_rules.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    work_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("work_items.id", ondelete="CASCADE"), index=True)
+    fired_on: Mapped[date] = mapped_column(Date)
+    what: Mapped[str] = mapped_column(String(300))  # "changed from X to Blocked", for the message
+    state: Mapped[str | None] = mapped_column(String(100))  # the status it moved to, so we know it still holds
+    pm_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    top_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

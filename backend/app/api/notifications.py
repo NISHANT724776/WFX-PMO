@@ -127,8 +127,11 @@ def weekly_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(req
 
 @router.post("/delay-notices/run")
 def delay_notices_now(body: RunIn, db: Session = Depends(get_db), _: User = Depends(require_account_type("admin"))):
-    """The 3-day and 5-day delay notices. dry_run lists what would be sent."""
+    """The late-task notices (waits set per project) and the rules' follow-ups. dry_run lists what would be sent."""
+    from app.core.automation import run_rule_followups
+
     rep = send_delay_notices(db, body.as_of or date.today(), dry_run=body.dry_run)
+    rep["rule_followups"] = run_rule_followups(db, body.as_of or date.today(), dry_run=body.dry_run)["sent"]
     db.commit()
     return rep
 

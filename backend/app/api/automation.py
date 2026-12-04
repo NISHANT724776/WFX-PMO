@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.plan import project_or_404
 from app.core.audit import row_to_dict, write_audit
-from app.core.automation import ACTIONS, TRIGGERS
+from app.core.automation import ACTIONS, TRIGGERS, WAITS
 from app.core.deps import accessible_project_ids, get_db, require
 from app.models import AutomationRule, User
 
@@ -83,6 +83,11 @@ def _clean(db: Session, project_id: uuid.UUID, trigger: str, action: str, condit
         out["message"] = str(params.get("message") or "")[:500]
     elif action == "flag_risk":
         out["title"] = str(params.get("title") or "Needs attention")[:200]
+    for k in ("pm_after", "top_after"):  # tell the project manager / top management after this wait, while it still holds
+        v = str(params.get(k) or "off")
+        if v not in WAITS:
+            raise _bad(f"{k} must be one of " + ", ".join(WAITS))
+        out[k] = v
     return cond, out
 
 
