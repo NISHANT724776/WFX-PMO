@@ -175,6 +175,8 @@ def route_module_action(method: str, path: str) -> tuple[str | None, str | None]
         return "plan_columns", "configure"  # the plan's task-level columns
     if method == "PUT" and seg == "work-items" and len(rest) == 3 and rest[2] == "details":
         return "detail_columns", "configure"  # the columns of a task's detail grid
+    if (seg == "work-items" and len(rest) == 3 and rest[2] == "time") or seg == "time":
+        return None, None  # logging time: the people on the task may, without plan.edit (the route checks who)
     if method != "GET" and seg == "work-items" and len(rest) >= 4 and rest[2] == "details" and rest[3] == "rows":
         return "plan_details", "edit"  # the lines of a task's detailed view
     module = KIND_MODULE.get(rest[1]) if seg == "records" and len(rest) > 1 else SEGMENT_MODULE.get(seg)

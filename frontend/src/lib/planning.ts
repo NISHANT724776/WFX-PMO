@@ -12,7 +12,7 @@ export const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning
 export type Chip = { id: string; code: string; name: string; color_count?: number; size_count?: number };
 export type ProjectRow = {
   id: string; code: string; name: string; description?: string | null; status: ProjectStatus; customer_id: string; customer_name?: string; customer_code?: string;
-  owner_user_id?: string | null; owner_name?: string | null; start_date?: string | null; go_live_date?: string | null; days_to_go_live?: number | null; grace_days?: number;
+  owner_user_id?: string | null; owner_name?: string | null; start_date?: string | null; go_live_date?: string | null; days_to_go_live?: number | null; grace_days?: number; effort_budget_md?: number | null; hours_per_day?: number | null;
   calendar_id?: string | null; calendar_name?: string | null; primary_location_id?: string | null; version: number; needs_review?: boolean; review_notes?: string | null;
   product_chips: Chip[]; locations: { id: string; code: string; name: string; city: string | null; is_primary: boolean }[];
   departments?: { id: string; code: string; name: string }[];

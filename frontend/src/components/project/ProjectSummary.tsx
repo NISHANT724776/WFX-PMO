@@ -1,5 +1,6 @@
 "use client";
 
+import { EffortSummary } from "./EffortPanel";
 import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Flag, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -137,6 +138,7 @@ export default function ProjectSummary({ projectId, onTab, onHierarchy }: { proj
         <Tile icon={UserCheck} label="Waiting approval" value={s.approvals_waiting} tone="bg-peach-soft text-primary" />
         <Tile icon={FileText} label="Files" value={s.attachments.count} hint={size(s.attachments.bytes)} tone="bg-blue-soft text-primary" onClick={() => onTab("Files")} />
       </div>
+      <EffortSummary projectId={projectId} onOpen={() => onTab("Dashboard")} />
 
       <div className="grid gap-5 lg:grid-cols-5">
         <Card className="p-5 lg:col-span-3">

@@ -224,6 +224,17 @@ def send_log(db: Session, log: WeeklyLog, user: User, note: str | None) -> dict:
     lines.append("")
     for x in log.summary["closed"][:40]:
         lines.append(f"  - {x['project']} · {x['title']} (closed {x['closed_on']}{', on time' if x['on_time'] else (', late' if x['on_time'] is False else '')}){': ' + x['remarks'].splitlines()[-1] if x['remarks'] else ''}")
+    from app.core.effort import project_effort
+
+    eff_lines = []
+    for pr in db.scalars(select(Project).where(Project.customer_id == log.customer_id, Project.status.in_(OPEN)).order_by(Project.code)):
+        e = project_effort(db, pr, date.today(), detail=False)
+        t, k = e["totals"], e["kpis"]
+        if e["budget_md"] or e["logged"]:
+            used = f"{t['actual_md']:g} of {e['budget_md']:g} man-days used ({k['used_pct']}%)" if e["budget_md"] and k["used_pct"] is not None else f"{t['actual_md']:g} man-days spent"
+            eff_lines.append(f"  - {pr.code}: {used}, forecast {t['forecast_md']:g}" + (f" ({k['variance_pct']:+d}% against {'the budget' if e['budget_md'] else 'the plan'})" if k["variance_pct"] is not None else ""))
+    if eff_lines:
+        lines += ["", "Effort"] + eff_lines
     for p in log.summary["projects"]:
         if p["slipped_tasks"]:
             lines += ["", f"{p['project']}: slipped"] + [f"  - {s['title']} (due {s['due']})" for s in p["slipped_tasks"]]

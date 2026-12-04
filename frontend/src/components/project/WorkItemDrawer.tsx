@@ -11,7 +11,7 @@ import { useDirtyGuard, useUnsaved } from "@/components/Unsaved";
 import { Badge, Button, DateJourney, ErrorBox, Input, Label, Select } from "@/components/ui";
 import { api, qs, type Page, type Row } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { fmt, today, type Revision, type Status, type WorkItem, type WorkItemDetail } from "@/lib/plan";
+import { fmt, md, today, type Revision, type Status, type TaskEffort, type WorkItem, type WorkItemDetail } from "@/lib/plan";
 import { BodyPortal } from "@/components/ui/portal";
 
 type Flex = { definition_id: string; label: string; field_type: string; options: string[] | null; is_required: boolean; value: string | null };
@@ -67,6 +67,7 @@ export default function WorkItemDrawer({ projectId, itemId, phases, products, pr
             <EditForm d={d} projectId={projectId} phases={phases} products={products} statuses={statuses} canWrite={canWrite} onSaved={after} setError={setError} />
             <SubTasks d={d} projectId={projectId} canWrite={canWrite} onChanged={onChanged} onOpen={onOpen ? openOther : undefined} setError={setError} />
             <Assignees d={d} projectId={projectId} canWrite={canWrite} onChanged={onChanged} setError={setError} />
+            {d.kind !== "milestone" && <Effort d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />}
             <Revisions d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
             <Dependencies d={d} projectId={projectId} canWrite={canWrite} onChanged={after} setError={setError} />
             <LinkedRecords d={d} projectId={projectId} />
@@ -253,6 +254,80 @@ function Revisions({ d, projectId, canWrite, onChanged, setError }: { d: WorkIte
           </div>
         </form>
       )}
+    </section>
+  );
+}
+
+type TimeRow = { id: string; user_id: string; user_name: string | null; date: string; hours: number; note: string | null };
+type TimeRes = { items: TimeRow[]; effort: TaskEffort; hours_per_day: number; can_log: boolean; window: { from: string; to: string } };
+
+/** Effort of this task in man-days: the estimate, what is left, whether it counts, and the time people logged (with a quick Log time). */
+function Effort({ d, projectId, canWrite, onChanged, setError }: { d: WorkItemDetail; projectId: string; canWrite: boolean; onChanged: () => Promise<void>; setError: (m: string | null) => void }) {
+  const { me, can } = useAuth();
+  const [t, setT] = useState<TimeRes | null>(null);
+  const [date, setDate] = useState(today());
+  const [hours, setHours] = useState("");
+  const [note, setNote] = useState("");
+  const [planned, setPlanned] = useState(d.effort_planned_md != null ? String(d.effort_planned_md) : "");
+  const [left, setLeft] = useState(d.effort_remaining_md != null ? String(d.effort_remaining_md) : "");
+  const load = useCallback(() => api<TimeRes>(`/projects/${projectId}/work-items/${d.id}/time`).then(setT).catch(() => setT(null)), [projectId, d.id]);
+  useEffect(() => { void load(); }, [load, d.effort_planned_md, d.effort_remaining_md, d.status_category]);
+  useEffect(() => { setPlanned(d.effort_planned_md != null ? String(d.effort_planned_md) : ""); setLeft(d.effort_remaining_md != null ? String(d.effort_remaining_md) : ""); }, [d.effort_planned_md, d.effort_remaining_md]);
+  const e = t?.effort ?? d.effort;
+  const num = (s: string) => (s.trim() === "" ? null : Number(s));
+  async function saveEst() {
+    setError(null);
+    try { await api(`/projects/${projectId}/work-items/${d.id}`, { method: "PATCH", body: { effort_planned_md: num(planned), effort_remaining_md: num(left) } }); await onChanged(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not save the effort"); }
+  }
+  async function setCounts(v: boolean) {
+    setError(null);
+    try { await api(`/projects/${projectId}/work-items/${d.id}`, { method: "PATCH", body: { effort_counts: v ? 1 : 0 } }); await onChanged(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not change it"); }
+  }
+  async function log(ev: React.FormEvent) {
+    ev.preventDefault(); setError(null);
+    try { setT(await api<TimeRes>(`/projects/${projectId}/work-items/${d.id}/time`, { method: "POST", body: { date, hours: Number(hours), note: note.trim() || null } })); setHours(""); setNote(""); await onChanged(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not log the time"); }
+  }
+  async function remove(id: string) {
+    setError(null);
+    try { await api(`/projects/${projectId}/time/${id}`, { method: "DELETE" }); await load(); await onChanged(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not remove it"); }
+  }
+  const counts = e?.counts ?? true;
+  const stat = (label: string, v: string, hint?: string, tone?: string) => <div className="rounded-ctl bg-surface-2 px-2 py-1.5" title={hint}><div className="text-[11px] text-fg-muted">{label}</div><div className={`text-sm font-semibold tabular-nums ${tone ?? ""}`}>{v}</div></div>;
+  return (
+    <section className="mb-6">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-primary">Effort (man-days)</h3>
+        <label className="flex items-center gap-1.5 text-xs text-fg-muted"><input type="checkbox" disabled={!canWrite} checked={counts} onChange={(ev) => void setCounts(ev.target.checked)} />Counts for effort</label>
+      </div>
+      {!counts ? <p className="text-xs text-fg-muted">Left out of the project&rsquo;s effort (for example, work done by the customer). Tick &ldquo;Counts for effort&rdquo; to include it.</p> : <>
+        {e && <div className="mb-2 grid grid-cols-4 gap-1.5">
+          {stat("Planned", md(e.planned_md), "The estimate for this task")}
+          {stat("Spent", md(e.actual_md), `Logged time ÷ ${t?.hours_per_day ?? 8} hours`)}
+          {stat("Left", md(e.remaining_md), "The owner's estimate, or planned minus spent")}
+          {stat("Forecast", md(e.forecast_md), "Spent + left", e.has_estimate && e.forecast_md > e.planned_md * 1.15 ? "text-danger" : e.has_estimate && e.forecast_md > e.planned_md * 1.05 ? "text-warning" : undefined)}
+        </div>}
+        {canWrite && <div className="mb-3 grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+          <Label text="Planned (md)"><Input type="number" min={0} step={0.5} value={planned} onChange={(ev) => setPlanned(ev.target.value)} placeholder="e.g. 3" /></Label>
+          <Label text="Left (md)"><Input type="number" min={0} step={0.5} value={left} onChange={(ev) => setLeft(ev.target.value)} placeholder={e ? `${md(Math.max((e.planned_md || 0) - (e.actual_md || 0), 0))} by default` : ""} /></Label>
+          <Button variant="ghost" onClick={() => void saveEst()} disabled={planned === (d.effort_planned_md != null ? String(d.effort_planned_md) : "") && left === (d.effort_remaining_md != null ? String(d.effort_remaining_md) : "")}>Save</Button>
+        </div>}
+        {t?.can_log && <form onSubmit={log} className="mb-3 grid grid-cols-[auto_5rem_1fr_auto] items-end gap-2 rounded-ctl border border-line bg-surface-2 p-2">
+          <Label text="Day"><Input type="date" required min={t.window.from} max={t.window.to} value={date} onChange={(ev) => setDate(ev.target.value)} /></Label>
+          <Label text="Hours"><Input type="number" required min={0.25} max={24} step={0.25} value={hours} onChange={(ev) => setHours(ev.target.value)} /></Label>
+          <Label text="What was done (optional)"><Input maxLength={300} value={note} onChange={(ev) => setNote(ev.target.value)} /></Label>
+          <Button type="submit" disabled={!(Number(hours) > 0)}>Log time</Button>
+        </form>}
+        {t && t.items.length > 0 ? (
+          <ul className="max-h-48 divide-y divide-line overflow-auto text-xs">
+            {t.items.map((r) => <li key={r.id} className="flex items-center gap-2 py-1"><span className="w-20 shrink-0 tabular-nums text-fg-muted">{fmt(r.date)}</span><span className="w-28 shrink-0 truncate">{r.user_name}</span><span className="w-12 shrink-0 text-right font-medium tabular-nums">{r.hours} h</span><span className="min-w-0 flex-1 truncate text-fg-muted">{r.note}</span>
+              {(r.user_id === me?.id || can("plan:approve")) && <button type="button" onClick={() => void remove(r.id)} className="shrink-0 text-fg-subtle hover:text-danger" aria-label={`Remove ${r.hours} hours on ${r.date}`}>✕</button>}</li>)}
+          </ul>
+        ) : <p className="text-xs text-fg-muted">No time logged yet.{t?.can_log ? " Log it above, or week by week in My tasks → Timesheet." : ""}</p>}
+      </>}
     </section>
   );
 }

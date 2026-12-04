@@ -45,7 +45,16 @@ export type WorkItem = {
   is_critical_milestone?: boolean;
   blocked_by_late?: boolean;
   has_pending_revision?: boolean;
+  effort_planned_md?: number | null;
+  effort_remaining_md?: number | null;
+  effort_counts?: number | null; // 1 counts, 0 does not, null = by the rule (customer-side tasks do not)
+  effort?: TaskEffort;
 };
+
+/** A task's effort in man-days. actual comes from logged time; remaining is the owner's estimate or planned minus actual; earned = planned x % complete. */
+export type TaskEffort = { counts: boolean; planned_md: number; actual_md: number; remaining_md: number; forecast_md: number; earned_md: number; has_estimate: boolean };
+/** Man-days, shortly: 2.5 -> "2.5", 3 -> "3", null -> "–". */
+export const md = (v: number | null | undefined) => (v === null || v === undefined ? "–" : String(Math.round(v * 10) / 10));
 
 export type PlanLink = { id: string; predecessor_id: string; successor_id: string; type: string; lag_days: number; slack_days: number | null; violated: boolean; critical: boolean };
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import EffortPanel from "@/components/project/EffortPanel";
 import Dashboards from "@/components/dash/Dashboards";
 import FilesTab from "@/components/project/FilesTab";
 import ProjectSummary from "@/components/project/ProjectSummary";
@@ -165,6 +166,7 @@ export default function ProjectWorkspace() {
       {!hier && tabAllowed(tab, can, customer) && tab === "Summary" && <ProjectSummary projectId={id} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} onHierarchy={() => { if (unsaved.confirmLeave()) go({ hier: true }); }} />}
       {!hier && tab === "Files" && <FilesTab projectId={id} />}
       {!hier && tab === "Dashboard" && <Dashboards projectId={id} initialKind={initialKind} onTab={(t) => go({ tab: t as Tab })} products={scoped.length ? scoped : products} onChanged={loadKpi} />}
+      {!hier && tab === "Dashboard" && !customer && <div className="mt-5"><EffortPanel projectId={id} /></div>}
       {!hier && tab === "Plan" && <PlanSection projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} initialSub={planSub} onTab={(t) => { if (unsaved.confirmLeave()) go({ tab: t as Tab }); }} />}
       {!hier && tab === "Delivery" && <DeliveryTab projectId={id} onChanged={loadKpi} initialKind={sub} />}
       {!hier && tab === "Pending" && <PendingTab projectId={id} products={scoped.length ? scoped : products} onChanged={loadKpi} />}

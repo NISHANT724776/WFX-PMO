@@ -12,6 +12,7 @@ import type { WorkItem } from "@/lib/plan";
 import { HealthPill, LIGHT, type Insight, type Portfolio } from "./parts";
 import PortfolioGantt from "./PortfolioGantt";
 import PortfolioKpis, { type Periods } from "./PortfolioKpis";
+import PortfolioEffort from "./PortfolioEffort";
 import KpiBoard from "./KpiBoard";
 
 type P = Insight & { products?: { id: string; name: string }[]; people?: { id: string; name: string }[] };
@@ -72,9 +73,9 @@ export default function HomeDashboard() {
   const [customer, setCustomer] = useState("");
   const [light, setLight] = useState("");
   const [group, setGroup] = useState<GroupBy>("customer");
-  type Tab = "kpis" | "projects";
+  type Tab = "kpis" | "projects" | "effort";
   const [tab, setTabState] = useState<Tab>("kpis");
-  useEffect(() => { try { const v = new URLSearchParams(window.location.search).get("tab") ?? localStorage.getItem("wfx.dash.tab"); if (v === "kpis" || v === "projects") setTabState(v); } catch { /* only a convenience */ } }, []);
+  useEffect(() => { try { const v = new URLSearchParams(window.location.search).get("tab") ?? localStorage.getItem("wfx.dash.tab"); if (v === "kpis" || v === "projects" || v === "effort") setTabState(v); } catch { /* only a convenience */ } }, []);
   const setTab = (v: Tab) => { setTabState(v); try { localStorage.setItem("wfx.dash.tab", v); } catch { /* ignore */ } };
   type View = "projects" | "gantt" | "workload";
   const [view, setViewState] = useState<View>("projects");
@@ -107,7 +108,6 @@ export default function HomeDashboard() {
 
   const shownIds = groups.flatMap((g) => g.items.map((p) => p.project.id)).filter((id, i, a) => a.indexOf(id) === i);
   const workKey = shownIds.join(",");
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- runs every render before the early returns below
   useEffect(() => {
     if (!data || work?.key === workKey) return; // every view uses the tasks: the key figures on top, and the workload
     let live = true;
@@ -130,17 +130,17 @@ export default function HomeDashboard() {
   return (
     <div className="space-y-5">
       <div role="tablist" aria-label="Dashboard" className="inline-flex rounded-ctl border border-line bg-surface-2 p-1">
-        {([["kpis", "KPIs"], ["projects", "Projects"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("rounded-md px-5 py-1.5 text-small font-medium transition-colors", tab === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{l}</button>)}
+        {([["kpis", "KPIs"], ["projects", "Projects"], ["effort", "Effort"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("rounded-md px-5 py-1.5 text-small font-medium transition-colors", tab === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{l}</button>)}
       </div>
       <div className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface-2/60 p-3">
         <label className="text-xs font-medium text-fg-muted">Customer
           <select value={customer} onChange={(e) => setCustomer(e.target.value)} className="mt-1 block h-9 min-w-48 rounded-ctl border border-line bg-surface px-2 text-sm text-fg outline-none focus:border-brand">
             <option value="">All customers</option>{data.filters.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></label>
-        <div className="text-xs font-medium text-fg-muted">Group by
+        {tab !== "effort" && <div className="text-xs font-medium text-fg-muted">Group by
           <div className="mt-1 inline-flex rounded-ctl border border-line bg-surface p-0.5" role="tablist" aria-label="Group by">
             {GROUPS.map((g) => <button key={g.key} type="button" role="tab" aria-selected={group === g.key} onClick={() => pickGroup(g.key)} title={`Level ${g.level}`} className={cn("rounded-md px-3 py-1 text-sm transition-colors", group === g.key ? "bg-brand font-medium text-brand-on" : "text-fg-muted hover:text-fg")}>{g.label}</button>)}
-          </div></div>
+          </div></div>}
         {tab === "projects" && <div className="text-xs font-medium text-fg-muted">View
           <div className="mt-1 inline-flex rounded-ctl border border-line bg-surface p-0.5" role="tablist" aria-label="View">
             {([["projects", "Projects"], ["gantt", "Gantt"], ["workload", "Workload"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn("rounded-md px-3 py-1 text-sm transition-colors", view === k ? "bg-brand font-medium text-brand-on" : "text-fg-muted hover:text-fg")}>{l}</button>)}
@@ -151,7 +151,8 @@ export default function HomeDashboard() {
         </div>}
       </div>
 
-      {tab === "kpis" ? <KpiBoard customer={customer} extra={groups.length > 0 ? (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} periods={work.periods} asOf={data.as_of} group={group} customer={customer} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />) : undefined} />
+      {tab === "effort" ? <PortfolioEffort projectIds={shownIds} customer={customer} />
+      : tab === "kpis" ? <KpiBoard customer={customer} extra={groups.length > 0 ? (!work || work.key !== workKey ? <Skeleton className="h-28" /> : <PortfolioKpis projects={(data.projects as P[]).filter((p) => shownIds.includes(p.project.id))} items={work.items} where={work.where} periods={work.periods} asOf={data.as_of} group={group} customer={customer} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} />) : undefined} />
       : groups.length === 0 ? <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-fg-muted">No project matches.</p>
         : view === "gantt" ? <PortfolioGantt groups={groups} asOf={data.as_of} />
         : view === "workload" ? (!work || work.key !== workKey ? <Skeleton className="h-64" /> : <div><p className="mb-2 text-small text-fg-muted">Open work of every person across the {shownIds.length} project{shownIds.length === 1 ? "" : "s"} shown, week by week. Click a cell for the tasks; each one says which project it belongs to.</p><Workload items={work.items} asOf={data.as_of} onOpen={(id) => router.push(`/projects/${work.where[id]}?tab=Plan&task=${id}`)} /></div>)

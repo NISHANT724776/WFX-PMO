@@ -14,6 +14,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { api } from "@/lib/api";
 import CloseTaskDialog from "@/components/project/CloseTaskDialog";
 import AdhocTasks from "./AdhocTasks";
+import Timesheet from "./Timesheet";
 import { DecideBar, type Approval } from "@/components/project/ApprovalsPanel";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/plan";
@@ -79,9 +80,9 @@ function CalendarLink() {
 /** Everything that is mine, across every project, grouped by when it is due. Click a task to open it in its plan. */
 export default function MyTasks() {
   const [addingAdhoc, setAddingAdhoc] = useState(false);
-  type Tab = "individual" | "project";
+  type Tab = "individual" | "project" | "timesheet";
   const [tab, setTabState] = useState<Tab>("individual");
-  useEffect(() => { try { const v = localStorage.getItem("wfx.mytasks.tab"); if (v === "individual" || v === "project") setTabState(v); } catch { /* only a convenience */ } }, []);
+  useEffect(() => { try { const v = localStorage.getItem("wfx.mytasks.tab"); if (v === "individual" || v === "project" || v === "timesheet") setTabState(v); } catch { /* only a convenience */ } }, []);
   const setTab = (v: Tab) => { setTabState(v); try { localStorage.setItem("wfx.mytasks.tab", v); } catch { /* ignore */ } };
   const router = useRouter();
   const [res, setRes] = useState<Res | null>(null);
@@ -176,16 +177,16 @@ export default function MyTasks() {
     shown.forEach((i) => get(i.project).tasks.push(i));
     myLines.forEach((r) => get(r.project).lines.push(r));
     return [...m.values()].sort((a, b) => a.code.localeCompare(b.code));
-  }, [shown, myLines]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, myLines]);
 
   if (err) return <ErrorState description={err} onRetry={() => setTick((n) => n + 1)} />;
 
   return (
     <PageContainer title="My tasks" description="Everything that is yours, across every project, in the order it needs you." breadcrumbs={[{ label: "My tasks" }]} actions={<><Button onClick={() => { setTab("individual"); setAddingAdhoc(true); }}><Plus className="size-4" aria-hidden="true" />Add task</Button><CalendarLink /></>}>
       <div role="tablist" aria-label="My tasks" className="mb-5 inline-flex rounded-ctl border border-line bg-surface-2 p-1">
-        {([["individual", "Individual tasks"], ["project", "Project tasks"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("rounded-md px-4 py-1.5 text-small font-medium transition-colors", tab === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{l}</button>)}
+        {([["individual", "Individual tasks"], ["project", "Project tasks"], ["timesheet", "Timesheet"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("rounded-md px-4 py-1.5 text-small font-medium transition-colors", tab === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{l}</button>)}
       </div>
-      {tab === "individual" ? <AdhocTasks adding={addingAdhoc} setAdding={setAddingAdhoc} /> : !res ? (
+      {tab === "individual" ? <AdhocTasks adding={addingAdhoc} setAdding={setAddingAdhoc} /> : tab === "timesheet" ? <Timesheet /> : !res ? (
         <div className="space-y-3" role="status" aria-label="Loading your tasks"><div className="grid gap-3 sm:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div><Skeleton className="h-64" /></div>
       ) : (
         <div className="space-y-5">

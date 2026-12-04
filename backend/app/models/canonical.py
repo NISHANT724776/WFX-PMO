@@ -4,7 +4,7 @@ from datetime import date
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column
 
 from app.db.base import Base, IdMixin, TimestampMixin, utcnow
@@ -69,6 +69,9 @@ class WorkItem(LifecycleMixin, ImportedMixin, IdMixin, TimestampMixin, Base):
     kind: Mapped[str] = mapped_column(String(12), default="task", server_default="task")  # task | milestone
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("work_items.id", ondelete="SET NULL"), index=True)
     percent_complete: Mapped[int | None] = mapped_column(Integer)  # what the owner reports for THIS task (0-100); dashboards still count status
+    effort_planned_md: Mapped[float | None] = mapped_column(Float)  # planned effort in man-days
+    effort_remaining_md: Mapped[float | None] = mapped_column(Float)  # the owner's estimate of what is left; empty = planned minus logged
+    effort_counts: Mapped[int | None] = mapped_column(Integer)  # 1 / 0 to force; empty = counts unless the task is on the customer's side
     # latest APPROVED revision (planned_* above stay the immutable baseline)
     revised_start: Mapped[date | None] = mapped_column(Date)
     revised_finish: Mapped[date | None] = mapped_column(Date)

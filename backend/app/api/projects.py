@@ -84,6 +84,8 @@ class ProjectIn(BaseModel):
     milestone_template_id: Optional[uuid.UUID] = None  # start the plan from this template's milestones
     team_user_ids: list[uuid.UUID] = Field(default=[], max_length=200)  # the project team; each person gets access to the new project
     escalation: Optional[list[MatrixStep]] = None  # the escalation matrix drawn on the form; left out = built from the owner and team
+    effort_budget_md: Optional[float] = Field(None, ge=0, le=1_000_000)  # man-days sold
+    hours_per_day: Optional[float] = Field(None, gt=0, le=24)  # empty = the app default
 
     _norm_status = field_validator("status", mode="before")(_status)
 
@@ -106,6 +108,8 @@ class ProjectPatch(BaseModel):
     status: Optional[Status] = None
     current_stage: Optional[str] = Field(None, max_length=200)
     code: Optional[str] = None  # accepted only so that a change can be refused with a clear message
+    effort_budget_md: Optional[float] = Field(None, ge=0, le=1_000_000)
+    hours_per_day: Optional[float] = Field(None, gt=0, le=24)
 
     _norm_status = field_validator("status", mode="before")(_status)
 
@@ -157,7 +161,7 @@ def _out(db: Session, p: Project, user: User, brief: bool = False) -> dict:
         "customer_id": str(p.customer_id), "customer_name": cust.name if cust else None, "customer_code": cust.code if cust else None,
         "owner_user_id": str(p.manager_id) if p.manager_id else None, "manager_id": str(p.manager_id) if p.manager_id else None, "owner_name": owner.full_name if owner else None,
         "start_date": p.start_date.isoformat() if p.start_date else None, "go_live_date": p.target_go_live.isoformat() if p.target_go_live else None,
-        "target_go_live": p.target_go_live.isoformat() if p.target_go_live else None, "grace_days": p.delay_grace_days, "delay_grace_days": p.delay_grace_days,
+        "target_go_live": p.target_go_live.isoformat() if p.target_go_live else None, "grace_days": p.delay_grace_days, "delay_grace_days": p.delay_grace_days, "effort_budget_md": p.effort_budget_md, "hours_per_day": p.hours_per_day,
         "days_to_go_live": (p.target_go_live - date.today()).days if p.target_go_live else None,
         "calendar_id": str(p.calendar_id) if p.calendar_id else None, "calendar_name": cal.name if cal else None,
         "primary_location_id": str(p.primary_location_id) if p.primary_location_id else None, "current_stage": p.current_stage,
@@ -367,7 +371,7 @@ def create_project(body: ProjectIn, db: Session = Depends(get_db), user: User = 
     if db.scalar(select(Project.id).where(Project.code == code)):
         raise HTTPException(status.HTTP_409_CONFLICT, f"Project code {code} already exists")
     p = Project(code=code, name=body.name.strip(), description=body.description, customer_id=body.customer_id, manager_id=owner_id, start_date=body.start_date,
-                target_go_live=body.go_live_date, delay_grace_days=body.grace_days, calendar_id=cal_id, primary_location_id=body.primary_location_id, status=body.status,
+                target_go_live=body.go_live_date, delay_grace_days=body.grace_days, calendar_id=cal_id, primary_location_id=body.primary_location_id, status=body.status, effort_budget_md=body.effort_budget_md, hours_per_day=body.hours_per_day,
                 created_by=user.id, current_stage=None)
     db.add(p)
     db.flush()
@@ -426,6 +430,9 @@ def update_project(project_id: uuid.UUID, body: ProjectPatch, db: Session = Depe
         d["owner_user_id"], d["start_date"], d["go_live_date"], d["grace_days"], d["calendar_id"], d["primary_location_id"])
     if "current_stage" in data and data["current_stage"] != p.current_stage:
         p.current_stage = data["current_stage"]
+    for k in ("effort_budget_md", "hours_per_day"):
+        if k in data:
+            setattr(p, k, data[k])
     _set_children(db, p, d["product_ids"], d["location_ids"])
     _set_departments(db, p, d["department_ids"])
     _ensure_membership(db, ctx["owner"], p.id)

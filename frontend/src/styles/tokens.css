@@ -12,6 +12,7 @@
 
 :root,
 .light {
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; /* chart series (validated categorical slots 1-3) */
   color-scheme: light;
 
   /* ---- "crisp" palette: deep navy ink, white cards on a cool grey page, slate accents; status colours are muted ---- */
@@ -82,6 +83,7 @@
 
 .dark {
   color-scheme: dark;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; /* chart series, stepped for the dark surface */
 
   --accent: #7f9bc4;
   --brand: #3b5583;          /* white text on it: 7:1 */

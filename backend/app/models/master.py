@@ -1,7 +1,7 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, IdMixin, TimestampMixin
@@ -134,6 +134,11 @@ class Project(IdMixin, TimestampMixin, Base):
     # how late a task is before the owner and project manager are told, and before top management is told: 1..6 (working days), 1w, 2w, 1m or off
     notice_pm_after: Mapped[str] = mapped_column(String(4), default="3", server_default="3")
     notice_top_after: Mapped[str] = mapped_column(String(4), default="5", server_default="5")
+    # effort: man-days sold, the length of a man-day (empty = the app default), and the baseline taken from the plan
+    effort_budget_md: Mapped[float | None] = mapped_column(Float)
+    hours_per_day: Mapped[float | None] = mapped_column(Float)
+    effort_baseline_md: Mapped[float | None] = mapped_column(Float)
+    effort_baseline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     current_stage: Mapped[str | None] = mapped_column(String(200))
     # phase 7: owner is manager_id, go-live is target_go_live and grace is delay_grace_days (now counted in WORKING days); the names are kept for older code
     calendar_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("calendars.id"), index=True)

@@ -7,7 +7,7 @@ import { AvatarGroup } from "@/components/ui/display";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/navigation";
 import type { Row } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { type Status, type WorkItem } from "@/lib/plan";
+import { md, type Status, type WorkItem } from "@/lib/plan";
 
 export type Member = { id: string; full_name: string; designation?: string | null; level?: string | null; assignable: boolean; placed?: boolean };
 export type Loc = { id: string; name: string };
@@ -28,10 +28,10 @@ export type ExtraCol = { key: string; label: string; type: "text" | "number" | "
 export type Place = { depth: number; guides: boolean[]; last: boolean };
 export type Dnd = { start: (id: string) => void; over: (id: string) => void; drop: (id: string) => void; end: () => void };
 
-export const COLS = ["Product", "Owner", "Responsible", "Notification user", "Location", "Mode", "Planned", "Revised", "Actual", "Status", "Remarks", "Attachments", "Assigned"] as const;
-const W: Record<string, string> = { Product: "", Owner: "", Responsible: "", "Notification user": "", Location: "", Mode: "", Planned: "", Revised: "", Actual: "", Status: "", Remarks: "", Attachments: "", Assigned: "" };
+export const COLS = ["Product", "Owner", "Responsible", "Notification user", "Location", "Mode", "Planned", "Revised", "Actual", "Status", "Remarks", "Attachments", "Assigned", "Effort md", "Spent md", "Left md", "Forecast md"] as const;
+const W: Record<string, string> = { Product: "", Owner: "", Responsible: "", "Notification user": "", Location: "", Mode: "", Planned: "", Revised: "", Actual: "", Status: "", Remarks: "", Attachments: "", Assigned: "", "Effort md": "", "Spent md": "", "Left md": "", "Forecast md": "" };
 /** Exact column widths (px). The table is fixed-layout, so a header, a milestone summary and a task cell always line up, and every column fits without guessing. */
-export const PX: Record<string, number> = { Product: 60, Owner: 76, Responsible: 120, "Notification user": 116, Location: 112, Mode: 60, Planned: 160, Revised: 124, Actual: 144, Status: 118, Remarks: 190, Attachments: 96, Assigned: 60 };
+export const PX: Record<string, number> = { Product: 60, Owner: 76, Responsible: 120, "Notification user": 116, Location: 112, Mode: 60, Planned: 160, Revised: 124, Actual: 144, Status: 118, Remarks: 190, Attachments: 96, Assigned: 60, "Effort md": 96, "Spent md": 72, "Left md": 72, "Forecast md": 84 };
 export const TASK_PX = 400;
 export const tableMin = (cols: readonly string[], extra = 0) => TASK_PX + 44 + extra * 140 + cols.reduce((n, c) => n + (PX[c] ?? 100), 0);
 /** 10 Apr 26: short enough for a date range to sit in one column. */
@@ -92,6 +92,13 @@ function DateCell({ value, disabled, label, onSave }: { value: string | null; di
   const [edit, setEdit] = useState(false);
   if (disabled || !edit) return <button type="button" disabled={disabled} aria-label={`${label}: ${value ? short(value) : "not set"}`} onClick={() => setEdit(true)} className={cn("rounded-md px-1 py-0.5 text-xs tabular-nums transition-colors", !disabled && "hover:bg-surface-2")}>{value ? short(value) : <span className="text-fg-subtle">—</span>}</button>;
   return <input autoFocus type="date" aria-label={label} defaultValue={value ?? ""} onBlur={(e) => { setEdit(false); const v = e.target.value || null; if (v !== value) onSave(v); }} onKeyDown={(e) => { if (e.key === "Escape") setEdit(false); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className="h-7 w-[7.4rem] rounded-md border border-brand bg-surface px-1 text-xs outline-none" />;
+}
+
+/** A man-days value edited in place: click, type, Enter or leave the cell to save; empty clears it. */
+function NumCell({ value, disabled, label, placeholder, onSave }: { value: number | null | undefined; disabled?: boolean; label: string; placeholder?: string; onSave: (v: number | null) => void }) {
+  const [edit, setEdit] = useState(false);
+  if (disabled || !edit) return <button type="button" disabled={disabled} aria-label={`${label}: ${value ?? "not set"}`} onClick={() => setEdit(true)} className={cn("rounded-md px-1 py-0.5 text-xs tabular-nums transition-colors", !disabled && "hover:bg-surface-2")}>{value != null ? md(value) : <span className="text-fg-subtle">{placeholder ?? "—"}</span>}</button>;
+  return <input autoFocus type="number" min={0} step={0.5} aria-label={label} defaultValue={value ?? ""} onBlur={(e) => { setEdit(false); const raw = e.target.value.trim(); const v = raw === "" ? null : Math.max(0, Number(raw)); if (v !== (value ?? null) && (v === null || Number.isFinite(v))) onSave(v); }} onKeyDown={(e) => { if (e.key === "Escape") setEdit(false); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className="h-7 w-16 rounded-md border border-brand bg-surface px-1 text-xs outline-none" />;
 }
 
 const DateRange = ({ a, b }: { a: string | null; b: string | null }) => (a || b ? <span className="px-1 text-xs tabular-nums">{short(a)} → {short(b)}</span> : <span className="px-1 text-xs text-fg-subtle">—</span>);
@@ -176,6 +183,12 @@ function TaskRowImpl({ w, place, ctx, opt, subCount, collapsed, onToggle, menuOp
   Status: <td key="Status" className={W.Status}><span className="flex items-center gap-1.5"><span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", w.is_closed ? "bg-success" : w.is_overdue ? "bg-danger" : w.status_category === "in_progress" ? "bg-brand" : w.status_category === "blocked" ? "bg-warning" : "bg-line-strong")} /><SelectCell label="Status" value={statusCode} options={opt.statuses} disabled={!edit || opt.statuses.length === 0} placeholder={w.status_raw ?? "—"} onChange={(v) => v && patch({ status: v })} /></span></td>,
   Remarks: <td key="Remarks" className={W.Remarks}><RemarksCell label={`Remarks of ${w.title}`} value={w.remarks} disabled={!edit} onSave={(v) => ctx.patch(w.id, { remarks: v })} /></td>,
   Attachments: <td key="Attachments" className={W.Attachments}><button type="button" onClick={() => ctx.openAttach(w.id)} title={w.attachment_count ? `${w.attachment_count} file${w.attachment_count === 1 ? "" : "s"}: open, view or download` : edit ? "Attach a file" : "No files"} aria-label={`${w.attachment_count ?? 0} attachments of ${w.title}`} className={cn("inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-glow", w.attachment_count ? "font-medium text-primary" : "text-fg-subtle")}><Paperclip className="size-3.5" aria-hidden="true" />{w.attachment_count ? w.attachment_count : edit ? "+" : "–"}</button></td>,
+  "Effort md": <td key="Effort md" className={cn(W["Effort md"], "whitespace-nowrap")}>{w.kind === "milestone" ? <span className="px-1 text-xs text-fg-subtle">—</span> : <span className="flex items-center gap-0.5">
+        <button type="button" disabled={!edit} onClick={() => patch({ effort_counts: w.effort?.counts ? 0 : 1 })} title={w.effort?.counts ? "Counts for effort. Click to leave it out (for example, work done by the customer)." : "Left out of effort. Click to count it."} aria-label={w.effort?.counts ? "Counts for effort" : "Left out of effort"} aria-pressed={!!w.effort?.counts} className={cn("grid size-5 shrink-0 place-items-center rounded text-[10px] font-semibold transition-colors", w.effort?.counts ? "bg-brand-soft text-brand-fg" : "bg-surface-3 text-fg-subtle line-through", edit && "hover:ring-1 hover:ring-brand")}>md</button>
+        {w.effort?.counts ? <NumCell label={`Planned effort of ${w.title}, man-days`} value={w.effort_planned_md} disabled={!edit} placeholder={edit ? "+ est." : "—"} onSave={(v) => patch({ effort_planned_md: v })} /> : <span className="px-1 text-xs text-fg-subtle">off</span>}</span>}</td>,
+  "Spent md": <td key="Spent md" className={W["Spent md"]}>{w.effort?.counts ? <button type="button" onClick={() => ctx.openTask(w.id)} title="Time logged on this task. Open the task to log time." className="rounded-md px-1 py-0.5 text-xs tabular-nums transition-colors hover:bg-surface-2">{w.effort.actual_md ? md(w.effort.actual_md) : <span className="text-fg-subtle">0</span>}</button> : <span className="px-1 text-xs text-fg-subtle">—</span>}</td>,
+  "Left md": <td key="Left md" className={W["Left md"]}>{w.effort?.counts && !w.is_closed ? <NumCell label={`Effort left on ${w.title}, man-days`} value={w.effort_remaining_md ?? null} disabled={!edit} placeholder={md(w.effort.remaining_md)} onSave={(v) => patch({ effort_remaining_md: v })} /> : <span className="px-1 text-xs text-fg-subtle">{w.effort?.counts ? "0" : "—"}</span>}</td>,
+  "Forecast md": <td key="Forecast md" className={W["Forecast md"]}>{w.effort?.counts && w.effort.has_estimate ? <span title="Spent + left" className={cn("px-1 text-xs font-medium tabular-nums", w.effort.forecast_md > w.effort.planned_md * 1.15 ? "text-danger" : w.effort.forecast_md > w.effort.planned_md * 1.05 ? "text-warning" : "text-fg")}>{md(w.effort.forecast_md)}</span> : <span className="px-1 text-xs text-fg-subtle">—</span>}</td>,
   Assigned: <td key="Assigned" className={W.Assigned}><button type="button" onClick={() => ctx.openAssign(w.id)} aria-label="Who is assigned" title={people.map((p) => p.name).join(", ") || "Assign"} className="flex h-7 items-center rounded-md px-1 transition-colors hover:bg-surface-2">{people.length ? <AvatarGroup people={people} max={3} size="sm" /> : <span className="text-xs text-fg-subtle">—</span>}</button></td>,
   };
 
@@ -281,6 +294,10 @@ export function DraftRow({ ctx, opt, phaseId, parentId, afterId, place, onSaved,
   Remarks: <td key="Remarks" className={cn(W.Remarks, "px-1 text-xs text-fg-subtle")}>after saving</td>,
   Attachments: <td key="Attachments" className={cn(W.Attachments, "px-1 text-xs text-fg-subtle")}>after saving</td>,
   Assigned: <td key="Assigned" className={W.Assigned} />,
+  "Effort md": <td key="Effort md" className={cn(W["Effort md"], "px-1 text-xs text-fg-subtle")}>after saving</td>,
+  "Spent md": <td key="Spent md" className={W["Spent md"]} />,
+  "Left md": <td key="Left md" className={W["Left md"]} />,
+  "Forecast md": <td key="Forecast md" className={W["Forecast md"]} />,
   };
   return (
     <tr className="wfx-draft border-b border-brand/40 bg-brand-soft/30">
@@ -348,7 +365,8 @@ export function flatten(items: WorkItem[], counts: Map<string, number>, collapse
 
 
 /* ------------------------------------------------------------------------------------------------ milestones (the group rows) */
-export type MStat = { n: number; done: number; late: number; owner: string; ps: string | null; pf: string | null; rs: string | null; rf: string | null; as: string | null; af: string | null; status: string };
+export type MStat = { n: number; done: number; late: number; owner: string; ps: string | null; pf: string | null; rs: string | null; rf: string | null; as: string | null; af: string | null; status: string;
+  effort: { planned: number; actual: number; remaining: number; forecast: number; counted: number } };
 const lo = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).sort()[0] ?? null;
 const hi = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).sort().slice(-1)[0] ?? null;
 
@@ -364,6 +382,7 @@ export function summarise(items: WorkItem[]): MStat {
     rs: lo(items.map((i) => i.revised_start)), rf: hi(items.map((i) => i.revised_finish)),
     as: lo(items.map((i) => i.actual_start)), af: n && done === n ? hi(items.map((i) => i.actual_finish)) : null,
     status: n === 0 ? "No tasks" : done === n ? "Done" : started ? "In progress" : "Not started",
+    effort: items.reduce((a, i) => (i.effort?.counts ? { planned: a.planned + i.effort.planned_md, actual: a.actual + i.effort.actual_md, remaining: a.remaining + i.effort.remaining_md, forecast: a.forecast + i.effort.forecast_md, counted: a.counted + 1 } : a), { planned: 0, actual: 0, remaining: 0, forecast: 0, counted: 0 }),
   };
 }
 
@@ -380,6 +399,11 @@ export function MilestoneRow({ id, name, shut, stat, ctx, onToggle, acts, menuOp
     Actual: <DateRange a={stat.as} b={stat.af} />,
     Status: <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", stat.status === "Done" ? "bg-success-soft text-success" : stat.status === "In progress" ? "bg-brand-soft text-brand-fg" : "bg-surface-3 text-fg-muted")}>{stat.status}{stat.status === "In progress" ? ` ${stat.done}/${stat.n}` : ""}</span>,
   } : {};
+  if (stat.effort?.counted) {  // a milestone always shows the effort of its tasks, open or closed
+    const e = stat.effort;
+    Object.assign(sum, { "Effort md": <span className="px-1 text-xs font-semibold tabular-nums" title="Planned effort of the tasks in this milestone">{md(e.planned)}</span>, "Spent md": <span className="px-1 text-xs font-semibold tabular-nums">{md(e.actual)}</span>,
+      "Left md": <span className="px-1 text-xs font-semibold tabular-nums">{md(e.remaining)}</span>, "Forecast md": <span className={cn("px-1 text-xs font-semibold tabular-nums", e.planned && e.forecast > e.planned * 1.15 ? "text-danger" : e.planned && e.forecast > e.planned * 1.05 ? "text-warning" : "")}>{md(e.forecast)}</span> });
+  }
   return (
     <tr className={cn("group border-y border-line bg-surface-2", isOver && "wfx-dragover")} onContextMenu={acts ? (e) => { e.preventDefault(); setMenu(key); } : undefined}
       onDragOver={dnd && id ? (e) => { e.preventDefault(); dnd.over(id); } : undefined} onDrop={dnd && id ? (e) => { e.preventDefault(); dnd.drop(id); } : undefined}>

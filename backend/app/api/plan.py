@@ -182,6 +182,11 @@ def enrich(db: Session, rows: list[WorkItem]) -> dict[uuid.UUID, dict]:
     for wid, n in db.execute(select(TaskDetailSheet.work_item_id, func.count(TaskDetailRow.id)).join(TaskDetailRow, TaskDetailRow.sheet_id == TaskDetailSheet.id)
                              .where(TaskDetailSheet.work_item_id.in_(ids)).group_by(TaskDetailSheet.work_item_id)).all():
         out[wid]["detail_rows"] = n
+    from app.core.effort import task_efforts
+
+    project = db.get(Project, rows[0].project_id)
+    for wid, e in task_efforts(db, project, rows).items():  # planned, actual (from logged time), remaining, forecast and earned man-days
+        out[wid]["effort"] = e
     return out
 
 
@@ -342,6 +347,9 @@ class WorkItemCreate(BaseModel):
     remarks: Optional[str] = None
     resource_allocation: Optional[str] = Field(None, max_length=100)
     dependencies_text: Optional[str] = None
+    effort_planned_md: Optional[float] = Field(None, ge=0, le=100000)
+    effort_remaining_md: Optional[float] = Field(None, ge=0, le=100000)
+    effort_counts: Optional[int] = Field(None, ge=0, le=1)  # 1 counts, 0 does not, null = by the rule (customer-side tasks do not)
 
 
 def merge_extra(project: Project, old: dict | None, new: dict) -> dict:
@@ -452,6 +460,9 @@ class WorkItemPatch(BaseModel):
     remarks: Optional[str] = None
     resource_allocation: Optional[str] = Field(None, max_length=100)
     dependencies_text: Optional[str] = None
+    effort_planned_md: Optional[float] = Field(None, ge=0, le=100000)
+    effort_remaining_md: Optional[float] = Field(None, ge=0, le=100000)
+    effort_counts: Optional[int] = Field(None, ge=0, le=1)  # 1 counts, 0 does not, null = by the rule (customer-side tasks do not)
     extra: Optional[dict[str, Any]] = None  # values of the project's own plan columns; merged, a null clears one
     model_config = {"extra": "forbid"}
 

@@ -234,6 +234,42 @@ function HistoryCard() {
 }
 
 // ------------------------------------------------------------------------------------------------ admin
+type EffortSettings = { hours_per_day: number; require_logging: boolean; log_back_days: number };
+/** App-wide effort settings: how long a man-day is, whether everyone must log time, and how far back they may log it. */
+function EffortSettingsCard() {
+  const toast = useToast();
+  const [saved, setSaved] = useState<EffortSettings | null>(null);
+  const [hours, setHours] = useState(""); const [req, setReq] = useState(false); const [back, setBack] = useState("");
+  const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const fill = (s: EffortSettings) => { setSaved(s); setHours(String(s.hours_per_day)); setReq(s.require_logging); setBack(String(s.log_back_days)); };
+  useEffect(() => { api<EffortSettings>("/settings/effort").then(fill).catch((e) => setErr(e instanceof ApiError ? e.message : "Could not load the effort settings.")); }, []);
+  const h = Number(hours), b = Number(back);
+  const hoursErr = hours === "" || !Number.isFinite(h) || h < 1 || h > 24 || (h * 2) % 1 !== 0 ? "Between 1 and 24 hours, in half-hours." : null;
+  const backErr = back === "" || !Number.isInteger(b) || b < 0 || b > 365 ? "A whole number of days from 0 to 365." : null;
+  const dirty = !!saved && (h !== saved.hours_per_day || req !== saved.require_logging || b !== saved.log_back_days);
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); if (hoursErr || backErr) return;
+    setBusy(true);
+    try { fill(await api<EffortSettings>("/settings/effort", { method: "PUT", body: { hours_per_day: h, require_logging: req, log_back_days: b } })); toast.success("Effort settings saved."); }
+    catch (e2) { toast.error(e2 instanceof ApiError ? e2.message : "Could not save the effort settings."); } finally { setBusy(false); }
+  }
+  return (
+    <Card>
+      <CardHeader><div><CardTitle>Effort and time logging</CardTitle><CardDescription>How effort is counted in man-days across every project. A project can use its own man-day length in Edit project.</CardDescription></div></CardHeader>
+      <CardContent>
+        {err ? <p role="alert" className="rounded-ctl border border-danger-line bg-danger-soft px-3 py-2 text-small text-danger">{err}</p> : !saved ? <p className="text-body text-fg-subtle">Loading…</p> : (
+          <form onSubmit={save} noValidate className="grid max-w-md gap-4">
+            <FormField label="Hours in a man-day" required error={hoursErr}><Input type="number" inputMode="decimal" min={1} max={24} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} /></FormField>
+            <Switch label="Require everyone to log their time" checked={req} onCheckedChange={setReq} />
+            <FormField label="How many days back people can log time" required error={backErr} helper="0 means today only."><Input type="number" inputMode="numeric" min={0} max={365} step={1} value={back} onChange={(e) => setBack(e.target.value)} /></FormField>
+            <div><Button type="submit" loading={busy} disabled={!dirty || !!hoursErr || !!backErr}>Save</Button></div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function AdminCard() {
   const toast = useToast();
   const [required, setRequired] = useState<boolean | null>(null);
@@ -260,6 +296,7 @@ function AdminCard() {
         <CardContent><Switch label="Require two-step verification for Admin accounts" checked={!!required} disabled={required === null} onCheckedChange={(v) => void toggle(v)} />
           <p className="mt-2 text-caption text-fg-subtle">An Admin without it can only reach this page until they set it up. Default is off.</p></CardContent>
       </Card>
+      <EffortSettingsCard />
       <Card>
         <CardHeader><div><CardTitle>All sign-in activity</CardTitle><CardDescription>Everyone, newest first. Failed attempts on unknown addresses are included.</CardDescription></div></CardHeader>
         <CardContent className="space-y-3">

@@ -21,7 +21,7 @@ from app.models.master import (  # noqa: F401
 from app.models.calendar import Calendar, CalendarHoliday, CalendarWeeklyOff  # noqa: F401
 from app.models.master_import import MasterImportBatch  # noqa: F401
 from app.models.governance import (  # noqa: F401
-    CustomerLocation, CustomerProduct, EscalationLevel, HierarchyLevel, HierarchyTeam, HierarchyTeamLevel, HierarchyTeamMember, MilestoneTemplate, WorkItemLocation, WorkItemPerson, UserPref, RegisterItem, CalendarFeed, TaskApproval, AutomationRule, RuleFollowup, TaskDetailSheet, TaskDetailRow, ViewDef, MilestoneTemplateItem, ProjectEscalation, ProjectStageHistory, RaciAssignment, WorkItemAssignee,
+    CustomerLocation, CustomerProduct, EscalationLevel, HierarchyLevel, HierarchyTeam, HierarchyTeamLevel, HierarchyTeamMember, MilestoneTemplate, WorkItemLocation, WorkItemPerson, UserPref, RegisterItem, CalendarFeed, TaskApproval, AutomationRule, RuleFollowup, TimeEntry, TaskDetailSheet, TaskDetailRow, ViewDef, MilestoneTemplateItem, ProjectEscalation, ProjectStageHistory, RaciAssignment, WorkItemAssignee,
 )
 from app.models.platform import AuditLog, CustomFieldDefinition, CustomFieldValue  # noqa: F401
 from app.models.imports import (  # noqa: F401

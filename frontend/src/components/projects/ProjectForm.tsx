@@ -20,8 +20,8 @@ import { spring } from "@/lib/motion";
 import type { CalendarSummary, Chip, OwnerOpt, ProjectRow } from "@/lib/planning";
 import { addDays, addWorkingDays, calFromPreview, countWorkingDays, diffDays, type DayType } from "@/lib/workdays";
 
-type Form = { name: string; description: string; customer_id: string; owner_user_id: string; product_ids: string[]; location_ids: string[]; department_ids: string[]; primary_location_id: string; start_date: string; go_live_date: string; grace_days: string; calendar_id: string; status: string };
-const BLANK: Form = { name: "", description: "", customer_id: "", owner_user_id: "", product_ids: [], location_ids: [], department_ids: [], primary_location_id: "", start_date: "", go_live_date: "", grace_days: "0", calendar_id: "", status: "DRAFT" };
+type Form = { name: string; description: string; customer_id: string; owner_user_id: string; product_ids: string[]; location_ids: string[]; department_ids: string[]; primary_location_id: string; start_date: string; go_live_date: string; grace_days: string; calendar_id: string; status: string; effort_budget_md: string; hours_per_day: string };
+const BLANK: Form = { name: "", description: "", customer_id: "", owner_user_id: "", product_ids: [], location_ids: [], department_ids: [], primary_location_id: "", start_date: "", go_live_date: "", grace_days: "0", calendar_id: "", status: "DRAFT", effort_budget_md: "", hours_per_day: "" };
 type Loc = { id: string; code: string; name: string; city: string | null; flag?: string; calendar_id?: string | null };
 type Tpl = { id: string; name: string; is_default: boolean; milestone_count: number };
 type Day = { date: string; type: DayType; name: string | null };
@@ -152,7 +152,8 @@ export default function ProjectForm({ projectId }: { projectId?: string }) {
         const p = await api<ProjectRow>(`/projects/${projectId}`);
         setProj(p);
         base = { name: p.name, description: p.description ?? "", customer_id: p.customer_id, owner_user_id: p.owner_user_id ?? "", product_ids: p.product_chips.map((x) => x.id), location_ids: p.locations.map((x) => x.id), department_ids: (p.departments ?? []).map((x) => x.id),
-          primary_location_id: p.primary_location_id ?? "", start_date: p.start_date ?? "", go_live_date: p.go_live_date ?? "", grace_days: String(p.grace_days ?? 0), calendar_id: p.calendar_id ?? base.calendar_id, status: p.status };
+          primary_location_id: p.primary_location_id ?? "", start_date: p.start_date ?? "", go_live_date: p.go_live_date ?? "", grace_days: String(p.grace_days ?? 0), calendar_id: p.calendar_id ?? base.calendar_id, status: p.status,
+          effort_budget_md: p.effort_budget_md != null ? String(p.effort_budget_md) : "", hours_per_day: p.hours_per_day != null ? String(p.hours_per_day) : "" };
         if (p.calendar_id && !active.some((x) => x.id === p.calendar_id)) { const all = k.items.find((x) => x.id === p.calendar_id); if (all) setCals([...active, all]); }
         if (p.owner_user_id && !o.items.some((x) => x.id === p.owner_user_id) && p.owner_name) setOwners([{ id: p.owner_user_id, full_name: `${p.owner_name} (not eligible)`, email: "", designation: null, account_type: "internal" }, ...o.items]);
       }
@@ -195,6 +196,8 @@ export default function ProjectForm({ projectId }: { projectId?: string }) {
     if (!/^\d+$/.test(f.grace_days.trim())) e.grace_days = "Grace days must be a whole number, 0 or more";
     if (f.primary_location_id && !f.location_ids.includes(f.primary_location_id)) e.primary_location_id = "The primary location must be one of the selected locations";
     if (!f.calendar_id) e.calendar_id = "Choose a calendar";
+    if (f.effort_budget_md.trim() && !(Number(f.effort_budget_md) >= 0)) e.effort_budget_md = "Enter the man-days as a number, 0 or more";
+    if (f.hours_per_day.trim() && !(Number(f.hours_per_day) > 0 && Number(f.hours_per_day) <= 24)) e.hours_per_day = "Hours in a man-day must be between 1 and 24";
     return e;
   }
   async function submit(ev: React.FormEvent) {
@@ -204,7 +207,7 @@ export default function ProjectForm({ projectId }: { projectId?: string }) {
     if (Object.keys(e).length) { requestAnimationFrame(() => first.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); return; }
     setBusy(true);
     const body = { name: f.name, description: f.description || null, customer_id: f.customer_id, owner_user_id: f.owner_user_id, product_ids: f.product_ids, location_ids: f.location_ids, department_ids: f.department_ids,
-      primary_location_id: f.primary_location_id || null, start_date: f.start_date, go_live_date: f.go_live_date, grace_days: Number(f.grace_days), calendar_id: f.calendar_id, ...(editing ? { status: f.status, version: proj?.version, ...(teamId ? { team_id: teamId } : {}) } : { team_user_ids: team, ...(teamId ? { team_id: teamId } : {}), ...(tplId ? { milestone_template_id: tplId } : {}), ...(esc ? { escalation: Object.entries(esc).map(([level_id, user_ids]) => ({ level_id, user_ids })) } : {}) }) };
+      primary_location_id: f.primary_location_id || null, start_date: f.start_date, go_live_date: f.go_live_date, grace_days: Number(f.grace_days), calendar_id: f.calendar_id, effort_budget_md: f.effort_budget_md.trim() ? Number(f.effort_budget_md) : null, hours_per_day: f.hours_per_day.trim() ? Number(f.hours_per_day) : null, ...(editing ? { status: f.status, version: proj?.version, ...(teamId ? { team_id: teamId } : {}) } : { team_user_ids: team, ...(teamId ? { team_id: teamId } : {}), ...(tplId ? { milestone_template_id: tplId } : {}), ...(esc ? { escalation: Object.entries(esc).map(([level_id, user_ids]) => ({ level_id, user_ids })) } : {}) }) };
     try {
       const r = editing ? await api<ProjectRow>(`/projects/${projectId}`, { method: "PATCH", body }) : await api<ProjectRow>("/projects", { method: "POST", body });
       setOrig(f);
@@ -295,6 +298,8 @@ export default function ProjectForm({ projectId }: { projectId?: string }) {
                 <FormField label="Calendar" required error={errs.calendar_id} helper={pickedCal?.calendar_id && pickedCal.calendar_id === f.calendar_id ? `Picked from ${pickedCal.name}. Plan dates skip its weekly offs and holidays.` : cal ? `Weekly offs: ${cal.weekly_offs.length ? cal.weekly_offs.map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d]).join(", ") : "none"}` : undefined}>
                   <Select value={f.calendar_id} onValueChange={(v) => { setCalPicked(true); set("calendar_id", v); }} placeholder="Choose a calendar" invalid={!!errs.calendar_id} options={cals.map((c) => ({ value: c.id, label: `${c.name}${c.is_default ? " (default)" : ""}` }))} />
                 </FormField>
+                <FormField label="Effort budget (man-days)" error={errs.effort_budget_md} helper="The man-days sold to the customer. Effort used and the forecast are measured against it."><Input inputMode="decimal" placeholder="e.g. 120" value={f.effort_budget_md} aria-invalid={!!errs.effort_budget_md || undefined} onChange={(e) => set("effort_budget_md", e.target.value.replace(/[^\d.]/g, ""))} /></FormField>
+                <FormField label="Hours in a man-day" error={errs.hours_per_day} helper="Leave empty to use the company default (usually 8)."><Input inputMode="decimal" placeholder="8" value={f.hours_per_day} aria-invalid={!!errs.hours_per_day || undefined} onChange={(e) => set("hours_per_day", e.target.value.replace(/[^\d.]/g, ""))} /></FormField>
               </div>
             </Section>
 
