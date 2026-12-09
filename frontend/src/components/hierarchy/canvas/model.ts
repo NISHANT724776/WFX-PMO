@@ -20,7 +20,8 @@ export type Box = {
 };
 export type Link = { key: string; source: string; target: string; kind: LinkKind; label: string; notes: string; style: EdgeStyle | null };
 export type Section = { key: string; kind: "section" | "note"; name: string; description: string; color: string | null; x: number; y: number; w: number; h: number; collapsed: boolean };
-export type Settings = { direction: Direction; snap: boolean; minimap: boolean; hierarchyEdge: EdgeStyle };
+/** autoArrange: the tree is laid out again after each box added, removed or moved in the hierarchy, so nobody has to place boxes by hand */
+export type Settings = { direction: Direction; snap: boolean; minimap: boolean; hierarchyEdge: EdgeStyle; autoArrange: boolean };
 export type Doc = { nodes: Box[]; links: Link[]; sections: Section[]; root: Pt; settings: Settings };
 
 export const ROOT = "root";
@@ -62,7 +63,7 @@ export const LINK_DEFAULT: Record<LinkKind, EdgeStyle> = {
   custom: { type: "curved", arrow: "none", dash: false, color: "#64748b", width: 1.5 },
 };
 export const HIERARCHY_DEFAULT: EdgeStyle = { type: "elbow", arrow: "none", dash: false, color: LINE, width: 1.5 };
-export const DEFAULT_SETTINGS: Settings = { direction: "DOWN", snap: false, minimap: true, hierarchyEdge: HIERARCHY_DEFAULT };
+export const DEFAULT_SETTINGS: Settings = { direction: "DOWN", snap: false, minimap: true, hierarchyEdge: HIERARCHY_DEFAULT, autoArrange: true };
 
 export const linkStyle = (l: Link): Required<Pick<EdgeStyle, "type" | "arrow" | "dash" | "color" | "width">> & EdgeStyle =>
   ({ ...LINK_DEFAULT[l.kind], labelPos: 0.5, ...(l.style ?? {}) }) as never;

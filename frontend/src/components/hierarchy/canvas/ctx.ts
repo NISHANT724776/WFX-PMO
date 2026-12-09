@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Box, Doc, EdgeStyle, NodeKind, Pt } from "./model";
+import type { PickPerson } from "./pickers";
 import type { Rect } from "./routing";
 
 export type Actions = {
@@ -17,12 +18,17 @@ export type Actions = {
   toFlow: (p: Pt) => Pt;
   /** an end of a connector dropped on another box */
   reconnect: (edgeId: string, end: "source" | "target", nodeId: string) => void;
+  /** people put under a box (null = the project) in one go; anyone already in the tree joins as a member instead of being copied */
+  addPeople: (parent: string | null, userIds: string[]) => void;
+  addMembership: (person: string, team: string) => void;
+  doneRenaming: () => void;
 };
 
 export type CanvasCtx = {
   doc: Doc; project: { name: string; code: string }; edit: boolean; names: Map<string, string>; teams: Map<string, string>; vertical: boolean; dragging: boolean;
   obstacles: (Rect & { key: string })[]; spot: Set<string> | null; path: Set<string>; zoom: number;
-  kidCount: Map<string, number>; memberCount: Map<string, number>; act: Actions; boxOf: (key: string) => Box | undefined;
+  kidCount: Map<string, number>; memberCount: Map<string, number>; act: Actions;
+  people: PickPerson[]; roles: Map<string, string>; fresh: string | null; boxOf: (key: string) => Box | undefined;
 };
 
 export const Ctx = createContext<CanvasCtx | null>(null);

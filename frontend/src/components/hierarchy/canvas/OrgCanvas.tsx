@@ -6,7 +6,7 @@ import {
   type Edge, type EdgeChange, type FinalConnectionState, type Node, type NodeChange, type OnConnect,
 } from "@xyflow/react";
 import {
-  ChevronDown, Expand, FileStack, Frame, Hand, History as HistoryIcon, LayoutDashboard, Map as MapIcon, Maximize, Minimize, Minus, MousePointer2, PanelRight, Plus, Redo2, Search, StickyNote, Undo2, X,
+  ChevronDown, CircleHelp, Expand, FileStack, Frame, Hand, History as HistoryIcon, LayoutDashboard, Map as MapIcon, Maximize, Minimize, Minus, MousePointer2, PanelRight, Plus, Redo2, Search, StickyNote, Undo2, UserPlus, X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -30,6 +30,7 @@ import {
 } from "./model";
 import { KIND_ICON, nodeTypes } from "./nodes";
 import Panel, { type Align, type PanelApi } from "./Panel";
+import { PeoplePicker } from "./pickers";
 
 type Status = "saved" | "dirty" | "saving" | "invalid" | "error" | "conflict";
 type Version = { id: string; created_at: string; by: string | null; label: string | null; auto: boolean; summary: { boxes: number; people: number; links: number; sections: number } | null };
@@ -77,6 +78,11 @@ function Canvas({ projectId }: { projectId: string }) {
   const [prevLayout, setPrevLayout] = useState<Doc | null>(null);
   const [recovery, setRecovery] = useState<{ doc: Doc; at: string } | null>(null);
   const [versions, setVersions] = useState(false);
+  const [fresh, setFresh] = useState<string | null>(null);
+  // fitting leaves room for the side panel and the toolbar, so nothing ends up hidden under them
+  const fitPad = useMemo(() => ({ top: "72px", bottom: "40px", left: "40px", right: panel ? "360px" : "40px" }) as const, [panel]);
+  const [initView, setInitView] = useState<{ x: number; y: number; zoom: number } | null | undefined>(undefined);
+  const [help, setHelp] = useState(false);
   const revision = useRef(0);
   const saved = useRef("");
   const flight = useRef(false);
@@ -108,20 +114,39 @@ function Canvas({ projectId }: { projectId: string }) {
         if (b && c.can_edit && b.revision === c.revision && b.body !== payload(d)) setRecovery({ doc: b.doc, at: b.at });
         else if (b) localStorage.removeItem(backupKey);
       } catch { /* a broken backup is ignored */ }
-      if (!keepView) requestAnimationFrame(() => (c.viewport ? rf.setViewport(c.viewport) : rf.fitView({ padding: 0.15, maxZoom: 1 })));
+      if (!keepView) setInitView(c.viewport ?? null); // the first view: where it was left, else everything fitted on screen
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not load the hierarchy"); }
-  }, [projectId, rf, toast, backupKey, syncHist]);
+  }, [projectId, toast, backupKey, syncHist]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { api<{ items: TreePerson[] }>("/my/adhoc/people").then((r) => setPeople(r.items)).catch(() => {}); }, []);
   useEffect(() => { api<{ items: MasterTeam[] }>("/hierarchy/teams").then((r) => setTeams(r.items)).catch(() => {}); }, []);
 
   // ------------------------------------------------------------------------------------------------ changing the doc (every change can be undone)
   const commit = useCallback((next: Doc, merge?: string) => { if (docRef.current) hist.current.push(docRef.current, merge); docRef.current = next; setDoc(next); syncHist(); }, [syncHist]);
+  /** A change to the tree (a box added, removed or moved in the hierarchy). With auto-arrange on, the boxes are laid out again right after, in the same undo step. */
+  const commitTree = useCallback((next: Doc, show?: string) => {
+    commit(next);
+    if (!next.settings.autoArrange) return;
+    void autoLayout(next, next.settings.direction).then((laid) => {
+      if (docRef.current !== next) return; // something else changed meanwhile: keep that
+      docRef.current = laid; setDoc(laid);
+      if (show) {
+        const b = laid.nodes.find((n) => n.key === show); const el = wrap.current;
+        if (b && el) {
+          const vp = rf.getViewport(), w = el.clientWidth, h = el.clientHeight;
+          const sx = b.x * vp.zoom + vp.x, sy = b.y * vp.zoom + vp.y;
+          if (sx < 40 || sy < 70 || sx + b.w * vp.zoom > w - 340 || sy + b.h * vp.zoom > h - 40) rf.setCenter(b.x + b.w / 2 + 150 / vp.zoom, b.y + b.h / 2, { zoom: vp.zoom, duration: 300 });
+        }
+      }
+    });
+  }, [commit, rf]);
   const change = useCallback((fn: (d: Doc) => Doc, merge?: string) => {
     const d = docRef.current; if (!d) return;
     try { commit(fn(d), merge); } catch (e) { toast.error(e instanceof Error ? e.message : "That change is not possible"); }
   }, [commit, toast]);
+  const undoRef = useRef<() => void>(() => {});
   const undo = useCallback(() => { const d = docRef.current; if (!d) return; const p = hist.current.undo(d); if (p) { docRef.current = p; setDoc(p); syncHist(); } }, [syncHist]);
+  useEffect(() => { undoRef.current = undo; }, [undo]);
   const redo = useCallback(() => { const d = docRef.current; if (!d) return; const p = hist.current.redo(d); if (p) { docRef.current = p; setDoc(p); syncHist(); } }, [syncHist]);
 
   // ------------------------------------------------------------------------------------------------ saving: automatic, a moment after the last change
@@ -161,7 +186,7 @@ function Canvas({ projectId }: { projectId: string }) {
   useDirtyGuard(edit && (status === "dirty" || status === "saving" || status === "invalid" || status === "error" || status === "conflict"));
   const vpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onMoveEnd = useCallback((_: unknown, vp: { x: number; y: number; zoom: number }) => {
-    viewport.current = vp;
+    viewport.current = vp; setInitView(vp); // full screen re-mounts the canvas: it opens where you were
     if (!edit) return;
     if (vpTimer.current) clearTimeout(vpTimer.current);
     vpTimer.current = setTimeout(() => { if (status === "saved") void save(); }, 5000);
@@ -170,6 +195,7 @@ function Canvas({ projectId }: { projectId: string }) {
   // ------------------------------------------------------------------------------------------------ what is drawn
   const hidden = useMemo(() => (doc ? hiddenSet(doc) : new Set<string>()), [doc]);
   const names = useMemo(() => { const m = new Map(people.map((p) => [p.id, p.name])); doc?.nodes.forEach((n) => n.user_id && n.user_name && !m.has(n.user_id) && m.set(n.user_id, n.user_name)); return m; }, [people, doc]);
+  const roles = useMemo(() => new Map(people.filter((p) => p.designation).map((p) => [p.id, p.designation!])), [people]);
   const teamNames = useMemo(() => new Map(teams.map((t) => [t.id, t.name])), [teams]);
   const q = query.trim().toLowerCase();
   const matches = useMemo(() => (doc && q ? doc.nodes.filter((n) => [title(n, names), n.subtitle, n.label, KIND_LABEL[n.kind], n.description].some((s) => s?.toLowerCase().includes(q))) : []), [doc, q, names]);
@@ -231,22 +257,53 @@ function Canvas({ projectId }: { projectId: string }) {
     const b = blank(kind, parent, pos, { label: kind === "person" ? "" : `New ${KIND_LABEL[kind].toLowerCase()}`, section: p?.section ?? null });
     let next: Doc = { ...d, nodes: [...d.nodes, b] };
     if (p?.collapsed) next = patchBox(next, p.key, { collapsed: false });
-    commit(next); setSel([b.key]); setEdge(null); setPanel(true);
-  }, [commit, place]);
+    commitTree(next, b.key); setSel([b.key]); setEdge(null);
+    if (kind !== "person") setFresh(b.key); else setPanel(true);
+  }, [commitTree, place]);
+  const addPeople = useCallback((parent: string | null, ids: string[]) => {
+    const d = docRef.current; if (!d || !ids.length) return;
+    const placed = new Map(d.nodes.filter((n) => n.user_id).map((n) => [n.user_id!, n.key]));
+    const pos = place(d, parent);
+    let next: Doc = d; let made = 0, linked = 0; let last: string | undefined;
+    ids.forEach((uid, i) => {
+      const who = people.find((x) => x.id === uid);
+      const at = placed.get(uid);
+      if (at) { // already in the tree: one person, one box, so they join this team as a member
+        if (!parent) return;
+        const r = addLink(next, at, parent, "membership");
+        if (!("error" in r)) { next = r.doc; linked++; }
+        return;
+      }
+      const b = blank("person", parent, { x: pos.x + i * (BOX_W + GAP_X), y: pos.y }, { user_id: uid, user_name: who?.name ?? null, user_status: "ACTIVE", section: parent ? d.nodes.find((n) => n.key === parent)?.section ?? null : null });
+      next = { ...next, nodes: [...next.nodes, b] }; made++; last = b.key;
+    });
+    if (parent && next.nodes.find((n) => n.key === parent)?.collapsed) next = patchBox(next, parent, { collapsed: false });
+    if (next === d) { toast.info("They are already in this team."); return; }
+    commitTree(next, last);
+    toast.success([made ? `${made} ${made === 1 ? "person" : "people"} added` : "", linked ? `${linked} linked as member${linked === 1 ? "" : "s"} (already elsewhere in the tree)` : ""].filter(Boolean).join(", ") + ".", { action: { label: "Undo", onClick: () => undoRef.current() } });
+  }, [commitTree, place, people, toast]);
+  const addMembership = useCallback((person: string, team: string) => {
+    const d = docRef.current; if (!d) return;
+    const r = addLink(d, person, team, "membership");
+    if ("error" in r) { toast.error(r.error); return; }
+    commit(r.doc);
+    const t = d.nodes.find((n) => n.key === team);
+    toast.success(`Also a member of ${t ? title(t, names) : "that team"} now.`);
+  }, [commit, names, toast]);
   const toFlow = useCallback((p: { x: number; y: number }) => rf.screenToFlowPosition(p), [rf]);
   const reparent = useCallback((child: string, parent: string | null) => {
     const d = docRef.current; if (!d) return;
-    try { commit(reparentDoc(d, child, parent)); } catch (e) { toast.error(e instanceof Error ? e.message : "Not possible"); }
-  }, [commit, toast]);
+    try { commitTree(reparentDoc(d, child, parent)); } catch (e) { toast.error(e instanceof Error ? e.message : "Not possible"); }
+  }, [commitTree, toast]);
   const doRemove = useCallback((keys: string[], mode: "branch" | "lift") => {
     const d = docRef.current; if (!d) return;
     const boxes = keys.filter((k) => d.nodes.some((n) => n.key === k));
     const secs = new Set(keys.filter((k) => d.sections.some((s) => s.key === k)));
     let next = removeBoxes(d, boxes, mode);
     if (secs.size) next = { ...next, sections: next.sections.filter((s) => !secs.has(s.key)), nodes: next.nodes.map((n) => (n.section && secs.has(n.section) ? { ...n, section: null } : n)) };
-    commit(next); setSel([]); setEdge(null); setDel(null);
+    commitTree(next); setSel([]); setEdge(null); setDel(null);
     toast.success(`${d.nodes.length - next.nodes.length ? `${d.nodes.length - next.nodes.length} box${d.nodes.length - next.nodes.length === 1 ? "" : "es"}` : "Removed"}${d.nodes.length - next.nodes.length ? " removed" : ""}.`, { action: { label: "Undo", onClick: undo } });
-  }, [commit, toast, undo]);
+  }, [commitTree, toast, undo]);
   const remove = useCallback((keys: string[]) => {
     const d = docRef.current; if (!d || !edit) return;
     const boxes = keys.filter((k) => d.nodes.some((n) => n.key === k));
@@ -257,9 +314,9 @@ function Canvas({ projectId }: { projectId: string }) {
     const d = docRef.current; if (!d) return;
     const key = id.slice(2);
     if (id.startsWith("l:")) commit({ ...d, links: d.links.filter((l) => l.key !== key) });
-    else commit(patchBox(d, key, { parent: null }));
+    else commitTree(patchBox(d, key, { parent: null }));
     setEdge(null);
-  }, [commit]);
+  }, [commit, commitTree]);
   const setEdgeStyle = useCallback((id: string, p: Partial<EdgeStyle>, merge?: string) => {
     const key = id.slice(2);
     change((d) => {
@@ -287,8 +344,8 @@ function Canvas({ projectId }: { projectId: string }) {
     const d = docRef.current; if (!d) return;
     setPrevLayout(d);
     commit(await autoLayout(d, dir));
-    setTimeout(() => rf.fitView({ padding: 0.15, duration: 400, maxZoom: 1 }), 60);
-  }, [commit, rf]);
+    setTimeout(() => rf.fitView({ padding: fitPad, duration: 400, maxZoom: 1 }), 60);
+  }, [commit, rf, fitPad]);
   const revertLayout = useCallback(() => {
     const d = docRef.current, p = prevLayout; if (!d || !p) return;
     const pos = new Map(p.nodes.map((n) => [n.key, n]));
@@ -339,11 +396,11 @@ function Canvas({ projectId }: { projectId: string }) {
     const nodes = take.map((n) => ({ ...n, key: map.get(n.key)!, parent: n.parent && map.has(n.parent) ? map.get(n.parent)! : n.parent && exists.has(n.parent) ? n.parent : null, x: n.x + 40, y: n.y + 40 }));
     const links = c.links.filter((l) => map.has(l.source) && map.has(l.target)).map((l) => ({ ...l, key: newKey("l"), source: map.get(l.source)!, target: map.get(l.target)! }));
     if (!nodes.length) { toast.info("Nothing to paste: a person can be in one box only. Link them as a member of another team instead."); return; }
-    commit({ ...d, nodes: [...d.nodes, ...nodes], links: [...d.links, ...links] });
+    commitTree({ ...d, nodes: [...d.nodes, ...nodes], links: [...d.links, ...links] });
     setSel(nodes.map((n) => n.key)); setEdge(null);
     clip.current = { nodes: nodes, links };
     if (skipped) toast.info(`${skipped} person box${skipped === 1 ? " was" : "es were"} not copied: one person, one box. Link them as a member instead.`);
-  }, [commit, toast]);
+  }, [commitTree, toast]);
   const duplicate = useCallback(() => { copy(); paste(); }, [copy, paste]);
   const reconnect = useCallback((id: string, end: "source" | "target", nodeId: string) => {
     const d = docRef.current; if (!d) return;
@@ -370,7 +427,8 @@ function Canvas({ projectId }: { projectId: string }) {
     tidy: async (key) => { const d = docRef.current; if (!d) return; setPrevLayout(d); commit(await tidyUp(d, key)); },
     remove, change, setEdgeStyle, toFlow, reconnect,
     select: (keys, e) => { setSel(keys); setEdge(e ?? null); },
-  }), [addBox, change, commit, remove, setEdgeStyle, toFlow, reconnect]);
+    addPeople, addMembership, doneRenaming: () => setFresh(null),
+  }), [addBox, change, commit, remove, setEdgeStyle, toFlow, reconnect, addPeople, addMembership]);
   const panelApi: PanelApi = useMemo(() => ({
     change, setEdgeStyle, remove, removeEdge, reparent, addLink: newLink, align, distribute, duplicate, focus,
     sectionFromSelection: () => addSection("section", selBoxes()), selectEdge: (id) => { setEdge(id); setSel([]); },
@@ -378,9 +436,9 @@ function Canvas({ projectId }: { projectId: string }) {
 
   const vertical = !doc || doc.settings.direction === "DOWN" || doc.settings.direction === "UP" || doc.settings.direction === "RADIAL";
   const ctx: CanvasCtx | null = useMemo(() => (doc && meta ? {
-    doc, project: meta.project, edit, names, teams: teamNames, vertical, dragging, obstacles, spot, path: pathSet, zoom, kidCount, memberCount, act: actions,
+    doc, project: meta.project, edit, names, teams: teamNames, vertical, dragging, obstacles, spot, path: pathSet, zoom, kidCount, memberCount, act: actions, people, roles, fresh,
     boxOf: (k: string) => doc.nodes.find((n) => n.key === k),
-  } : null), [doc, meta, edit, names, teamNames, vertical, dragging, obstacles, spot, pathSet, zoom, kidCount, memberCount, actions]);
+  } : null), [doc, meta, edit, names, teamNames, vertical, dragging, obstacles, spot, pathSet, zoom, kidCount, memberCount, actions, people, roles, fresh]);
 
   // ------------------------------------------------------------------------------------------------ React Flow events
   const dragStart = useRef<Doc | null>(null);
@@ -490,7 +548,7 @@ function Canvas({ projectId }: { projectId: string }) {
     if (mod && k === "f") return hit(() => searchRef.current?.focus());
     if (mod && k === "a") return hit(() => { const d = docRef.current; if (d) setSel(d.nodes.filter((n) => !hidden.has(n.key)).map((n) => n.key)); });
     if (e.key === "Escape") return hit(() => { setSel([]); setEdge(null); setFocusKey(null); setQuery(""); setPending(null); });
-    if (e.shiftKey && (e.key === "!" || e.code === "Digit1")) return hit(() => rf.fitView({ padding: 0.15, duration: 300, maxZoom: 1 }));
+    if (e.shiftKey && (e.key === "!" || e.code === "Digit1")) return hit(() => rf.fitView({ padding: fitPad, duration: 300, maxZoom: 1 }));
     if (e.shiftKey && (e.key === "@" || e.code === "Digit2")) return hit(() => rf.fitView({ nodes: sel.map((id) => ({ id })), padding: 0.3, duration: 300, maxZoom: 1.4 }));
     if (!edit) return;
     if (!mod && k === "v") return hit(() => setTool("select"));
@@ -501,10 +559,10 @@ function Canvas({ projectId }: { projectId: string }) {
     if (e.key === "Delete" || e.key === "Backspace") return hit(() => (edge ? removeEdge(edge) : remove(sel.filter((s) => s !== ROOT))));
     if (e.key === "Tab" && (one || sel[0] === ROOT)) return hit(() => actions.addChild(one ?? ROOT));
     if (e.key === "Enter" && one) return hit(() => actions.addSibling(one));
-  }, [sel, edge, edit, hidden, undo, redo, copy, paste, duplicate, remove, removeEdge, actions, rf]);
+  }, [sel, edge, edit, hidden, undo, redo, copy, paste, duplicate, remove, removeEdge, actions, rf, fitPad]);
 
   // eslint-disable-next-line react-hooks/refs -- the canvas actions read the doc ref only when they are called, never while drawing
-  if (!doc || !meta || !ctx) return <Skeleton className="h-[640px] w-full rounded-xl" />;
+  if (!doc || !meta || !ctx || initView === undefined) return <Skeleton className="h-[640px] w-full rounded-xl" />;
   const sb = status === "saved" ? { t: savedAt ? `Saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "All changes saved", c: "text-fg-muted" }
     : status === "saving" ? { t: "Saving…", c: "text-fg-muted" } : status === "dirty" ? { t: "Unsaved changes", c: "text-fg-muted" }
       : status === "invalid" ? { t: `Fix ${errors.length} problem${errors.length === 1 ? "" : "s"} to save`, c: "text-warning" } : status === "conflict" ? { t: "Changed elsewhere", c: "text-danger" } : { t: "Not saved", c: "text-danger" };
@@ -555,6 +613,7 @@ function Canvas({ projectId }: { projectId: string }) {
                   <DropdownMenuItem disabled={!oneBox || !kidCount.get(oneBox.key)} onSelect={() => oneBox && void actions.tidy(oneBox.key)}>Tidy up the selected branch</DropdownMenuItem>
                   <DropdownMenuItem disabled={!prevLayout} onSelect={revertLayout}>Put the boxes back where they were</DropdownMenuItem>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => change((d) => ({ ...d, settings: { ...d.settings, autoArrange: !d.settings.autoArrange } }))}>Arrange automatically after each change{doc.settings.autoArrange ? " ✓" : ""}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => change((d) => ({ ...d, settings: { ...d.settings, snap: !d.settings.snap } }))}>Snap to grid{doc.settings.snap ? " ✓" : ""}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -596,11 +655,12 @@ function Canvas({ projectId }: { projectId: string }) {
               <TB label="Zoom out" on={() => rf.zoomOut({ duration: 150 })}><Minus className="size-4" /></TB>
               <button type="button" className="h-8 min-w-12 rounded-lg px-1 text-[12px] font-medium tabular-nums hover:bg-surface-2" title="Zoom to 100%" onClick={() => rf.zoomTo(1, { duration: 200 })}>{Math.round(zoom * 100)}%</button>
               <TB label="Zoom in" on={() => rf.zoomIn({ duration: 150 })}><Plus className="size-4" /></TB>
-              <TB label="Fit everything (Shift+1)" on={() => rf.fitView({ padding: 0.15, duration: 300, maxZoom: 1 })}><Expand className="size-4" /></TB>
+              <TB label="Fit everything (Shift+1)" on={() => rf.fitView({ padding: fitPad, duration: 300, maxZoom: 1 })}><Expand className="size-4" /></TB>
               <TB label="Fit the selection (Shift+2)" on={() => rf.fitView({ nodes: sel.map((id) => ({ id })), padding: 0.3, duration: 300, maxZoom: 1.4 })} disabled={!sel.length}><Frame className="size-4" /></TB>
               <Sep />
               <TB label="Minimap" active={doc.settings.minimap} on={() => edit ? change((d) => ({ ...d, settings: { ...d.settings, minimap: !d.settings.minimap } })) : setDoc({ ...doc, settings: { ...doc.settings, minimap: !doc.settings.minimap } })}><MapIcon className="size-4" /></TB>
               <TB label="Version history" on={() => setVersions(true)}><HistoryIcon className="size-4" /></TB>
+              <TB label="How to use the canvas" active={help} on={() => setHelp((h) => !h)}><CircleHelp className="size-4" /></TB>
               <TB label="Properties panel" active={panel} on={() => setPanel((p) => !p)}><PanelRight className="size-4" /></TB>
               <TB label={full ? "Exit full screen" : "Full screen"} on={() => setFull((f) => !f)}>{full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}</TB>
             </div>
@@ -629,7 +689,7 @@ function Canvas({ projectId }: { projectId: string }) {
           deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={["Shift", "Meta", "Control"]} selectionMode={SelectionMode.Partial}
           panOnDrag={tool === "hand" ? true : [1, 2]} selectionOnDrag={tool === "select"} panActivationKeyCode="Space" zoomOnDoubleClick={false}
           nodesDraggable={edit && tool === "select"} nodesConnectable={edit} elementsSelectable={tool === "select"} elevateNodesOnSelect={false} elevateEdgesOnSelect
-          colorMode={dark ? "dark" : "light"} minZoom={0.08} maxZoom={2.5} onlyRenderVisibleElements={doc.nodes.length > 250} defaultViewport={{ x: 0, y: 0, zoom: 1 }}
+          colorMode={dark ? "dark" : "light"} minZoom={0.08} maxZoom={2.5} onlyRenderVisibleElements={doc.nodes.length > 250} defaultViewport={initView ?? { x: 0, y: 0, zoom: 1 }} fitView={!initView} fitViewOptions={{ padding: fitPad, maxZoom: 1 }}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} color="var(--color-line-strong)" />
           {doc.settings.minimap && (
@@ -646,10 +706,20 @@ function Canvas({ projectId }: { projectId: string }) {
         </ReactFlow>
 
         {doc.nodes.length === 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[5] mx-auto mt-16 max-w-sm text-center text-small text-fg-muted">
-            {edit ? "No branches yet. Use the + under the project, or Add → Department, to start the tree." : "No hierarchy yet."}
+          <div className="absolute left-1/2 top-[58%] z-[5] w-[360px] -translate-x-1/2 rounded-xl border border-line bg-elevated p-4 text-center shadow-lg">
+            {edit ? <>
+              <p className="font-semibold">Start the project&apos;s hierarchy</p>
+              <p className="mt-1 text-small text-fg-muted">Add the departments or teams first, then put people in them. You can also add people straight under the project.</p>
+              <div className="mt-3 flex justify-center gap-2">
+                <Button size="sm" onClick={() => addBox(null, "department")}><Plus className="size-4" />Add a department</Button>
+                <PeoplePicker people={people} placedIn={new Map()} linkedHere={new Set()} onAdd={(ids) => addPeople(null, ids)} align="center">
+                  <Button size="sm" variant="secondary"><UserPlus className="size-4" />Add people</Button>
+                </PeoplePicker>
+              </div>
+            </> : <p className="text-small text-fg-muted">No hierarchy yet.</p>}
           </div>
         )}
+        {help && <HelpCard onClose={() => setHelp(false)} />}
 
         {panel && <Panel doc={doc} edit={edit} sel={sel} edge={edge} people={people} teams={teams} names={names} issues={issues} api={panelApi} onClose={() => setPanel(false)} />}
 
@@ -666,6 +736,34 @@ function Canvas({ projectId }: { projectId: string }) {
     </Ctx.Provider>
   );
   return full ? <>{createPortal(view, document.body)}<div className="h-[calc(100dvh-210px)] min-h-[600px] rounded-xl border border-dashed border-line" /></> : view;
+}
+
+/** What can be done and how, in plain words, with the keyboard shortcuts. */
+function HelpCard({ onClose }: { onClose: () => void }) {
+  const rows: [string, string][] = [
+    ["Add a box under another", "Click the box, then Add sub-team (or press Tab)"],
+    ["Add a box beside it", "Press Enter on a selected box"],
+    ["Put people in a team", "Click the team, then Add people, tick several and Add"],
+    ["Same person in two teams", "Click the person, then Also in team"],
+    ["Rename", "Double-click the box, or edit Name on the right"],
+    ["Move a box under another", "Change Reports to on the right, or drag the line's top end"],
+    ["Link two boxes", "Drag from a dot on a box's edge onto the other box"],
+    ["Select several", "Drag on empty canvas, or Shift + click"],
+    ["Move around", "Hold Space and drag, or use the hand tool (H)"],
+    ["Zoom", "Mouse wheel, or Shift+1 to see everything"],
+    ["Undo / redo", "Ctrl+Z / Ctrl+Shift+Z"],
+    ["Find someone", "Ctrl+F, type, Enter"],
+  ];
+  return (
+    <div role="dialog" aria-label="How to use the canvas" className="absolute left-3 top-16 z-20 w-[380px] rounded-xl border border-line bg-elevated p-3 shadow-xl">
+      <div className="mb-2 flex items-center justify-between"><p className="font-semibold">How to use the canvas</p>
+        <button type="button" aria-label="Close" onClick={onClose} className="rounded p-1 text-fg-muted hover:bg-surface-2"><X className="size-4" /></button></div>
+      <dl className="divide-y divide-line text-[12px]">
+        {rows.map(([a, b]) => <div key={a} className="grid grid-cols-[140px_1fr] gap-2 py-1.5"><dt className="font-medium">{a}</dt><dd className="text-fg-muted">{b}</dd></div>)}
+      </dl>
+      <p className="mt-2 text-[11px] text-fg-subtle">Every change saves by itself. Version history keeps earlier states.</p>
+    </div>
+  );
 }
 
 const Sep = () => <span className="mx-0.5 h-5 w-px bg-line" aria-hidden="true" />;

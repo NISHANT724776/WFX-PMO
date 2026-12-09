@@ -1,11 +1,13 @@
 "use client";
 
 import { Handle, NodeResizer, NodeToolbar, Position, type NodeProps } from "@xyflow/react";
-import { BadgeCheck, Boxes, Building2, ChevronDown, ChevronRight, FolderKanban, GitBranchPlus, LayoutGrid, Link2, Plus, Trash2, User, Users, UsersRound } from "lucide-react";
+import { BadgeCheck, Boxes, Building2, ChevronDown, ChevronRight, FolderKanban, LayoutGrid, Link2, Palette, Plus, Trash2, User, UserPlus, Users, UsersRound } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useCanvas } from "./ctx";
-import { accent, initials, KIND_LABEL, type NodeKind, PALETTE, patchBox, patchSection, ROOT_H, ROOT_W, SECTION_HEAD, title } from "./model";
+import { above, accent, type Doc, initials, KIND_LABEL, type NodeKind, PALETTE, patchBox, patchSection, ROOT_H, ROOT_W, SECTION_HEAD, title } from "./model";
+import { PeoplePicker, TeamPicker } from "./pickers";
 
 export const KIND_ICON: Record<NodeKind, typeof User> = { department: Building2, team: Users, subteam: UsersRound, person: User, role: BadgeCheck, group: Boxes };
 const SIDES = [Position.Top, Position.Right, Position.Bottom, Position.Left] as const;
@@ -33,6 +35,41 @@ function InlineText({ value, onDone, className, placeholder }: { value: string; 
   );
 }
 
+/** Where each person already sits (the team above their box), and who is already in a given team (directly under it or linked as a member). */
+export function placement(doc: Doc, names: Map<string, string>, team: string | null) {
+  const byKey = new Map(doc.nodes.map((n) => [n.key, n]));
+  const placedIn = new Map<string, string>();
+  for (const n of doc.nodes) if (n.user_id) { const p = n.parent ? byKey.get(n.parent) : null; placedIn.set(n.user_id, p ? title(p, names) : "the tree"); }
+  const here = new Set<string>();
+  for (const n of doc.nodes) if (n.user_id && n.parent === team) here.add(n.user_id);
+  if (team) for (const l of doc.links) if (l.kind === "membership" && l.target === team) { const u = byKey.get(l.source)?.user_id; if (u) here.add(u); }
+  return { placedIn, here };
+}
+
+function ColourMenu({ value, onPick }: { value: string | null; onPick: (c: string | null) => void }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" title="Colour" aria-label="Colour" className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-muted hover:bg-surface-2 hover:text-fg">
+          <Palette className="size-4" />{value && <span className="size-2.5 rounded-full" style={{ background: value }} />}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="center" className="w-auto p-2">
+        <div className="flex items-center gap-1.5">
+          {PALETTE.map((p) => (
+            <button key={p} type="button" aria-label={`Colour ${p}`} onClick={() => onPick(p)} className={cn("size-6 rounded-full border border-black/10", value === p && "ring-2 ring-primary ring-offset-1")} style={{ background: p }} />
+          ))}
+          <button type="button" onClick={() => onPick(null)} className={cn("h-6 rounded-full border border-line px-2 text-[11px] font-medium", !value && "ring-2 ring-primary")}>Same as branch</button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const TextBtn = ({ children, className, ...p }: React.ComponentProps<"button">) => (
+  <button type="button" className={cn("flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[12px] font-medium text-fg hover:bg-surface-2", className)} {...p}>{children}</button>
+);
+
 export function RootNode({ selected }: NodeProps) {
   const { doc, edit, act, spot, project } = useCanvas();
   const name = project.name;
@@ -47,6 +84,12 @@ export function RootNode({ selected }: NodeProps) {
         <p className="truncate font-semibold">{name ?? "Project"}</p>
         <p className="text-[11px] text-white/70">{tops} branch{tops === 1 ? "" : "es"} · {people} {people === 1 ? "person" : "people"}</p>
       </div>
+      {edit && selected && (
+        <NodeToolbar position={Position.Top} offset={10} className="flex items-center gap-0.5 rounded-lg border border-line bg-elevated p-1 shadow-lg">
+          <TextBtn onClick={() => act.addChild("root")}><Plus className="size-4" />Add department</TextBtn>
+          <PeoplePickerFor parent={null}><TextBtn><UserPlus className="size-4" />Add people</TextBtn></PeoplePickerFor>
+        </NodeToolbar>
+      )}
       {edit && (
         <button type="button" title="Add a branch under the project" aria-label="Add a branch under the project" onClick={() => act.addChild("root")}
           className="nodrag absolute -bottom-10 left-1/2 grid size-6 -translate-x-1/2 place-items-center rounded-full border border-line bg-surface text-fg shadow hover:bg-primary hover:text-white">
@@ -62,7 +105,7 @@ export function BoxNode({ id, selected }: NodeProps) {
   const c = useCanvas();
   const { doc, edit, act, names, teams, spot, path, kidCount, memberCount } = c;
   const b = c.boxOf(id);
-  const [renaming, setRenaming] = useState(false);
+  const [renaming, setRenaming] = useState(c.fresh === id);
   if (!b) return null;
   const color = accent(doc, b);
   const Icon = KIND_ICON[b.kind] ?? Users;
@@ -70,7 +113,7 @@ export function BoxNode({ id, selected }: NodeProps) {
   const members = memberCount.get(b.key) ?? 0;
   const person = !!b.user_id;
   const name = title(b, names);
-  const sub = person ? b.label || b.subtitle || KIND_LABEL.person : b.subtitle || KIND_LABEL[b.kind];
+  const sub = person ? b.label || b.subtitle || c.roles.get(b.user_id!) || KIND_LABEL.person : b.subtitle || KIND_LABEL[b.kind];
   const inactive = person && b.user_status && b.user_status !== "ACTIVE";
   const single = selected && doc.nodes.length > 0;
   return (
@@ -78,15 +121,11 @@ export function BoxNode({ id, selected }: NodeProps) {
       {edit && <NodeResizer isVisible={selected} minWidth={160} minHeight={56} maxWidth={600} maxHeight={400} color="var(--color-primary)" handleClassName="!size-2 !rounded-sm" lineClassName="!border-primary/40" />}
       {edit && single && (
         <NodeToolbar position={Position.Top} offset={10} className="flex items-center gap-0.5 rounded-lg border border-line bg-elevated p-1 shadow-lg">
-          <ToolBtn label="Add a box under this one (Tab)" onClick={() => act.addChild(b.key)}><GitBranchPlus className="size-4" /></ToolBtn>
-          <ToolBtn label="Add a box beside this one (Enter)" onClick={() => act.addSibling(b.key)}><Plus className="size-4" /></ToolBtn>
-          <span className="mx-1 h-5 w-px bg-line" />
-          {PALETTE.map((p) => (
-            <button key={p} type="button" title="Colour" aria-label={`Colour ${p}`} onClick={() => act.setColor([b.key], p)}
-              className={cn("size-4 rounded-full border border-black/10", b.color === p && "ring-2 ring-primary ring-offset-1")} style={{ background: p }} />
-          ))}
-          <ToolBtn label="Use the branch colour" onClick={() => act.setColor([b.key], null)}><span className="text-[10px] font-semibold">Auto</span></ToolBtn>
-          <span className="mx-1 h-5 w-px bg-line" />
+          {!person && <PeoplePickerFor parent={b.key}><TextBtn title="Put people in this team"><UserPlus className="size-4" />Add people</TextBtn></PeoplePickerFor>}
+          {person && <TeamPickerFor box={b.key}><TextBtn title="This person also works in another team"><Link2 className="size-4" />Also in team</TextBtn></TeamPickerFor>}
+          <TextBtn title="Add a box under this one (Tab)" onClick={() => act.addChild(b.key)}><Plus className="size-4" />{person ? "Add under" : "Add sub-team"}</TextBtn>
+          <span className="mx-0.5 h-5 w-px bg-line" />
+          <ColourMenu value={b.color} onPick={(p) => act.setColor([b.key], p)} />
           {kids > 0 && <ToolBtn label={b.collapsed ? "Show the boxes under it" : "Hide the boxes under it"} onClick={() => act.toggleCollapse(b.key)}>{b.collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}</ToolBtn>}
           {kids > 0 && <ToolBtn label="Tidy up this branch" onClick={() => act.tidy(b.key)}><LayoutGrid className="size-4" /></ToolBtn>}
           <ToolBtn label="Delete (Del)" danger onClick={() => act.remove([b.key])}><Trash2 className="size-4" /></ToolBtn>
@@ -111,7 +150,7 @@ export function BoxNode({ id, selected }: NodeProps) {
         )}
         <div className="min-w-0 flex-1">
           {renaming ? (
-            <InlineText value={b.label} placeholder={person ? "Role, e.g. Team lead" : "Name"} onDone={(v) => { setRenaming(false); if (v !== b.label) act.change((d) => patchBox(d, b.key, { label: v })); }} className="text-small" />
+            <InlineText value={b.label} placeholder={person ? "Role, e.g. Team lead" : "Name"} onDone={(v) => { setRenaming(false); act.doneRenaming(); if (v !== b.label) act.change((d) => patchBox(d, b.key, { label: v })); }} className="text-small" />
           ) : (
             <p className="truncate text-small font-semibold text-fg" title={name}>{name}</p>
           )}
@@ -133,10 +172,33 @@ export function BoxNode({ id, selected }: NodeProps) {
             {b.collapsed ? `+${kids}` : <ChevronDown className="size-3" />}
           </button>
         )}
+        {edit && !renaming && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); act.addChild(b.key); }} title="Add a box under this one" aria-label="Add a box under this one"
+            className={cn("nodrag absolute grid size-5 place-items-center rounded-full border border-line bg-surface text-fg-muted opacity-0 shadow-sm transition-opacity hover:bg-primary hover:text-white group-hover:opacity-100",
+              c.vertical ? "-bottom-2.5 left-[calc(50%+16px)]" : "-right-2.5 top-[calc(50%+16px)]")}>
+            <Plus className="size-3" />
+          </button>
+        )}
         <Handles show={edit} />
       </div>
     </>
   );
+}
+
+function PeoplePickerFor({ parent, children }: { parent: string | null; children: React.ReactNode }) {
+  const { doc, names, people, act } = useCanvas();
+  const { placedIn, here } = placement(doc, names, parent);
+  return <PeoplePicker people={people} placedIn={placedIn} linkedHere={parent ? here : new Set()} onAdd={(ids) => act.addPeople(parent, ids)}>{children}</PeoplePicker>;
+}
+
+function TeamPickerFor({ box, children }: { box: string; children: React.ReactNode }) {
+  const { doc, names, act } = useCanvas();
+  const b = doc.nodes.find((n) => n.key === box)!;
+  const linked = new Set(doc.links.filter((l) => l.kind === "membership" && l.source === box).map((l) => l.target));
+  const teams = doc.nodes.filter((n) => !n.user_id && n.key !== b.parent && !linked.has(n.key)).map((n) => ({
+    key: n.key, name: title(n, names), path: above(doc, n.key).reverse().map((k) => title(doc.nodes.find((x) => x.key === k)!, names)).join(" › "),
+  }));
+  return <TeamPicker teams={teams} onPick={(t) => act.addMembership(box, t)}>{children}</TeamPicker>;
 }
 
 function ToolBtn({ label, onClick, children, danger }: { label: string; onClick: () => void; children: React.ReactNode; danger?: boolean }) {

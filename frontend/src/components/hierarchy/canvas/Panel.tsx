@@ -33,6 +33,17 @@ const LINK_KINDS = Object.keys(LINK_LABEL) as LinkKind[];
 const Label = ({ children }: { children: React.ReactNode }) => <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{children}</p>;
 const Field = ({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) => <div className={cn("space-y-1", className)}><Label>{label}</Label>{children}</div>;
 const small = "h-8 text-small";
+/** Settings most people never need, folded away so the panel stays short. */
+function More({ label = "More options", children }: { label?: string; children: React.ReactNode }) {
+  return (
+    <details className="group rounded-md border border-line">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-2.5 py-2 text-small font-medium text-fg-muted hover:text-fg">
+        {label}<span className="text-[11px] transition-transform group-open:rotate-90" aria-hidden="true">›</span>
+      </summary>
+      <div className="space-y-4 border-t border-line p-2.5">{children}</div>
+    </details>
+  );
+}
 
 function Swatches({ value, onChange, auto = "Auto" }: { value: string | null | undefined; onChange: (c: string | null) => void; auto?: string }) {
   return (
@@ -120,9 +131,6 @@ function BoxPanel({ doc, k, edit, api, people, teams, names }: { doc: Doc; k: st
         <span>Project</span>
         {crumbs.map((c) => <span key={c} className="contents"><span aria-hidden="true">›</span><button type="button" className="hover:text-primary hover:underline" onClick={() => api.focus(c)}>{title(doc.nodes.find((n) => n.key === c)!, names)}</button></span>)}
       </nav>
-      <Field label="Type">
-        <Select className={small} value={b.kind} disabled={ro} aria-label="Box type" onValueChange={(v) => set({ kind: v as typeof b.kind })} options={KIND_ORDER.map((x) => ({ value: x, label: KIND_LABEL[x] }))} />
-      </Field>
       {b.kind === "person" || b.user_id ? (
         <Field label="Person">
           <Combobox className={small} value={b.user_id ?? ""} disabled={ro} placeholder="Pick a person" searchPlaceholder="Search people…"
@@ -134,30 +142,12 @@ function BoxPanel({ doc, k, edit, api, people, teams, names }: { doc: Doc; k: st
       <Field label={b.user_id ? "Role on the project" : "Name"}>
         <Input className={small} value={b.label} disabled={ro} placeholder={b.user_id ? "e.g. Team lead" : "e.g. Finance"} onChange={(e) => set({ label: e.target.value }, "label")} />
       </Field>
-      <Field label="Subtitle"><Input className={small} value={b.subtitle} disabled={ro} placeholder="A short line under the name" onChange={(e) => set({ subtitle: e.target.value }, "subtitle")} /></Field>
-      <Field label="Description"><Textarea rows={2} value={b.description} disabled={ro} onChange={(e) => set({ description: e.target.value }, "desc")} /></Field>
-      <Field label="Colour"><Swatches value={b.color} onChange={(c) => edit && set({ color: c })} auto="Branch" /></Field>
+      <Field label="Type">
+        <Select className={small} value={b.kind} disabled={ro} aria-label="Box type" onValueChange={(v) => set({ kind: v as typeof b.kind })} options={KIND_ORDER.map((x) => ({ value: x, label: KIND_LABEL[x] }))} />
+      </Field>
       <Field label="Reports to (hierarchy)">
         <Select className={small} value={b.parent ?? "__root"} disabled={ro} aria-label="Reports to" onValueChange={(v) => api.reparent(k, v === "__root" ? null : v)} options={parents} />
-        <p className="text-[11px] text-fg-subtle">Changing this moves the box in the hierarchy: escalation, access and management follow it. Moving a box on the canvas never does.</p>
-      </Field>
-      {!b.user_id && (
-        <Field label="Team from the Hierarchy master">
-          <Select className={small} value={b.team ?? "__none"} disabled={ro} aria-label="Master team" onValueChange={(v) => set({ team: v === "__none" ? null : v })}
-            options={[{ value: "__none", label: "None" }, ...teams.map((t) => ({ value: t.id, label: t.customer ? `${t.name} · ${t.customer}` : t.name }))]} />
-        </Field>
-      )}
-      <Field label="Details">
-        <div className="space-y-1.5">
-          {b.meta.map((m, i) => (
-            <div key={i} className="flex gap-1">
-              <Input className={cn(small, "w-24")} value={m.k} disabled={ro} placeholder="Field" aria-label="Field name" onChange={(e) => set({ meta: b.meta.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)) }, `mk${i}`)} />
-              <Input className={small} value={m.v} disabled={ro} placeholder="Value" aria-label="Field value" onChange={(e) => set({ meta: b.meta.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)) }, `mv${i}`)} />
-              {edit && <button type="button" aria-label="Remove field" className="px-1 text-fg-subtle hover:text-danger" onClick={() => set({ meta: b.meta.filter((_, j) => j !== i) })}><X className="size-3.5" /></button>}
-            </div>
-          ))}
-          {edit && <Button size="sm" variant="ghost" onClick={() => set({ meta: [...b.meta, { k: "", v: "" }] })}><Plus className="size-3.5" />Add a field</Button>}
-        </div>
+        <p className="text-[11px] text-fg-subtle">Late work escalates up this line. Dragging a box around the canvas does not change it.</p>
       </Field>
       <Field label={`Relationships (${rels.length})`}>
         <ul className="space-y-1">
@@ -184,7 +174,30 @@ function BoxPanel({ doc, k, edit, api, people, teams, names }: { doc: Doc; k: st
         )}
       </Field>
       <p className="text-[11px] text-fg-muted">{under} box{under === 1 ? "" : "es"} under it.</p>
+      <More>
+      <Field label="Subtitle"><Input className={small} value={b.subtitle} disabled={ro} placeholder="A short line under the name" onChange={(e) => set({ subtitle: e.target.value }, "subtitle")} /></Field>
+      <Field label="Description"><Textarea rows={2} value={b.description} disabled={ro} onChange={(e) => set({ description: e.target.value }, "desc")} /></Field>
+      <Field label="Colour"><Swatches value={b.color} onChange={(c) => edit && set({ color: c })} auto="Branch" /></Field>
+      {!b.user_id && (
+        <Field label="Team from the Hierarchy master">
+          <Select className={small} value={b.team ?? "__none"} disabled={ro} aria-label="Master team" onValueChange={(v) => set({ team: v === "__none" ? null : v })}
+            options={[{ value: "__none", label: "None" }, ...teams.map((t) => ({ value: t.id, label: t.customer ? `${t.name} · ${t.customer}` : t.name }))]} />
+        </Field>
+      )}
+      <Field label="Details">
+        <div className="space-y-1.5">
+          {b.meta.map((m, i) => (
+            <div key={i} className="flex gap-1">
+              <Input className={cn(small, "w-24")} value={m.k} disabled={ro} placeholder="Field" aria-label="Field name" onChange={(e) => set({ meta: b.meta.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)) }, `mk${i}`)} />
+              <Input className={small} value={m.v} disabled={ro} placeholder="Value" aria-label="Field value" onChange={(e) => set({ meta: b.meta.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)) }, `mv${i}`)} />
+              {edit && <button type="button" aria-label="Remove field" className="px-1 text-fg-subtle hover:text-danger" onClick={() => set({ meta: b.meta.filter((_, j) => j !== i) })}><X className="size-3.5" /></button>}
+            </div>
+          ))}
+          {edit && <Button size="sm" variant="ghost" onClick={() => set({ meta: [...b.meta, { k: "", v: "" }] })}><Plus className="size-3.5" />Add a field</Button>}
+        </div>
+      </Field>
       {edit && b.parent !== null && <Button size="sm" variant="secondary" onClick={() => api.selectEdge(treeEdgeId(k))}>Style the line from its parent</Button>}
+      </More>
       {edit && <Button size="sm" variant="danger" onClick={() => api.remove([k])}><Trash2 className="size-3.5" />Delete box</Button>}
     </>
   );
@@ -204,7 +217,7 @@ function EdgePanel({ doc, id, edit, api, names }: { doc: Doc; id: string; edit: 
         <p className="text-[11px] text-fg-muted">This line is the hierarchy: escalation, access and management follow it. Change who it reports to from the box, or drag this line&apos;s top end onto another box.</p>
         {edit && <>
           <Field label="Label"><Input className={small} value={st.label ?? ""} placeholder="Optional" onChange={(e) => api.setEdgeStyle(id, { label: e.target.value || undefined }, "label")} /></Field>
-          <StyleFields st={st} defaults={{ ...doc.settings.hierarchyEdge }} set={(p, m) => api.setEdgeStyle(id, p, m)} />
+          <More label="Line style"><StyleFields st={st} defaults={{ ...doc.settings.hierarchyEdge }} set={(p, m) => api.setEdgeStyle(id, p, m)} /></More>
           <Button size="sm" variant="ghost" onClick={() => api.change((d) => patchBox(d, key, { edge: null }))}>Use the canvas default style</Button>
           {b.parent && <Button size="sm" variant="secondary" onClick={() => api.removeEdge(id)}><Unlink className="size-3.5" />Detach: move to the top level</Button>}
         </>}
@@ -228,7 +241,7 @@ function EdgePanel({ doc, id, edit, api, names }: { doc: Doc; id: string; edit: 
       <Field label="Label"><Input className={small} value={l.label} disabled={!edit} onChange={(e) => set({ label: e.target.value }, "label")} /></Field>
       <Field label="Notes"><Textarea rows={2} value={l.notes} disabled={!edit} onChange={(e) => set({ notes: e.target.value }, "notes")} /></Field>
       {edit && <>
-        <StyleFields st={st} defaults={LINK_DEFAULT[l.kind]} set={(p, m) => api.setEdgeStyle(id, p, m)} />
+        <More label="Line style"><StyleFields st={st} defaults={LINK_DEFAULT[l.kind]} set={(p, m) => api.setEdgeStyle(id, p, m)} /></More>
         <div className="flex flex-wrap gap-2">
           {l.kind !== "membership" && <Button size="sm" variant="secondary" onClick={() => set({ source: l.target, target: l.source })}><ArrowLeftRight className="size-3.5" />Swap direction</Button>}
           <Button size="sm" variant="ghost" onClick={() => set({ style: null })}>Reset style</Button>
@@ -307,7 +320,19 @@ function CanvasPanel({ doc, edit, api, issues }: { doc: Doc; edit: boolean; api:
           ))}
         </div>
       )}
-      <Field label="Relationship types">
+      {edit && (
+        <div className="space-y-2 rounded-lg bg-brand-soft/60 p-3 text-[12px] text-fg">
+          <p className="text-small font-semibold">How to build the hierarchy</p>
+          <ol className="list-decimal space-y-1 pl-4">
+            <li>Click the project card, then <b>Add department</b>. Type its name and press Enter.</li>
+            <li>Click a box, then <b>Add sub-team</b> or <b>Add people</b>. Pick several people at once.</li>
+            <li>Someone who works in two teams: click their box, then <b>Also in team</b>.</li>
+            <li>To move a box under another one, change <b>Reports to</b> on the right.</li>
+          </ol>
+          <p className="text-fg-muted">Boxes arrange themselves and every change saves by itself. Ctrl+Z undoes.</p>
+        </div>
+      )}
+      <Field label="What the lines mean">
         <ul className="space-y-1.5">
           <li className="flex items-center gap-2 text-[12px]"><svg width="28" height="8" aria-hidden="true"><line x1="0" y1="4" x2="28" y2="4" stroke={s.hierarchyEdge.color} strokeWidth="2" /></svg><span><b>Hierarchy</b> · who reports to whom</span></li>
           {LINK_KINDS.map((k) => (
@@ -318,13 +343,13 @@ function CanvasPanel({ doc, edit, api, issues }: { doc: Doc; edit: boolean; api:
         </ul>
       </Field>
       {edit && <>
-        <Field label="Tree direction (used by Auto-layout)">
+        <Field label="Tree direction">
           <Select className={small} value={s.direction} aria-label="Tree direction" onValueChange={(v) => setS({ direction: v as Direction })}
             options={[["DOWN", "Top to bottom"], ["UP", "Bottom to top"], ["RIGHT", "Left to right"], ["LEFT", "Right to left"], ["RADIAL", "Radial"]].map(([value, label]) => ({ value, label }))} />
         </Field>
-        <Field label="Hierarchy lines (default)">
+        <More label="Style of the hierarchy lines">
           <StyleFields st={s.hierarchyEdge} defaults={{ color: "#7b8597" }} set={(p, m) => setS({ hierarchyEdge: { ...s.hierarchyEdge, ...p } }, m)} />
-        </Field>
+        </More>
       </>}
       <p className="text-[11px] text-fg-muted">{doc.nodes.length} boxes · {doc.links.length} relationships · {doc.sections.filter((x) => x.kind === "section").length} sections</p>
     </>
