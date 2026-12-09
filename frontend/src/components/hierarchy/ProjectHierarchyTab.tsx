@@ -2,7 +2,7 @@
 
 import { Bell, Zap } from "lucide-react";
 import RulesTab from "@/components/project/RulesTab";
-import ProjectTree from "./ProjectTree";
+import OrgCanvas from "./canvas/OrgCanvas";
 
 /**
  * Project → Hierarchy. The project's own tree is the hierarchy: who works on the project, who gives work to whom, where late work goes, who is
@@ -11,7 +11,13 @@ import ProjectTree from "./ProjectTree";
 export default function ProjectHierarchyTab({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-8">
-      <ProjectTree projectId={projectId} />
+      <section aria-labelledby="pt-title" className="space-y-2">
+        <div>
+          <h2 id="pt-title" className="text-h3 font-semibold">Project hierarchy</h2>
+          <p className="text-small text-fg-muted">The tree (solid lines) is the hierarchy. Dashed lines are other relationships: membership in a second team, dotted-line reporting, collaboration. Moving boxes never changes who reports to whom. Changes save by themselves.</p>
+        </div>
+        <OrgCanvas projectId={projectId} />
+      </section>
 
       <section aria-labelledby="ph-esc" className="mx-auto max-w-3xl rounded-card border border-line bg-surface p-4">
         <h2 id="ph-esc" className="flex items-center gap-2 text-h3 font-semibold"><Bell className="size-5 text-primary" aria-hidden="true" />How the tree is used</h2>

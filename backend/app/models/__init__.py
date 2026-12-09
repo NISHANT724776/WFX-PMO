@@ -55,4 +55,4 @@ from app.models.workspace import (  # noqa: F401,E402
 from app.models.notifications import Notification, OutboundEmail, OutboundWhatsApp, TaskEscalation  # noqa: F401
 import app.db.lifecycle_filter  # noqa: F401,E402  (registers the archive/trash filter)
 from app.models.reporting import TaskClosure, WeeklyLog  # noqa: F401,E402
-from app.models.org import OrgDepartment, OrgTeam, OrgNode  # noqa: F401,E402
+from app.models.org import OrgDepartment, OrgTeam, OrgNode, OrgLink, OrgSection, OrgCanvas, OrgVersion  # noqa: F401,E402
