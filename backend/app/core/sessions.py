@@ -194,7 +194,9 @@ def set_cookies(response: Response, sess: AuthSession, access: str, refresh: str
     remaining = max(1, int((aware(sess.expires_at) - utcnow()).total_seconds()))
     persist = sess.remember  # not remembered: cookies vanish when the browser closes
     common = _cookie_args()
-    response.set_cookie(AT_COOKIE, access, httponly=True, path="/", max_age=s.access_token_minutes * 60 if persist else None, **common)
+    # The cookie lives as long as the session; the token inside still expires after access_token_minutes and is renewed with the
+    # refresh cookie. A cookie that vanished with the token made the next request look signed out ("missing") instead of "expired".
+    response.set_cookie(AT_COOKIE, access, httponly=True, path="/", max_age=remaining if persist else None, **common)
     response.set_cookie(RT_COOKIE, refresh, httponly=True, path=RT_PATH, max_age=remaining if persist else None, **common)
     response.set_cookie(CSRF_COOKIE, csrf_for(sess.id), httponly=False, path="/", max_age=remaining if persist else None, **common)
 

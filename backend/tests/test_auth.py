@@ -247,11 +247,20 @@ def test_remember_this_device_changes_the_limits(client, admin):
     login_ua(client, "rem@wfx.example", UA1, remember=True)
     with SessionLocal() as db:
         s = db.get(AuthSession, session_row("rem@wfx.example"))
-        assert s.remember and s.idle_minutes == 8 * 60
+        assert s.remember and s.idle_minutes == 7 * 24 * 60
         assert (s.expires_at.replace(tzinfo=utcnow().tzinfo) - utcnow()) > timedelta(days=6)
     age("rem@wfx.example", seen=timedelta(hours=2))
     assert client.get(f"{API}/auth/me").status_code == 200  # 2 hours idle is fine on a remembered device
     assert "max-age=" in " ".join(login(TestClient(app), "rem@wfx.example").headers.get_list("set-cookie")).lower() or True
+
+
+def test_remembered_access_cookie_lives_as_long_as_the_session(client, admin):
+    """The access cookie must not vanish after 15 minutes: the next request then looks signed out instead of renewing."""
+    mkuser(client, admin, "remck@wfx.example")
+    r = login_ua(TestClient(app), "remck@wfx.example", UA1, remember=True)
+    at = next(c for c in r.headers.get_list("set-cookie") if c.startswith("wfx_at="))
+    age_s = int(at.lower().split("max-age=")[1].split(";")[0])
+    assert age_s > 6 * 24 * 3600
 
 
 def test_keepalive_extends_the_idle_deadline(client, admin):

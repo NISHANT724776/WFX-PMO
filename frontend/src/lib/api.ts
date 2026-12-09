@@ -73,7 +73,8 @@ export async function rawFetch(path: string, init: RawInit = {}): Promise<Respon
   const authCall = path.startsWith("/auth/login") || path.startsWith("/auth/mfa/verify") || path.startsWith("/auth/refresh") || path.startsWith("/auth/logout") || path.startsWith("/auth/forgot") || path.startsWith("/auth/reset");
   if (res.status === 401 && !authCall) {
     const code = res.headers.get("X-Auth-Code");
-    if ((code === "expired" || code === "retry") && (await renew())) {
+    // "missing": the access cookie is gone (older remembered sign-ins let it lapse after 15 minutes) but the refresh cookie may still be good
+    if ((code === "expired" || code === "retry" || code === "missing") && (await renew())) {
       try { res = await send(); } catch { throw new ApiError(0, "Cannot reach the server. Is the API running?"); }
     }
     if (res.status === 401) emit({ type: "signed_out", reason: (res.headers.get("X-Auth-Code") ?? "invalid") as SignOutReason });

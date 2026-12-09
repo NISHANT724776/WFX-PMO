@@ -32,7 +32,7 @@ Status: built, **waiting for your "Phase 2 approved"** (this is the Authenticati
 | `CORS_ORIGINS` | your Vercel address | also the allowed Origin for writes |
 | `ACCESS_TOKEN_MINUTES` | 15 | |
 | `IDLE_TIMEOUT_MINUTES` / `ABSOLUTE_TIMEOUT_HOURS` | 30 / 12 | |
-| `REMEMBER_IDLE_HOURS` / `REMEMBER_ABSOLUTE_DAYS` | 8 / 7 | "remember this device" |
+| `REMEMBER_IDLE_HOURS` / `REMEMBER_ABSOLUTE_DAYS` | 168 / 7 | "remember this device" |
 | `LOGIN_MAX_FAILURES` / `LOGIN_LOCK_MINUTES` / `LOGIN_IP_MAX_FAILURES` | 5 / 15 / 30 | |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` / `COOKIE_DOMAIN` | auto (on in production) / lax / empty | leave empty: the cookies belong to the Vercel address |
 | `MFA_ENCRYPTION_KEY` | optional Fernet key | otherwise derived from `SECRET_KEY` |

@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     # sessions
     idle_timeout_minutes: int = 30
     absolute_timeout_hours: int = 12
-    remember_idle_hours: int = 8          # "remember this device"
+    remember_idle_hours: int = 7 * 24     # "remember this device": stays signed in for the whole 7 days, nights included
     remember_absolute_days: int = 7
     # cookies. Secure defaults to on in production, off for http://localhost.
     cookie_secure: bool | None = None
