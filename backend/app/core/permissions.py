@@ -59,7 +59,15 @@ COLUMN_CELLS: dict[str, set[str]] = {
 ROLE_EXTRA_LEGACY: dict[str, set[str]] = {"project_manager": {"master:write"}}  # the old code those cells are worth
 
 ACCOUNT_TYPES = ("admin", "internal", "customer", "partner")
-DESIGNATIONS = ("COO", "VP", "AVP", "AM", "PM", "Product manager", "Product owner", "SR. Consultant", "Consultant", "Lead Business analyst", "Business analyst", "Associate Business analyst", "Customer contact")
+# Full access (everything in WFX Flow, Administration included) comes with the designation itself; everyone else gets a permission set.
+FULL_ACCESS_DESIGNATIONS = ("COO", "VP", "AVP", "AM", "Dev VP", "Dev AVP", "Dev AM", "QA VP", "QA AVP", "QA AM", "Management / Executive", "Product specialist")
+DESIGNATIONS = (*FULL_ACCESS_DESIGNATIONS, "PM", "Product manager", "Product owner", "SR. Consultant", "Consultant", "Lead Business analyst", "Business analyst",
+                "Associate Business analyst", "Customer contact")
+_FULL = {d.lower() for d in FULL_ACCESS_DESIGNATIONS}
+
+
+def has_full_designation(designation: str | None) -> bool:
+    return (designation or "").strip().lower() in _FULL
 # how each old role became an account type + designation (migration 0013)
 ROLE_TO_ACCOUNT = {"super_admin": ("admin", None), "pmo": ("admin", "PMO Lead"), "project_manager": ("internal", "PM"), "assistant_pm": ("internal", "APM"),
                    "functional_consultant": ("internal", "Consultant"), "developer": ("internal", "Developer"), "team_member": ("internal", "Team member"), "qa": ("internal", "QA"),
@@ -152,11 +160,67 @@ SET_CELLS: dict[str, set[str]] = {
 
 # designation -> the permission set it gets (an Admin can still pick another set for one person)
 DESIGNATION_SET: dict[str, str] = {
-    **{d: "super_admin" for d in ("coo", "vp", "avp", "product manager", "product owner")},  # full access
-    "am": "account_manager", "pm": "project_manager",
-    **{d: "consultant" for d in ("sr. consultant", "consultant", "lead business analyst", "business analyst", "associate business analyst")},
+    **{d: "super_admin" for d in _FULL},  # full access
+    "pm": "project_manager", "product manager": "project_manager",  # Manager: a defined set, not full access
+    **{d: "consultant" for d in ("product owner", "sr. consultant", "consultant", "lead business analyst", "business analyst", "associate business analyst")},  # Team
     "customer contact": "customer_user",
 }
+
+# the five permission sets in use; the others are retired (their people move to one of these)
+CURRENT_SETS = ("super_admin", "project_manager", "consultant", "management", "customer_user")
+SET_NAMES = {"super_admin": "Full access", "project_manager": "Manager", "consultant": "Team", "management": "Viewer", "customer_user": "Customer"}
+
+# ---------------------------------------------------------------------- the simple grid: a few areas x seven actions
+# Each tick stands for the detailed cells listed; the engine and every endpoint keep checking the detailed cells.
+SIMPLE_ACTIONS = ("view", "create", "edit", "delete", "assign", "approve", "export")
+_WORK = ("plan", "delivery", "pending", "uat", "reports", "trackers")
+
+
+def _cells_for(mods, action) -> list[str]:
+    return [f"{m}.{action}" for m in mods if action in MODULES[m][1]]
+
+
+AREAS: dict[str, tuple[str, str, dict[str, list[str]]]] = {
+    "projects": ("Projects", "The project itself: open, create, edit its details, archive, its team and sharing", {
+        "view": ["projects.view", "raci.view"], "create": ["projects.create"], "edit": ["projects.edit", "raci.edit"], "delete": ["projects.delete"],
+        "assign": ["projects.assign", "raci.assign", "projects.share"],
+    }),
+    "work": ("Plan and work", "Plan, delivery, pending items, UAT, reports, trackers, comments and Excel import", {
+        "view": [*_cells_for(_WORK, "view"), "comments.view", "imports.view"],
+        "create": [*_cells_for(_WORK, "create"), "comments.create", "imports.import", "plan.import"],
+        "edit": [*_cells_for(_WORK, "edit"), "plan_details.edit", "detail_columns.configure", "plan_columns.configure"],
+        "delete": [*_cells_for(_WORK, "delete"), "comments.delete"],
+        "assign": _cells_for(_WORK, "assign"),
+        "approve": [*_cells_for(_WORK, "approve"), "imports.approve"],
+        "export": _cells_for(_WORK, "export"),
+    }),
+    "dashboards": ("Dashboards", "Full dashboard view, exports and organisation-wide layouts", {
+        "view": ["dashboards.view"], "edit": ["dashboards.manage"], "export": ["dashboards.export"],
+    }),
+    "masters": ("Masters", "Customers, products, locations and the other master data", {
+        "view": ["masters.view"], "create": ["masters.create", "masters.import"], "edit": ["masters.edit"], "delete": ["masters.delete"], "export": ["masters.export"],
+    }),
+    "admin": ("Administration", "Users and access, flex fields, settings, import rollback and the audit log", {
+        "view": ["users.view", "audit.view", "settings.view"], "create": ["users.create"], "edit": ["users.edit", "settings.configure", "imports.manage"],  # imports.manage = roll back a committed import
+        "assign": ["users.assign", "users.manage"], "export": ["audit.export"],
+    }),
+}
+# what each of the five sets holds, as ticks on the simple grid
+SET_GRID: dict[str, dict[str, tuple[str, ...]]] = {
+    "super_admin": {a: tuple(acts) for a, (_, _, acts) in AREAS.items()},
+    "project_manager": {"projects": ("view", "edit", "assign"), "work": SIMPLE_ACTIONS, "dashboards": ("view", "export"), "masters": ("view", "create", "edit", "export")},
+    "consultant": {"projects": ("view",), "work": ("view", "create", "edit", "assign", "export"), "dashboards": ("view", "export"), "masters": ("view",)},
+    "management": {"projects": ("view",), "work": ("view", "export"), "dashboards": ("view", "export"), "masters": ("view", "export")},
+    "customer_user": {"projects": ("view",), "work": ("view",), "dashboards": ("view",)},
+}
+
+
+def grid_cells(grid: dict[str, tuple[str, ...]]) -> set[str]:
+    out: set[str] = set()
+    for area, acts in grid.items():
+        for a in acts:
+            out |= set(AREAS[area][2].get(a, ()))
+    return out
 
 
 def set_for_designation(designation: str | None) -> str | None:
@@ -164,5 +228,8 @@ def set_for_designation(designation: str | None) -> str | None:
 
 
 def role_defaults(code: str) -> set[str]:
-    """Matrix cells for a built-in permission set, taken from its old definition."""
+    """Matrix cells for a built-in permission set: the five sets from their simple grid, a retired one from its old definition."""
+    if code in SET_GRID:
+        cells = grid_cells(SET_GRID[code])
+        return cells - {"comments.view", "imports.view"} if code == "customer_user" else cells  # customers never see internal comments
     return expand_legacy(ROLE_MATRIX[code][2]) | ROLE_EXTRA.get(code, set()) | COLUMN_CELLS.get(code, set()) | SET_CELLS.get(code, set())

@@ -127,7 +127,7 @@ def list_cycles(project_id: uuid.UUID, as_of: date | None = None, db: Session = 
 
 
 @router.post("/{project_id}/uat/cycles", status_code=status.HTTP_201_CREATED)
-def create_cycle(project_id: uuid.UUID, body: CycleIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def create_cycle(project_id: uuid.UUID, body: CycleIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     p = project_or_404(db, user, project_id)
     name = body.name.strip()
     if db.scalar(select(UatCycle.id).where(UatCycle.project_id == project_id, UatCycle.name == name)):
@@ -143,7 +143,7 @@ def create_cycle(project_id: uuid.UUID, body: CycleIn, db: Session = Depends(get
 
 
 @router.patch("/{project_id}/uat/cycles/{cid}")
-def patch_cycle(project_id: uuid.UUID, cid: uuid.UUID, body: CyclePatch, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def patch_cycle(project_id: uuid.UUID, cid: uuid.UUID, body: CyclePatch, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     p = project_or_404(db, user, project_id)
     c = _cycle_or_404(db, project_id, cid)
     before = row_to_dict(c)
@@ -166,7 +166,7 @@ def patch_cycle(project_id: uuid.UUID, cid: uuid.UUID, body: CyclePatch, db: Ses
 
 
 @router.delete("/{project_id}/uat/cycles/{cid}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_cycle(project_id: uuid.UUID, cid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def delete_cycle(project_id: uuid.UUID, cid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     c = _cycle_or_404(db, project_id, cid)
     n = len(_scenarios(db, project_id, c.name))
@@ -185,7 +185,7 @@ class SignoffIn(BaseModel):
 
 
 @router.post("/{project_id}/uat/cycles/{cid}/signoff")
-def signoff(project_id: uuid.UUID, cid: uuid.UUID, body: SignoffIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def signoff(project_id: uuid.UUID, cid: uuid.UUID, body: SignoffIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     p = project_or_404(db, user, project_id)
     c = _cycle_or_404(db, project_id, cid)
     if body.signoff_date > date.today():
@@ -213,7 +213,7 @@ class CarryIn(BaseModel):
 
 
 @router.post("/{project_id}/uat/cycles/{cid}/carry")
-def carry(project_id: uuid.UUID, cid: uuid.UUID, body: CarryIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def carry(project_id: uuid.UUID, cid: uuid.UUID, body: CarryIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Start the next cycle: the scenarios that did not pass (or all, for a regression round) move to it, back to Not run.
     Their results so far stay in each scenario's run history and in this cycle's snapshot."""
     p = project_or_404(db, user, project_id)
@@ -268,7 +268,7 @@ class RunIn(BaseModel):
 
 
 @router.post("/{project_id}/uat/scenarios/{sid}/run")
-def run_scenario(project_id: uuid.UUID, sid: uuid.UUID, body: RunIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def run_scenario(project_id: uuid.UUID, sid: uuid.UUID, body: RunIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     p = project_or_404(db, user, project_id)
     u = _scenario_or_404(db, project_id, sid)
     if body.executed_date > date.today():

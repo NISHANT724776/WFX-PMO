@@ -316,7 +316,7 @@ export default function Security() {
   useEffect(() => { setEnroll(new URLSearchParams(window.location.search).get("enroll") === "1"); }, []);
   return (
     <PageContainer title="Security" description="Your password, two-step verification, the devices you are signed in on, and your sign-in history." breadcrumbs={[{ label: "Account" }, { label: "Security" }]}>
-      {me?.account_type === "admin" ? (
+      {(me?.is_admin ?? me?.account_type === "admin") ? (
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList aria-label="Security sections"><TabsTrigger value="mine">My security</TabsTrigger><TabsTrigger value="admin">Admin</TabsTrigger></TabsList>
           <TabsContent value="mine"><div className="space-y-4"><PasswordCard /><MfaCard autoStart={enroll} /><SessionsCard /><HistoryCard /></div></TabsContent>

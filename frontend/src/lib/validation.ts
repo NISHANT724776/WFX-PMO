@@ -33,7 +33,9 @@ export const ACCOUNT_TYPES = [
   { value: "partner", label: "Partner" },
 ] as const;
 // Customer contact stays: customer accounts carry it, and customer teams hold only those people
-export const DESIGNATIONS = ["COO", "VP", "AVP", "AM", "PM", "Product manager", "Product owner", "SR. Consultant", "Consultant", "Lead Business analyst", "Business analyst", "Associate Business analyst", "Customer contact"];
+/** These designations carry full access to WFX Flow, Administration included; every other designation works through its permission set. */
+export const FULL_ACCESS_DESIGNATIONS = ["COO", "VP", "AVP", "AM", "Dev VP", "Dev AVP", "Dev AM", "QA VP", "QA AVP", "QA AM", "Management / Executive", "Product specialist"];
+export const DESIGNATIONS = [...FULL_ACCESS_DESIGNATIONS, "PM", "Product manager", "Product owner", "SR. Consultant", "Consultant", "Lead Business analyst", "Business analyst", "Associate Business analyst", "Customer contact"];
 
 export const userSchema = z
   .object({

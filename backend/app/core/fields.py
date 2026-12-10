@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException, status
 
-from app.core.access import FIELD_MODES, _live, applies
+from app.core.access import FIELD_MODES, _live, applies, full_access
 
 ENTITIES = {
     "work_item": {"label": "Activities", "module": "plan", "enforced": True},
@@ -46,7 +46,7 @@ def catalogue() -> list[dict]:
 
 def field_modes(user, entity: str, project_id=None, customer_id=None, rules=None) -> dict[str, str]:
     """{field: hidden|read|edit} for this person on this entity in this context."""
-    if user.account_type == "admin":
+    if full_access(user):
         return {k: "edit" for k, _, _ in _FIELDS[entity]}
     modes = {k: ("hidden" if (io and user.account_type == "customer") else "edit") for k, _, io in _FIELDS[entity]}
     best: dict[str, tuple[int, int]] = {}  # field -> (specificity, strictness) of the rule that set it
@@ -86,13 +86,13 @@ def _record_denies(user, entity: str, project_id, customer_id):
 
 def denied_records(user, entity: str, project_id=None, customer_id=None) -> set[str]:
     """Record ids the person may not even see (list endpoints leave them out)."""
-    if user.account_type == "admin":
+    if full_access(user):
         return set()
     return {r.key[len(entity) + 1:] for r in _record_denies(user, entity, project_id, customer_id) if r.value == "view"}
 
 
 def require_record(user, entity: str, record_id, action: str, project_id=None, customer_id=None) -> None:
-    if user.account_type == "admin":
+    if full_access(user):
         return
     for r in _record_denies(user, entity, project_id, customer_id):
         if r.key == f"{entity}:{record_id}" and (r.value == action or (action == "edit" and r.value == "view")):

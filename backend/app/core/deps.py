@@ -59,7 +59,7 @@ def current_user(
 
 def _enforce_admin_mfa(request: Request, db: Session, user: User) -> None:
     """When "MFA required for Admins" is on, an Admin without MFA can only reach the auth and MFA endpoints until they enrol."""
-    if user.account_type != "admin" or user.mfa_enabled or "/auth/" in request.url.path:
+    if not user.is_admin or user.mfa_enabled or "/auth/" in request.url.path:
         return
     row = db.get(AppSetting, "mfa_required_for_admin")
     if row is not None and row.value == "true":
@@ -90,7 +90,7 @@ def require_account_type(*types: str):
 def _project_ctx(request: Request, db: Session, user: User):
     """(project_id, customer_id) of the project this request is about, looked up only when the person has scoped rules."""
     from app.core.access import customer_of, has_scoped_rules
-    if user.account_type == "admin" or not has_scoped_rules(user):
+    if user.is_admin or not has_scoped_rules(user):
         return None, None
     pid = request.path_params.get("project_id")
     try:
@@ -221,6 +221,8 @@ def project_gate(request: Request, db: Session = Depends(get_db), user: User = D
     if pid is not None and request.method not in ("GET", "HEAD", "OPTIONS") and not (module in ("dashboards",) and action == "view"):
         if project_access_level(db, user, pid) == "view":
             raise HTTPException(status.HTTP_403_FORBIDDEN, "You have read-only access to this project")
+    from app.core.product_scope import check as product_check
+    product_check(db, user, request.method, request.url.path)  # product-wise: only their own products' tasks
 
 
 def project_access_level(db: Session, user: User, project_id) -> str:

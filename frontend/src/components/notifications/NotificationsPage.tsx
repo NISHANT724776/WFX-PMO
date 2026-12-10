@@ -25,7 +25,7 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "nu
 export default function NotificationsPage() {
   const { me } = useAuth();
   const toast = useToast();
-  const isAdmin = me?.account_type === "admin";
+  const isAdmin = me?.is_admin ?? me?.account_type === "admin";
   const [items, setItems] = useState<N[] | null>(null);
   const [unread, setUnread] = useState(0);
   const [only, setOnly] = useState(false);

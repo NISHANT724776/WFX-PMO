@@ -37,6 +37,9 @@ class UserOut(ORMModel):
     whatsapp_number: Optional[str] = None
     customer_id: Optional[uuid.UUID] = None
     is_customer_admin: bool = False
+    in_product_team: bool = False  # on the product team: full access, Administration included
+    is_admin: bool = False  # full access: an admin account, a full-access designation, or the product team
+    product_groups: Optional[list[str]] = None  # product-wise: the product groups whose work they may change (empty = all)
     status: str = "ACTIVE"
     mfa_enabled: bool = False
     must_change_password: bool = False
@@ -77,6 +80,7 @@ class UserUpdate(BaseModel):
     customer_id: Optional[uuid.UUID] = None
     is_customer_admin: Optional[bool] = None
     status: Optional[Status] = None
+    product_groups: Optional[list[str]] = None
 
 
 def _wa(v):
@@ -88,7 +92,7 @@ def _wa(v):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
 
 
-DEFAULT_SET = {"admin": "super_admin", "internal": "developer", "customer": "customer_user", "partner": "developer"}
+DEFAULT_SET = {"admin": "super_admin", "internal": "consultant", "customer": "customer_user", "partner": "consultant"}  # Team
 
 
 def _check_account(db: Session, user: User) -> None:
@@ -160,7 +164,9 @@ def list_users(
 def create_user(body: UserCreate, db: Session = Depends(get_db), actor: User = Depends(require("users:write"))):
     if body.account_type == "admin" and not actor.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin can create another Admin")
-    from app.core.permissions import set_for_designation  # no set chosen: the designation decides (Consultant gets the Consultant set ...)
+    from app.core.permissions import has_full_designation, set_for_designation
+    if body.account_type == "internal" and has_full_designation(body.designation) and not actor.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This designation carries full access. Only an Admin can give it.")  # no set chosen: the designation decides (Consultant gets the Consultant set ...)
 
     auto = set_for_designation(body.designation) if body.account_type == "internal" or (body.account_type == "customer" and (body.designation or "").lower() == "customer contact") else None
     role = _role(db, body.role_code or auto or DEFAULT_SET[body.account_type])
@@ -202,6 +208,11 @@ def update_user(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin can edit an Admin account")
     before = row_to_dict(user)
     data = body.model_dump(exclude_unset=True)
+    from app.core.permissions import has_full_designation
+    if "designation" in data and has_full_designation(data["designation"]) and not has_full_designation(user.designation) and not actor.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This designation carries full access. Only an Admin can give it.")
+    if "product_groups" in data:
+        data["product_groups"] = sorted({g.strip().upper() for g in (data["product_groups"] or []) if g and g.strip()}) or None
     if "email" in data:
         data["email"] = data["email"].lower()
         if db.scalar(select(User.id).where(func.lower(User.email) == data["email"], User.id != user.id)):

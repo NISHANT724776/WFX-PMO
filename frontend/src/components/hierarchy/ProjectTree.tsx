@@ -30,7 +30,7 @@ export default function ProjectTree({ projectId }: { projectId: string }) {
   const load = useCallback(() => api<Tree>(`/projects/${projectId}/org/tree`).then(take).catch((e) => toast.error(e instanceof Error ? e.message : "Could not load the tree")), [projectId, take, toast]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { api<{ items: TreePerson[] }>("/my/adhoc/people").then((r) => setPeople(r.items)).catch(() => {}); }, []);
-  useEffect(() => { api<{ items: MasterTeam[] }>("/hierarchy/teams").then((r) => setTeams(r.items)).catch(() => {}); }, []);
+  useEffect(() => { api<{ items: (MasterTeam & { kind?: string })[] }>("/hierarchy/teams").then((r) => setTeams(r.items.filter((t) => t.kind !== "product"))).catch(() => {}); }, []);
   const dirty = JSON.stringify(nodes) !== saved;
   useDirtyGuard(dirty);
   const edit = !!tree?.can_edit;

@@ -57,7 +57,8 @@ def ensure_default_departments(db: Session) -> None:
     db.commit()
 
 
-def seed(db: Session) -> None:
+def seed(db: Session, legacy_sets: bool = False) -> None:
+    """legacy_sets: also create the retired permission sets (the test suite still uses them to model older accounts)."""
     seed_countries(db)
     from app.api.calendars import ensure_default_calendar
     ensure_default_calendar(db)
@@ -72,7 +73,11 @@ def seed(db: Session) -> None:
             perms[code] = Permission(code=code, description=desc)
             db.add(perms[code])
     roles = {r.code: r for r in db.scalars(select(Role))}
+    from app.core.permissions import CURRENT_SETS, SET_NAMES
     for code, (name, is_global, plist) in ROLE_MATRIX.items():
+        if code not in CURRENT_SETS and not legacy_sets:
+            continue
+        name = SET_NAMES.get(code, name)
         role = roles.get(code)
         if role is None:
             role = roles[code] = Role(code=code, name=name, is_global_scope=is_global, is_system=True)
@@ -93,6 +98,11 @@ def seed(db: Session) -> None:
             have = {p.code for p in pm.permissions}
             pm.permissions = list(pm.permissions) + [perms[c] for c in sorted(ROLE_EXTRA["project_manager"]) if c not in have]
         db.add(AppSetting(key="phase6_pm_masters", value="done"))
+
+    # five permission sets, once: reset their permissions to the simple grid, move everyone by designation, retire the other sets, group the products
+    if db.get(AppSetting, "sets_v5") is None and not legacy_sets:
+        _five_sets(db, roles, perms)
+        db.add(AppSetting(key="sets_v5", value="done"))
 
     # phase 7, once: flag older projects that break the new rules (listed in the Data Fix report). Nothing about them is changed.
     if db.get(AppSetting, "phase7_flagged") is None:
@@ -158,3 +168,34 @@ def seed(db: Session) -> None:
     else:
         log.warning("ADMIN_PASSWORD not set: no bootstrap admin created")
     db.commit()
+
+
+def _five_sets(db: Session, roles: dict, perms: dict) -> None:
+    from app.core.permissions import CURRENT_SETS, role_defaults, set_for_designation
+    from app.models import User
+    from app.models.master import Product
+
+    db.flush()
+    for code in CURRENT_SETS:
+        if code in roles:
+            roles[code].permissions = [p for p in roles[code].permissions if "." not in p.code] + [perms[c] for c in sorted(role_defaults(code))]
+    fallback = {"admin": "super_admin", "customer": "customer_user", "partner": "consultant", "internal": "consultant"}
+    for u in db.scalars(select(User)):
+        code = set_for_designation(u.designation) if u.account_type != "customer" else "customer_user"
+        current = next((c for c, r in roles.items() if r.id == u.role_id), None)
+        if code is None:
+            code = current if current in CURRENT_SETS else fallback.get(u.account_type, "consultant")
+        if code in roles:
+            u.role_id = roles[code].id
+    db.flush()
+    used = {rid for (rid,) in db.execute(select(User.role_id).distinct())}
+    for code, r in list(roles.items()):
+        if code not in CURRENT_SETS and r.id not in used and (r.is_system or code.startswith("custom_")):
+            db.delete(r)
+    # product groups: ERP (ERP, Finance and Base), PLM, PPC (production planning)
+    prods = {p.code: p for p in db.scalars(select(Product))}
+    if prods and "BASE" not in prods:
+        prods["BASE"] = Product(code="BASE", name="Base", category="ERP", description="ERP Base"); db.add(prods["BASE"])
+    for code, group in {"ERP": "ERP", "FINANCE": "ERP", "BASE": "ERP", "PLM": "PLM", "PLAN": "PPC"}.items():
+        if code in prods and not prods[code].category:
+            prods[code].category = group

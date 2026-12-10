@@ -91,8 +91,8 @@ function StyleFields({ st, set, defaults }: { st: EdgeStyle; set: (p: Partial<Ed
   );
 }
 
-export default function Panel({ doc, edit, sel, edge, people, teams, names, issues, api, onClose }: {
-  doc: Doc; edit: boolean; sel: string[]; edge: string | null; people: TreePerson[]; teams: MasterTeam[]; names: Map<string, string>; issues: Issue[]; api: PanelApi; onClose: () => void;
+export default function Panel({ doc, edit, sel, edge, people, teams, names, issues, api, onClose, top = 64 }: {
+  doc: Doc; edit: boolean; sel: string[]; edge: string | null; people: TreePerson[]; teams: MasterTeam[]; names: Map<string, string>; issues: Issue[]; api: PanelApi; onClose: () => void; top?: number;
 }) {
   const boxes = sel.filter((k) => doc.nodes.some((n) => n.key === k));
   const secs = sel.filter((k) => doc.sections.some((s) => s.key === k));
@@ -103,7 +103,7 @@ export default function Panel({ doc, edit, sel, edge, people, teams, names, issu
   else if (secs.length === 1) body = <SectionPanel doc={doc} k={secs[0]} edit={edit} api={api} />;
   else body = <CanvasPanel doc={doc} edit={edit} api={api} issues={issues} />;
   return (
-    <aside aria-label="Properties" className="absolute bottom-3 right-3 top-16 z-10 flex w-[300px] flex-col overflow-hidden rounded-xl border border-line bg-elevated shadow-lg">
+    <aside aria-label="Properties" style={{ top: top + 4 }} className="absolute bottom-3 right-3 z-10 flex w-[min(300px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-line bg-elevated shadow-lg">
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
         <p className="text-small font-semibold">{edge ? "Connector" : boxes.length > 1 ? `${boxes.length} boxes` : boxes.length ? "Box" : secs.length ? "Section" : "Canvas"}</p>
         <button type="button" onClick={onClose} aria-label="Hide the properties panel" className="rounded p-1 text-fg-muted hover:bg-surface-2"><X className="size-4" /></button>

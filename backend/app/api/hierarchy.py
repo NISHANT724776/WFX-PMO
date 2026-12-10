@@ -353,8 +353,11 @@ def link_team(db: Session, project: Project, team_id: uuid.UUID | None) -> list[
     if team_id is None:
         project.team_id = None
         return []
-    if db.get(HierarchyTeam, team_id) is None:
+    team = db.get(HierarchyTeam, team_id)
+    if team is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown team")
+    if team.kind == "product":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The product team is central and is not part of a project's hierarchy. Its people already have access to every project.")
     project.team_id = team_id
     db.flush()
     granted = []
@@ -388,7 +391,7 @@ class TeamIn(BaseModel):
     # drawn as a tree (Administration → Hierarchy): the boxes are kept and the levels are rebuilt from them; `management` names the levels that are management
     tree: Optional[list[TeamTreeNodeIn]] = Field(None, max_length=400)
     management: Optional[list[str]] = None
-    kind: Literal["wfx", "customer"] = "wfx"
+    kind: Literal["wfx", "customer", "product"] = "wfx"  # product: the central product team, which can open every project and support customer
     customer_id: Optional[uuid.UUID] = None
 
 
@@ -514,9 +517,9 @@ def _write_team(db: Session, t: HierarchyTeam, body: TeamIn, actor: User | None 
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is not a customer contact. A customer team holds only people whose designation is Customer contact.")
         if body.kind == "customer" and body.customer_id is not None and u.customer_id not in (None, body.customer_id):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} belongs to another customer.")
-        if body.kind == "wfx" and (contact or u.account_type == "customer"):
+        if body.kind in ("wfx", "product") and (contact or u.account_type == "customer"):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is a customer contact. Put them on a customer team.")
-    t.kind, t.customer_id = body.kind, body.customer_id
+    t.kind, t.customer_id = body.kind, (None if body.kind == "product" else body.customer_id)
     old = set(db.scalars(select(HierarchyTeamMember.user_id).where(HierarchyTeamMember.team_id == t.id)))
     for uid in seen:
         u = users.get(uid)
@@ -558,8 +561,15 @@ def list_teams(kind: Optional[str] = None, customer_id: Optional[uuid.UUID] = No
     return {"items": [_team_out(db, t) for t in db.scalars(q)]}
 
 
+def _product_guard(actor: User, *kinds: str) -> None:
+    """Being on the product team gives full access, Administration included, so only an admin may shape it."""
+    if "product" in kinds and not actor.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Admin can change the product team: everyone on it gets full access")
+
+
 @router.post("/teams", status_code=status.HTTP_201_CREATED)
 def create_team(body: TeamIn, db: Session = Depends(get_db), actor: User = Depends(require("users.manage"))):
+    _product_guard(actor, body.kind)
     _team_name_free(db, body.name)
     t = HierarchyTeam(name=body.name.strip(), description=body.description, kind=body.kind, customer_id=body.customer_id)
     db.add(t)
@@ -573,6 +583,7 @@ def create_team(body: TeamIn, db: Session = Depends(get_db), actor: User = Depen
 @router.put("/teams/{team_id}")
 def update_team(team_id: uuid.UUID, body: TeamIn, db: Session = Depends(get_db), actor: User = Depends(require("users.manage"))):
     t = _team_or_404(db, team_id)
+    _product_guard(actor, body.kind, t.kind)
     _team_name_free(db, body.name, t.id)
     before = _team_out(db, t)
     t.name, t.description = body.name.strip(), body.description
@@ -585,6 +596,7 @@ def update_team(team_id: uuid.UUID, body: TeamIn, db: Session = Depends(get_db),
 @router.delete("/teams/{team_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_team(team_id: uuid.UUID, db: Session = Depends(get_db), actor: User = Depends(require("users.manage"))):
     t = _team_or_404(db, team_id)
+    _product_guard(actor, t.kind)
     used = db.scalars(select(Project.code).where(Project.team_id == t.id).limit(5)).all()
     if used:
         raise HTTPException(status.HTTP_409_CONFLICT, f"This team is used by {', '.join(used)}. Choose another team on those projects first.")

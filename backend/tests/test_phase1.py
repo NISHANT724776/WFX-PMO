@@ -210,6 +210,6 @@ def test_seed_is_idempotent():
 
     with SessionLocal() as db:
         n_roles, n_perms = db.query(Role).count(), db.query(Permission).count()
-        seed(db)
-        seed(db)
+        seed(db, legacy_sets=True)
+        seed(db, legacy_sets=True)
         assert (db.query(Role).count(), db.query(Permission).count()) == (n_roles, n_perms)

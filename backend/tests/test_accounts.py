@@ -134,7 +134,7 @@ def test_partner_accounts_need_email_and_see_only_what_they_are_granted(client, 
     r = client.post(f"{API}/users", json={**base, "email": "pat@partner.example"}, headers=admin)
     assert r.status_code == 201, r.text
     u = r.json()
-    assert u["account_type"] == "partner" and u["customer_id"] is None and u["role"]["code"] == "developer"
+    assert u["account_type"] == "partner" and u["customer_id"] is None and u["role"]["code"] == "consultant"  # Team
     assert any(x["id"] == u["id"] for x in client.get(f"{API}/users?size=200", headers=admin).json()["items"])  # shown in the grid
     h = login(client, "pat@partner.example")
     assert client.get(f"{API}/auth/me", headers=h).json()["account_type"] == "partner"

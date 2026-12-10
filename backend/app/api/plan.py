@@ -503,7 +503,7 @@ def _apply_status(db: Session, w: WorkItem, code: str) -> None:
 
 
 @router.post("/{project_id}/work-items", status_code=status.HTTP_201_CREATED)
-def create_work_item(project_id: uuid.UUID, body: WorkItemCreate, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def create_work_item(project_id: uuid.UUID, body: WorkItemCreate, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     data = body.model_dump()
     check_writable({k: v for k, v in data.items() if v not in (None, "", "task")}, _modes(user, project))
@@ -549,7 +549,7 @@ def create_work_item(project_id: uuid.UUID, body: WorkItemCreate, db: Session = 
 
 
 @router.patch("/{project_id}/work-items/{wid}")
-def patch_work_item(project_id: uuid.UUID, wid: uuid.UUID, body: WorkItemPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def patch_work_item(project_id: uuid.UUID, wid: uuid.UUID, body: WorkItemPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     w = wi_or_404(db, project_id, wid)
     require_record(user, "work_item", wid, "edit", project.id, project.customer_id)
@@ -603,7 +603,7 @@ def patch_work_item(project_id: uuid.UUID, wid: uuid.UUID, body: WorkItemPatch, 
 
 
 @router.post("/{project_id}/work-items/{wid}/copy", status_code=status.HTTP_201_CREATED)
-def copy_work_item(project_id: uuid.UUID, wid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def copy_work_item(project_id: uuid.UUID, wid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Copy below: a new task right under this one with the same fields, people and locations. It starts Not Started with no actual dates and no revisions."""
     project = project_or_404(db, user, project_id)
     w = wi_or_404(db, project_id, wid)
@@ -634,7 +634,7 @@ class ReorderIn(BaseModel):
 
 
 @router.post("/{project_id}/work-items/reorder")
-def reorder_work_items(project_id: uuid.UUID, body: ReorderIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def reorder_work_items(project_id: uuid.UUID, body: ReorderIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Puts the given items (siblings, for example the sub-tasks of one task) in the given order. They keep occupying the same slots among all the items."""
     project_or_404(db, user, project_id)
     rows = {w.id: w for w in db.scalars(select(WorkItem).where(WorkItem.project_id == project_id, WorkItem.id.in_(body.ids)))}
@@ -654,7 +654,7 @@ def reorder_work_items(project_id: uuid.UUID, body: ReorderIn, db: Session = Dep
 
 
 @router.delete("/{project_id}/work-items/{wid}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_work_item(project_id: uuid.UUID, wid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def delete_work_item(project_id: uuid.UUID, wid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     w = wi_or_404(db, project_id, wid)
     require_record(user, "work_item", wid, "delete", project.id, project.customer_id)
@@ -728,7 +728,7 @@ def decide(db: Session, user: User, entity: str, obj: Any, rev: DateRevision, ap
 
 
 @router.post("/{project_id}/work-items/{wid}/revisions", status_code=status.HTTP_201_CREATED)
-def add_revision(project_id: uuid.UUID, wid: uuid.UUID, body: RevisionIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def add_revision(project_id: uuid.UUID, wid: uuid.UUID, body: RevisionIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     w = wi_or_404(db, project_id, wid)
     create_revision(db, user, project, "work_item", w, body)
@@ -801,7 +801,7 @@ def add_dep(db: Session, user: User, project_id: uuid.UUID, pred: uuid.UUID, suc
 
 
 @router.post("/{project_id}/work-items/{wid}/dependencies", status_code=status.HTTP_201_CREATED)
-def add_dependency(project_id: uuid.UUID, wid: uuid.UUID, body: DepIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def add_dependency(project_id: uuid.UUID, wid: uuid.UUID, body: DepIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     add_dep(db, user, project_id, body.predecessor_id, wid, body.lag_days)
     pred, succ = wi_or_404(db, project_id, body.predecessor_id), wi_or_404(db, project_id, wid)
@@ -814,7 +814,7 @@ def add_dependency(project_id: uuid.UUID, wid: uuid.UUID, body: DepIn, db: Sessi
 
 
 @router.delete("/{project_id}/dependencies/{dep_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_dependency(project_id: uuid.UUID, dep_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def remove_dependency(project_id: uuid.UUID, dep_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     d = db.get(WorkItemDependency, dep_id)
     if d is None or d.project_id != project_id:
@@ -869,7 +869,7 @@ class BulkDeps(BaseModel):
 
 
 @router.post("/{project_id}/dependencies/bulk")
-def bulk_dependencies(project_id: uuid.UUID, body: BulkDeps, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def bulk_dependencies(project_id: uuid.UUID, body: BulkDeps, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     created, skipped = 0, []
     for pair in body.pairs:
@@ -888,7 +888,7 @@ class AssignProduct(BaseModel):
 
 
 @router.post("/{project_id}/phases/{phase_id}/assign-product")
-def assign_phase_product(project_id: uuid.UUID, phase_id: uuid.UUID, body: AssignProduct, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def assign_phase_product(project_id: uuid.UUID, phase_id: uuid.UUID, body: AssignProduct, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Tags every task of a phase with a product (or clears it). Plans carry no product column, so this is a deliberate choice."""
     project_or_404(db, user, project_id)
     ph = db.get(ProjectPhase, phase_id)
@@ -913,7 +913,7 @@ class RescheduleIn(BaseModel):
 
 
 @router.post("/{project_id}/work-items/{wid}/reschedule")
-def reschedule(project_id: uuid.UUID, wid: uuid.UUID, body: RescheduleIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def reschedule(project_id: uuid.UUID, wid: uuid.UUID, body: RescheduleIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Moves or resizes a task. The baseline is untouched: each changed date becomes a date revision with the reason, approved at once only for
     callers who may approve. Refuses a start before a predecessor finishes; reports successors that the move now squeezes."""
     project = project_or_404(db, user, project_id)
@@ -1001,7 +1001,7 @@ def _phase_name_free(db: Session, project_id: uuid.UUID, name: str, ignore: uuid
 
 
 @router.post("/{project_id}/phases", status_code=status.HTTP_201_CREATED)
-def create_phase(project_id: uuid.UUID, body: PhaseIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def create_phase(project_id: uuid.UUID, body: PhaseIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     name = " ".join(body.name.split())
     _phase_name_free(db, project_id, name)
@@ -1015,7 +1015,7 @@ def create_phase(project_id: uuid.UUID, body: PhaseIn, db: Session = Depends(get
 
 
 @router.post("/{project_id}/phases/reorder")
-def reorder_phases(project_id: uuid.UUID, body: PhaseOrder, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def reorder_phases(project_id: uuid.UUID, body: PhaseOrder, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     mine = {p.id: p for p in db.scalars(select(ProjectPhase).where(ProjectPhase.project_id == project_id))}
     if len(set(body.ids)) != len(body.ids) or any(i not in mine for i in body.ids):
@@ -1028,7 +1028,7 @@ def reorder_phases(project_id: uuid.UUID, body: PhaseOrder, db: Session = Depend
 
 
 @router.patch("/{project_id}/phases/{phase_id}")
-def rename_phase(project_id: uuid.UUID, phase_id: uuid.UUID, body: PhaseIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def rename_phase(project_id: uuid.UUID, phase_id: uuid.UUID, body: PhaseIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     ph = db.get(ProjectPhase, phase_id)
     if ph is None or ph.project_id != project_id:
@@ -1043,7 +1043,7 @@ def rename_phase(project_id: uuid.UUID, phase_id: uuid.UUID, body: PhaseIn, db: 
 
 
 @router.delete("/{project_id}/phases/{phase_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_phase(project_id: uuid.UUID, phase_id: uuid.UUID, with_tasks: bool = False, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def delete_phase(project_id: uuid.UUID, phase_id: uuid.UUID, with_tasks: bool = False, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     ph = db.get(ProjectPhase, phase_id)
     if ph is None or ph.project_id != project_id:

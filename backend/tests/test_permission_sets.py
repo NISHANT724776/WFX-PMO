@@ -25,7 +25,8 @@ def _task(client, h, pid, title="T"):
 
 def test_the_designation_picks_the_permission_set(client, admin):
     assert _mk(client, admin, "vp.ps@x.example", "VP")["role"]["code"] == "super_admin"
-    assert _mk(client, admin, "am.ps@x.example", "AM")["role"]["code"] == "account_manager"
+    assert _mk(client, admin, "am.ps@x.example", "AM")["role"]["code"] == "super_admin"  # full access by designation
+    assert _mk(client, admin, "prm.ps@x.example", "Product manager")["role"]["code"] == "project_manager"  # Manager, not full
     assert _mk(client, admin, "pm.ps@x.example", "PM")["role"]["code"] == "project_manager"
     ba = _mk(client, admin, "ba.ps@x.example", "Lead Business analyst")
     assert ba["role"]["code"] == "consultant"
@@ -34,17 +35,15 @@ def test_the_designation_picks_the_permission_set(client, admin):
     assert r.status_code == 200 and r.json()["role"]["code"] == "project_manager"  # a new designation brings its set
 
 
-def test_am_works_on_assigned_projects_and_only_sees_the_others(client, admin):
+def test_am_has_full_access(client, admin):
     cust = mk_customer(client, admin, "PSA")
-    mine, other = mk_project(client, admin, cust, "PSA1"), mk_project(client, admin, cust, "PSA2")
+    other = mk_project(client, admin, cust, "PSA2")
     am = _mk(client, admin, "am2.ps@x.example", "AM")
-    _give(client, admin, am["id"], [mine["id"]])
+    assert am["is_admin"] is True
     h = _login(client, "am2.ps@x.example")
-    assert client.get(f"{API}/projects/{other['id']}", headers=h).status_code == 200  # sees every project
-    assert client.post(f"{API}/projects/{other['id']}/work-items", json={"title": "No", "kind": "task"}, headers=h).status_code == 403  # but cannot change it
-    assert client.patch(f"{API}/projects/{other['id']}", json={"name": "Renamed"}, headers=h).status_code == 403
-    _task(client, h, mine["id"], "Yes")  # anything on an assigned project
-    assert client.put(f"{API}/projects/{mine['id']}/plan-columns", json={"columns": [{"label": "Effort", "type": "number"}]}, headers=h).status_code == 200
+    _task(client, h, other["id"], "Yes")  # every project, without a grant
+    assert client.patch(f"{API}/projects/{other['id']}", json={"name": "Renamed"}, headers=h).status_code == 200
+    assert client.get(f"{API}/users", headers=h).status_code == 200
 
 
 def test_pm_shares_for_viewing_and_consultants_edit_only_the_detailed_view(client, admin):
@@ -57,9 +56,10 @@ def test_pm_shares_for_viewing_and_consultants_edit_only_the_detailed_view(clien
     _give(client, admin, con["id"], [p["id"]])
     hp, hc = _login(client, "pm2.ps@x.example"), _login(client, "con.ps@x.example")
     t = _task(client, hp, p["id"], "Blueprint")
-    # the consultant: no changes to the plan itself, but the lines of the task's detailed view
-    assert client.patch(f"{API}/projects/{p['id']}/work-items/{t['id']}", json={"title": "Changed"}, headers=hc).status_code == 403
-    assert client.post(f"{API}/projects/{p['id']}/work-items", json={"title": "New", "kind": "task"}, headers=hc).status_code == 403
+    # the consultant (Team): creates and edits tasks, but cannot delete them
+    assert client.patch(f"{API}/projects/{p['id']}/work-items/{t['id']}", json={"title": "Changed"}, headers=hc).status_code == 200
+    assert client.post(f"{API}/projects/{p['id']}/work-items", json={"title": "New", "kind": "task"}, headers=hc).status_code == 201
+    assert client.delete(f"{API}/projects/{p['id']}/work-items/{t['id']}", headers=hc).status_code == 403
     row = client.post(f"{API}/projects/{p['id']}/work-items/{t['id']}/details/rows", json={"data": {}}, headers=hc)
     assert row.status_code == 201, row.text
     # the PM shares the project with someone for viewing only

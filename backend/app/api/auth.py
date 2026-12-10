@@ -144,10 +144,11 @@ def _mfa_setting(db: Session) -> bool:
 
 def _me(db: Session, user: User, sess: AuthSession | None) -> dict:
     cust = db.get(Customer, user.customer_id) if user.customer_id else None
-    required = user.account_type == "admin" and _mfa_setting(db)
+    required = user.is_admin and _mfa_setting(db)
     return {
         "id": str(user.id), "email": user.email, "full_name": user.full_name, "role": user.role.code, "is_global_scope": user.is_global,
-        "permissions": sorted(user.permission_codes), "account_type": user.account_type, "designation": user.designation,
+        "permissions": sorted(user.permission_codes), "account_type": user.account_type,
+        "is_admin": user.is_admin, "in_product_team": user.in_product_team, "designation": user.designation,
         "customer_id": str(user.customer_id) if user.customer_id else None, "customer": {"id": str(cust.id), "name": cust.name} if cust else None,
         "is_customer_admin": user.is_customer_admin, "status": user.status, "must_change_password": user.must_change_password,
         "last_login_at": sessions.aware(user.last_login_at), "password_changed_at": sessions.aware(user.password_changed_at),
@@ -447,7 +448,7 @@ def mfa_enable(body: CodeIn, db: Session = Depends(get_db), user: User = Depends
 def mfa_disable(body: PasswordIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     if not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Your password is not correct.")
-    if user.account_type == "admin" and _mfa_setting(db):
+    if user.is_admin and _mfa_setting(db):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Multi-factor authentication is required for Admin accounts.")
     user.mfa_enabled, user.mfa_secret = False, None
     for old in db.scalars(select(MfaBackupCode).where(MfaBackupCode.user_id == user.id)):

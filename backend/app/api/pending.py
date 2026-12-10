@@ -157,7 +157,7 @@ def _check(db: Session, project: Project, data: dict, current: DependencyItem | 
 
 
 @router.post("/{project_id}/pending-items", status_code=status.HTTP_201_CREATED)
-def create_pending(project_id: uuid.UUID, body: PendingCreate, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def create_pending(project_id: uuid.UUID, body: PendingCreate, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     data = body.model_dump()
     check_writable({k: v for k, v in data.items() if v not in (None, "")}, _modes(user, project))
@@ -174,7 +174,7 @@ def create_pending(project_id: uuid.UUID, body: PendingCreate, db: Session = Dep
 
 
 @router.patch("/{project_id}/pending-items/{did}")
-def patch_pending(project_id: uuid.UUID, did: uuid.UUID, body: PendingPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def patch_pending(project_id: uuid.UUID, did: uuid.UUID, body: PendingPatch, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     d = di_or_404(db, project_id, did)
     require_record(user, "pending_item", did, "edit", project.id, project.customer_id)
@@ -197,7 +197,7 @@ def patch_pending(project_id: uuid.UUID, did: uuid.UUID, body: PendingPatch, db:
 
 
 @router.delete("/{project_id}/pending-items/{did}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_pending(project_id: uuid.UUID, did: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def delete_pending(project_id: uuid.UUID, did: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     d = di_or_404(db, project_id, did)
     require_record(user, "pending_item", did, "delete", project.id, project.customer_id)
@@ -206,7 +206,7 @@ def delete_pending(project_id: uuid.UUID, did: uuid.UUID, db: Session = Depends(
 
 
 @router.post("/{project_id}/pending-items/{did}/revisions", status_code=status.HTTP_201_CREATED)
-def add_pending_revision(project_id: uuid.UUID, did: uuid.UUID, body: RevisionIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def add_pending_revision(project_id: uuid.UUID, did: uuid.UUID, body: RevisionIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project = project_or_404(db, user, project_id)
     d = di_or_404(db, project_id, did)
     body.field = "target_date"
@@ -254,7 +254,7 @@ class GridAction(BaseModel):
 
 
 @router.post("/{project_id}/pending-items/actions")
-def grid_action(project_id: uuid.UUID, body: GridAction, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def grid_action(project_id: uuid.UUID, body: GridAction, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Close, reopen, set the status, or set pending with / owner / group on the rows picked in the grid. All or nothing."""
     project = project_or_404(db, user, project_id)
     modes = _modes(user, project)
@@ -326,7 +326,7 @@ def _when(due: date | None, today: date) -> str:
 
 
 @router.post("/{project_id}/pending-items/{did}/notify")
-def notify_pending(project_id: uuid.UUID, did: uuid.UUID, body: NotifyIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def notify_pending(project_id: uuid.UUID, did: uuid.UUID, body: NotifyIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     """Remind people about an open pending item now, without waiting for it to fall overdue: in the app, and by e-mail or WhatsApp as each
     person has chosen. Only people on the project can be picked. The reminder is noted on the item's remarks so the history shows it."""
     from app.api.hierarchy import team_users

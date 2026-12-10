@@ -16,6 +16,9 @@ export type Me = {
   customer_id: string | null;
   customer: { id: string; name: string } | null;
   is_customer_admin: boolean;
+  /** full access, Administration included: an admin account, or on the product team */
+  is_admin?: boolean;
+  in_product_team?: boolean;
   status: string;
   must_change_password: boolean;
   last_login_at: string | null;

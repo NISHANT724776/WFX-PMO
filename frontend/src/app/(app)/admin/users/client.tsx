@@ -1,5 +1,5 @@
 "use client";
-
+import { createPortal } from "react-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Ban, Ellipsis, FolderKey, KeyRound, Link as LinkIcon, Pause, Play, Shield, ShieldOff, Smartphone, UserCheck, UserPlus, UserX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -16,7 +16,7 @@ import { ACCOUNT_TYPES, DESIGNATIONS, userSchema, type UserForm } from "@/lib/va
 
 type Role = { id: string; code: string; name: string };
 type AccountType = "admin" | "internal" | "customer" | "partner";
-type User = { id: string; email: string; full_name: string; is_active: boolean; role: Role; account_type: AccountType; designation: string | null; customer_id: string | null; is_customer_admin: boolean; status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "PENDING"; mfa_enabled: boolean; must_change_password: boolean; last_login_at: string | null; locked_until: string | null };
+type User = { id: string; email: string; full_name: string; is_active: boolean; role: Role; account_type: AccountType; designation: string | null; customer_id: string | null; is_customer_admin: boolean; in_product_team?: boolean; is_admin?: boolean; product_groups?: string[] | null; status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "PENDING"; mfa_enabled: boolean; must_change_password: boolean; last_login_at: string | null; locked_until: string | null };
 type Confirm = { title: string; description: string; label: string; destructive?: boolean; run: () => Promise<void> };
 const STATUS_TONE = { ACTIVE: "green", SUSPENDED: "amber", DEACTIVATED: "slate", PENDING: "blue" } as const;
 const SIZE = 20;
@@ -26,7 +26,7 @@ const TYPE_LABEL = { admin: "Admin", internal: "Internal user", customer: "Custo
 export default function UsersPage() {
   const { can, me } = useAuth();
   const canWrite = can("users:write");
-  const isAdmin = me?.account_type === "admin";
+  const isAdmin = me?.is_admin ?? me?.account_type === "admin";
   const canManageAccess = can("users.manage");
   const [tab, setTab] = useState<"people" | "sets">("people");
   const [permUser, setPermUser] = useState<string | null>(null); // open the Permission sets tab on this person
@@ -51,6 +51,8 @@ export default function UsersPage() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { api<Role[]>("/users/roles").then(setRoles).catch(() => {}); }, []);
+  const [groups, setGroups] = useState<string[]>(["ERP", "PLM", "PPC"]);
+  useEffect(() => { api<Page<{ category: string | null }>>("/products?size=200").then((r) => { const g = [...new Set(r.items.map((p) => (p.category ?? "").trim().toUpperCase()).filter(Boolean))].sort(); if (g.length) setGroups(g); }).catch(() => {}); }, []);
   useEffect(() => { if (can("master:read")) api<Page<Row>>("/customers?size=200").then((r) => setCustomers(r.items)).catch(() => {}); }, [can]);
   const cname = (id: string | null) => (id ? String(customers.find((c) => c.id === id)?.name ?? "Unknown customer") : "");
 
@@ -124,7 +126,7 @@ export default function UsersPage() {
         <>
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full min-w-[900px] text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">User</th><th className="px-3">Account type</th><th className="px-3">Designation</th><th className="px-3">Permission set</th><th className="px-3">Status</th><th className="px-3">Choose customer and projects</th><th className="w-12 px-3"><span className="sr-only">Actions</span></th></tr></thead>
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">User</th><th className="px-3">Account type</th><th className="px-3">Designation</th><th className="px-3">Permission set</th><th className="px-3" title="Product-wise: they see every task, and change only the tasks of these products">Products</th><th className="px-3">Status</th><th className="px-3">Choose customer and projects</th><th className="w-12 px-3"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {data.items.map((u) => {
                   const self = u.id === me?.id;
@@ -132,11 +134,12 @@ export default function UsersPage() {
                   return (
                     <tr key={u.id} onContextMenu={(e) => { e.preventDefault(); setMenuFor(u.id); }} className={`border-b border-slate-100 transition-colors duration-700 ${fresh === u.id ? "bg-green-50" : "hover:bg-slate-50/60"}`}>
                       <td className="px-3 py-2"><div className="font-medium text-slate-900">{u.full_name}</div><div className="text-xs text-slate-500">{u.email}</div></td>
-                      <td className="px-3"><Badge tone={TYPE_TONE[u.account_type] ?? "slate"}>{TYPE_LABEL[u.account_type] ?? u.account_type}</Badge>{u.account_type === "customer" && <div className="mt-0.5 text-xs text-slate-500">{cname(u.customer_id)}{u.is_customer_admin ? " · Customer admin" : ""}</div>}</td>
+                      <td className="px-3"><Badge tone={TYPE_TONE[u.account_type] ?? "slate"}>{TYPE_LABEL[u.account_type] ?? u.account_type}</Badge>{u.account_type === "customer" && <div className="mt-0.5 text-xs text-slate-500">{cname(u.customer_id)}{u.is_customer_admin ? " · Customer admin" : ""}</div>}{u.in_product_team && <div className="mt-0.5"><Badge tone="blue">Product team</Badge></div>}</td>
                       <td className="px-3">{editable ? <Select aria-label={`Designation of ${u.full_name}`} value={u.designation ?? ""} onChange={(e) => patch(u, { designation: e.target.value || null })}><option value="">—</option>{DESIGNATIONS.map((d) => <option key={d} value={d}>{d}</option>)}</Select> : (u.designation ?? "—")}</td>
-                      <td className="px-3">{u.account_type === "admin" ? <span className="text-xs text-slate-500">Full access</span> : editable ? <Select aria-label={`Permission set of ${u.full_name}`} value={u.role.code} onChange={(e) => patch(u, { role_code: e.target.value })}>{roles.filter((r) => r.code !== "super_admin").map((r) => <option key={r.id} value={r.code}>{r.name}</option>)}</Select> : u.role.name}</td>
+                      <td className="px-3">{u.is_admin ? <span className="text-xs text-slate-500">Full access{u.account_type === "admin" ? "" : u.in_product_team ? " (product team)" : " (designation)"}</span> : editable ? <Select aria-label={`Permission set of ${u.full_name}`} value={u.role.code} onChange={(e) => patch(u, { role_code: e.target.value })}>{roles.filter((r) => r.code !== "super_admin").map((r) => <option key={r.id} value={r.code}>{r.name}</option>)}</Select> : u.role.name}</td>
+                      <td className="px-3">{u.is_admin || u.account_type === "customer" ? <span className="text-xs text-slate-500">{u.account_type === "customer" ? "All" : "All products"}</span> : <ProductPicker label={u.full_name} value={u.product_groups ?? []} groups={groups} disabled={!editable} onChange={(v) => patch(u, { product_groups: v })} />}</td>
                       <td className="px-3"><Badge tone={STATUS_TONE[u.status] ?? "slate"}>{u.status.charAt(0) + u.status.slice(1).toLowerCase()}</Badge><div className="mt-0.5 text-xs text-slate-500">{u.mfa_enabled ? "2-step on" : "2-step off"}{u.must_change_password ? " · must change password" : ""}{u.locked_until && new Date(u.locked_until) > new Date() ? " · locked" : ""}</div></td>
-                      <td className="px-3">{u.account_type === "admin" ? <span className="text-xs text-slate-500">All customers and projects</span> : <Button variant="ghost" onClick={() => setAccess(u)}>Choose</Button>}</td>
+                      <td className="px-3">{u.is_admin ? <span className="text-xs text-slate-500">All customers and projects</span> : <Button variant="ghost" onClick={() => setAccess(u)}>Choose</Button>}</td>
                       <td className="px-3 text-right">{userMenu(u, editable, self)}</td>
                     </tr>
                   );
@@ -196,5 +199,38 @@ function NewUser({ open, prefillCustomer, roles, customers, allowAdmin, onCancel
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Product-wise access: the product groups (a product's Category in the product master) whose tasks this person may change. None ticked = every product. */
+function ProductPicker({ label, value, groups, disabled, onChange }: { label: string; value: string[]; groups: string[]; disabled?: boolean; onChange: (v: string[]) => void }) {
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null); // open: where the menu sits (outside the table, whose rows each paint on top)
+  const on = new Set(value);
+  const flip = (g: string) => { const n = new Set(on); if (n.has(g)) n.delete(g); else n.add(g); onChange([...n].sort()); };
+  useEffect(() => {
+    if (!at) return;
+    const close = () => setAt(null);
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [at]);
+  return (
+    <>
+      <button type="button" disabled={disabled} aria-label={`Products ${label} may change`} aria-expanded={!!at}
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { left: r.left, top: r.bottom + 4 }); }}
+        className="h-8 min-w-24 rounded-lg border border-line bg-surface px-2 text-left text-xs text-slate-700 hover:border-slate-300 disabled:cursor-default disabled:border-transparent disabled:bg-transparent">
+        {value.length ? value.join(", ") : "All products"}
+      </button>
+      {at && createPortal(
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setAt(null)} aria-hidden="true" />
+          <div role="dialog" aria-label={`Products ${label} may change`} style={{ left: at.left, top: at.top }} className="fixed z-50 w-48 rounded-lg border border-line bg-surface p-2 shadow-lg"
+            onKeyDown={(e) => { if (e.key === "Escape") setAt(null); }}>
+            {groups.map((g) => (
+              <label key={g} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-surface-2"><input type="checkbox" checked={on.has(g)} onChange={() => flip(g)} />{g}</label>
+            ))}
+            <p className="mt-1 border-t border-line px-1.5 pt-1 text-[11px] leading-snug text-slate-500">Sees every task; changes only these products&apos; tasks. None ticked = all.</p>
+          </div>
+        </>, document.body)}
+    </>
   );
 }

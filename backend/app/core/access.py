@@ -39,9 +39,15 @@ def template_cells(user) -> set[str]:
     return {p.code for p in user.role.permissions if "." in p.code}  # old stored codes are ignored: the matrix is the source
 
 
+def full_access(user) -> bool:
+    """Admins and the product team hold everything. A stand-in user (a preview probe) counts only by its account type."""
+    v = getattr(user, "is_admin", None)
+    return bool(v) if v is not None else getattr(user, "account_type", None) == "admin"
+
+
 def cells_with(user, project_id=None, customer_id=None, rules=None) -> set[str]:
     """Matrix cells the person holds in this context (no legacy codes). `rules` replaces the stored rules (used by the preview)."""
-    if user.account_type == "admin":
+    if full_access(user):
         return set(CATALOGUE)
     cells = set(template_cells(user))
     deny: set[str] = set()
@@ -62,7 +68,7 @@ def cells_with(user, project_id=None, customer_id=None, rules=None) -> set[str]:
 
 def effective_cells(user, project_id=None, customer_id=None, rules=None) -> set[str]:
     """Matrix cells plus the old-style codes derived from them (what `require()` checks)."""
-    if user.account_type == "admin":
+    if full_access(user):
         return all_codes()
     cells = cells_with(user, project_id, customer_id, rules)
     return cells | derive_legacy(cells)

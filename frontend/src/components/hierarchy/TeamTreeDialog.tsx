@@ -40,7 +40,7 @@ function levelsOf(nodes: TreeNode[]) {
  * boxes; drag to rearrange. The levels (used for handing work down and escalating up) are rebuilt from the drawing when it is saved.
  */
 export default function TeamTreeDialog({ team, kind, customerId, people: all, customers, edit, onClose, onSaved }: {
-  team: Team | null; kind: "wfx" | "customer"; customerId?: string | null; people: Person[]; customers: { id: string; name: string }[]; edit: boolean;
+  team: Team | null; kind: "wfx" | "customer" | "product"; customerId?: string | null; people: Person[]; customers: { id: string; name: string }[]; edit: boolean;
   onClose: () => void; onSaved: (name: string) => void | Promise<void>;
 }) {
   const k = team?.kind ?? kind;
@@ -72,7 +72,7 @@ export default function TeamTreeDialog({ team, kind, customerId, people: all, cu
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }}>
-      <DialogContent title={team ? (edit ? `Edit ${team.name}` : team.name) : `Add ${k === "customer" ? "customer" : "WFX"} team`}
+      <DialogContent title={team ? (edit ? `Edit ${team.name}` : team.name) : `Add ${k === "customer" ? "customer" : k === "product" ? "product" : "WFX"} team`}
         description={edit ? "Draw the team: click a box to name it or put a person in it, add boxes under or beside it, drag a box onto another to hang it there. The levels are built from the drawing." : "The team from the top down."}
         className="max-h-[94vh] max-w-[min(97vw,90rem)] overflow-y-auto">
         <div className="space-y-4">
@@ -80,19 +80,19 @@ export default function TeamTreeDialog({ team, kind, customerId, people: all, cu
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="text-small font-medium">Team name *<Input className="mt-1" autoFocus={!team} value={name} placeholder="For example Tegra delivery team" onChange={(e) => setName(e.target.value)} /></label>
               <label className="text-small font-medium">Description<Input className="mt-1" value={description} placeholder="Optional" onChange={(e) => setDescription(e.target.value)} /></label>
-              <label className="text-small font-medium">Customer{k === "customer" ? " *" : ""}
+              {k !== "product" && <label className="text-small font-medium">Customer{k === "customer" ? " *" : ""}
                 <select value={customer ?? ""} disabled={!!team && k === "customer"} onChange={(e) => setCustomer(e.target.value || null)} className="mt-1 h-10 w-full rounded-ctl border border-line bg-surface px-2 text-small text-fg disabled:opacity-60">
                   <option value="">{k === "customer" ? "Choose a customer" : "Any customer"}</option>
                   {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-              </label>
+              </label>}
             </div>
           )}
           {edit && k === "customer" && people.length === 0 && (
             <p role="status" className="rounded-ctl border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">Nobody can be put in a box yet: a customer team holds only people whose designation is <b>Customer contact</b>{customer ? " (and who belong to this customer)" : ""}. You can still draw label boxes.</p>
           )}
 
-          <TreeEditor nodes={nodes} setNodes={setNodes} edit={edit} unique rootLabel={name.trim() || "New team"} rootHint={k === "customer" ? "Customer team" : "WFX team"} people={people}
+          <TreeEditor nodes={nodes} setNodes={setNodes} edit={edit} unique rootLabel={name.trim() || "New team"} rootHint={k === "customer" ? "Customer team" : k === "product" ? "Product team" : "WFX team"} people={people}
             empty={edit ? "Nothing drawn yet. Click Add branch, then put a person or a label (a unit, a city) in the box." : "Nobody in this team yet."} />
 
           <div className="rounded-card border border-line bg-surface-2/40 p-3">

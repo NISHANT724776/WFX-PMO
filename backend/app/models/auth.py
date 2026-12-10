@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func, text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.db.base import Base, IdMixin, TimestampMixin, utcnow
@@ -46,6 +46,8 @@ class User(IdMixin, TimestampMixin, Base):
     # account model: admin | internal | customer | partner (outside firm; sees only what it is granted). PM, APM and the like are designations, never roles.
     account_type: Mapped[str] = mapped_column(String(12), default="internal", server_default="internal")
     designation: Mapped[str | None] = mapped_column(String(60))
+    # product groups (a product's Category in the product master: ERP, PLM, PPC...) whose work this person may change; empty = every product
+    product_groups: Mapped[list | None] = mapped_column(JSON)
     whatsapp_number: Mapped[str | None] = mapped_column(String(32))  # international format, digits with a leading +
     customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id"), index=True)  # required for customer users
     is_customer_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
@@ -92,12 +94,35 @@ class User(IdMixin, TimestampMixin, Base):
 
     @property
     def is_admin(self) -> bool:
-        return self.account_type == "admin"
+        """Full access to everything, Administration included: admin accounts, and the people on the product team
+        (Administration › Hierarchy › Product team), and internal people whose designation carries full access (COO, VP, AVP, AM, Dev and QA
+        VP/AVP/AM, Management / Executive, Product specialist). The account type itself is unchanged; use account_type for that."""
+        from app.core.permissions import has_full_designation
+
+        return self.account_type == "admin" or (self.account_type == "internal" and has_full_designation(self.designation)) or self.in_product_team
 
     @property
     def is_global(self) -> bool:
-        """Sees every project: platform admins, and internal users whose permission set is global. Customer users never."""
-        return self.is_admin or (self.account_type == "internal" and self.role.is_global_scope)
+        """Sees every project: platform admins, internal users whose permission set is global, and the product team. Customer users never."""
+        return self.is_admin or (self.account_type == "internal" and (self.role.is_global_scope or self.in_product_team))
+
+    @property
+    def in_product_team(self) -> bool:
+        """On a product team (Administration › Hierarchy › Product team): the central team that can open every project, support customer and
+        support task. Worked out once per loaded user."""
+        cached = self.__dict__.get("_in_product_team")
+        if cached is not None:
+            return cached
+        from sqlalchemy import select
+        from sqlalchemy.orm import object_session
+        from app.models.governance import HierarchyTeam, HierarchyTeamMember
+        db = object_session(self)
+        val = False
+        if db is not None and self.account_type != "customer":
+            val = db.scalar(select(HierarchyTeamMember.id).join(HierarchyTeam, HierarchyTeam.id == HierarchyTeamMember.team_id)
+                            .where(HierarchyTeamMember.user_id == self.id, HierarchyTeam.kind == "product").limit(1)) is not None
+        self.__dict__["_in_product_team"] = val
+        return val
 
     @property
     def permission_codes(self) -> set[str]:

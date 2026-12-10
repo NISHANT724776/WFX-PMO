@@ -468,7 +468,7 @@ def get_record(project_id: uuid.UUID, kind: str, rid: uuid.UUID, as_of: date | N
 
 # ------------------------------------------------------------------ create / edit / delete / revise
 @router.post("/{project_id}/records/{kind}", status_code=status.HTTP_201_CREATED)
-def create_record(project_id: uuid.UUID, kind: str, body: dict, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def create_record(project_id: uuid.UUID, kind: str, body: dict, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     spec = spec_or_404(kind)
     project = project_or_404(db, user, project_id)
     missing = [f for f in spec.required_on_create if not str(body.get(f) or "").strip()]
@@ -497,7 +497,7 @@ def create_record(project_id: uuid.UUID, kind: str, body: dict, db: Session = De
 
 
 @router.patch("/{project_id}/records/{kind}/{rid}")
-def patch_record(project_id: uuid.UUID, kind: str, rid: uuid.UUID, body: dict, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def patch_record(project_id: uuid.UUID, kind: str, rid: uuid.UUID, body: dict, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     spec = spec_or_404(kind)
     project = project_or_404(db, user, project_id)
     o = _get(db, spec, project_id, rid)
@@ -518,7 +518,7 @@ def delete_links_and_revisions(db: Session, rid: uuid.UUID) -> None:
 
 
 @router.delete("/{project_id}/records/{kind}/{rid}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_record(project_id: uuid.UUID, kind: str, rid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def delete_record(project_id: uuid.UUID, kind: str, rid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     spec = spec_or_404(kind)
     project_or_404(db, user, project_id)
     o = _get(db, spec, project_id, rid)
@@ -527,7 +527,7 @@ def delete_record(project_id: uuid.UUID, kind: str, rid: uuid.UUID, db: Session 
 
 
 @router.post("/{project_id}/records/{kind}/{rid}/revisions", status_code=status.HTTP_201_CREATED)
-def add_record_revision(project_id: uuid.UUID, kind: str, rid: uuid.UUID, body: RevisionIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def add_record_revision(project_id: uuid.UUID, kind: str, rid: uuid.UUID, body: RevisionIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     spec = spec_or_404(kind)
     if spec.revision is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "This record type has no revisable date")
@@ -594,7 +594,7 @@ def records_linked_to_task(db: Session, project_id: uuid.UUID, wid: uuid.UUID) -
 
 
 @router.post("/{project_id}/links", status_code=status.HTTP_201_CREATED)
-def create_link(project_id: uuid.UUID, body: LinkIn, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def create_link(project_id: uuid.UUID, body: LinkIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     l = _make_link(db, user, project_id, body)
     db.commit()
@@ -602,7 +602,7 @@ def create_link(project_id: uuid.UUID, body: LinkIn, db: Session = Depends(get_d
 
 
 @router.delete("/{project_id}/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(project_id: uuid.UUID, link_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def delete_link(project_id: uuid.UUID, link_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     l = db.get(RequirementLink, link_id)
     if l is None or l.project_id != project_id:
@@ -664,7 +664,7 @@ class BulkLinks(BaseModel):
 
 
 @router.post("/{project_id}/links/bulk")
-def bulk_links(project_id: uuid.UUID, body: BulkLinks, db: Session = Depends(get_db), user: User = Depends(require("projects:write"))):
+def bulk_links(project_id: uuid.UUID, body: BulkLinks, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     created, skipped = 0, []
     for l in body.links:

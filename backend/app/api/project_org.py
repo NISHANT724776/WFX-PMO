@@ -19,6 +19,7 @@ from app.core.deps import get_db, require
 from app.models import User
 from app.db.base import utcnow
 from app.models.org import LINK_KINDS, NODE_KINDS, OrgCanvas, OrgDepartment, OrgLink, OrgNode, OrgSection, OrgTeam, OrgVersion
+from app.models.governance import HierarchyTeam
 
 project_router = APIRouter()
 
@@ -354,6 +355,9 @@ def _save_nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None, n
     keys = [n.key for n in nodes]
     if len(set(keys)) != len(keys):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Two boxes have the same key")
+    linked = {n.hierarchy_team_id for n in nodes if n.hierarchy_team_id}
+    if linked and db.scalar(select(HierarchyTeam.id).where(HierarchyTeam.id.in_(linked), HierarchyTeam.kind == "product").limit(1)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The product team is central and is not part of a project's hierarchy. Its people already have access to every project.")
     by = {n.key: n for n in nodes}
     for n in nodes:
         if not n.designation.strip() and not n.user_id:

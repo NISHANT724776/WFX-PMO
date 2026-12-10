@@ -69,7 +69,10 @@ function Canvas({ projectId }: { projectId: string }) {
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [people, setPeople] = useState<TreePerson[]>([]);
   const [teams, setTeams] = useState<MasterTeam[]>([]);
-  const [panel, setPanel] = useState(true);
+  const bar = useRef<HTMLDivElement>(null);
+  const [barH, setBarH] = useState(52);
+  // the side panel starts open only where it leaves the canvas room to breathe
+  const [panel, setPanel] = useState(() => typeof window === "undefined" || window.innerWidth >= 1200);
   const [full, setFull] = useState(false);
   const [query, setQuery] = useState("");
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -80,9 +83,16 @@ function Canvas({ projectId }: { projectId: string }) {
   const [versions, setVersions] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   // fitting leaves room for the side panel and the toolbar, so nothing ends up hidden under them
-  const fitPad = useMemo(() => ({ top: "72px", bottom: "40px", left: "40px", right: panel ? "360px" : "40px" }) as const, [panel]);
+  const fitPad = useMemo(() => ({ top: `${barH + 20}px`, bottom: "40px", left: "40px", right: panel ? "360px" : "40px" }) as const, [panel, barH]);
+  const fitted = useRef(true);
+  const padRef = useRef(fitPad);
+  useEffect(() => { padRef.current = fitPad; }, [fitPad]);
+  const fitAll = useCallback((o: { duration?: number; maxZoom?: number } = {}) => { fitted.current = true; void rf.fitView({ padding: padRef.current, maxZoom: 1, ...o }); }, [rf]);
   const [initView, setInitView] = useState<{ x: number; y: number; zoom: number } | null | undefined>(undefined);
   const [help, setHelp] = useState(false);
+  // In the page the wheel scrolls the page (the canvas is nearly a screen tall, it would trap you); Ctrl + wheel zooms. In full screen the wheel zooms.
+  const [wheelHint, setWheelHint] = useState(false);
+  const wheelT = useRef(0);
   const revision = useRef(0);
   const saved = useRef("");
   const flight = useRef(false);
@@ -114,12 +124,12 @@ function Canvas({ projectId }: { projectId: string }) {
         if (b && c.can_edit && b.revision === c.revision && b.body !== payload(d)) setRecovery({ doc: b.doc, at: b.at });
         else if (b) localStorage.removeItem(backupKey);
       } catch { /* a broken backup is ignored */ }
-      if (!keepView) setInitView(c.viewport ?? null); // the first view: where it was left, else everything fitted on screen
+      if (!keepView) setInitView(null); // opens with the whole tree fitted: a view saved on another screen size can leave it off-screen
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not load the hierarchy"); }
   }, [projectId, toast, backupKey, syncHist]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { api<{ items: TreePerson[] }>("/my/adhoc/people").then((r) => setPeople(r.items)).catch(() => {}); }, []);
-  useEffect(() => { api<{ items: MasterTeam[] }>("/hierarchy/teams").then((r) => setTeams(r.items)).catch(() => {}); }, []);
+  useEffect(() => { api<{ items: (MasterTeam & { kind?: string })[] }>("/hierarchy/teams").then((r) => setTeams(r.items.filter((t) => t.kind !== "product"))).catch(() => {}); }, []);
 
   // ------------------------------------------------------------------------------------------------ changing the doc (every change can be undone)
   const commit = useCallback((next: Doc, merge?: string) => { if (docRef.current) hist.current.push(docRef.current, merge); docRef.current = next; setDoc(next); syncHist(); }, [syncHist]);
@@ -344,8 +354,8 @@ function Canvas({ projectId }: { projectId: string }) {
     const d = docRef.current; if (!d) return;
     setPrevLayout(d);
     commit(await autoLayout(d, dir));
-    setTimeout(() => rf.fitView({ padding: fitPad, duration: 400, maxZoom: 1 }), 60);
-  }, [commit, rf, fitPad]);
+    setTimeout(() => fitAll({ duration: 400, maxZoom: 1 }), 60);
+  }, [commit, fitAll]);
   const revertLayout = useCallback(() => {
     const d = docRef.current, p = prevLayout; if (!d || !p) return;
     const pos = new Map(p.nodes.map((n) => [n.key, n]));
@@ -537,6 +547,48 @@ function Canvas({ projectId }: { projectId: string }) {
     setPending({ source: s.fromNode.id, target: null, x: pt.clientX, y: pt.clientY, at: { x: at.x - BOX_W / 2, y: at.y - BOX_H / 2 } });
   }, [rf]);
 
+  // ------------------------------------------------------------------------------------------------ toolbar height
+  const loaded = doc !== null && meta !== null && initView !== undefined;
+  useLayoutEffect(() => {
+    const el = bar.current; if (!el) return;
+    const ro = new ResizeObserver(() => setBarH(Math.ceil(el.getBoundingClientRect().height) + 12));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [full, loaded]); // the toolbar is mounted again on entering or leaving full screen
+
+  // ------------------------------------------------------------------------------------------------ fit on resize
+  // While the whole tree is on screen (it opened that way, or you pressed Fit), a bigger or smaller window or full screen
+  // fits it again. Once you pan or zoom yourself, a resize leaves your view alone.
+  useEffect(() => {
+    const el = wrap.current; if (!el) return;
+    let t = 0, w = el.clientWidth, h = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      if (Math.abs(el.clientWidth - w) < 40 && Math.abs(el.clientHeight - h) < 40) return;
+      if (el.clientWidth < 900 && w >= 900) setPanel(false); // shrunk too far for the panel to sit beside the tree
+      w = el.clientWidth; h = el.clientHeight;
+      clearTimeout(t); t = window.setTimeout(() => { if (fitted.current) fitAll({ duration: 200 }); }, 150);
+    });
+    ro.observe(el);
+    return () => { clearTimeout(t); ro.disconnect(); };
+  }, [full, loaded, fitAll]);
+
+  // ------------------------------------------------------------------------------------------------ full screen
+  // The canvas moves to <body> and back, so React mounts it afresh: hand the keyboard back to it, stop the page behind
+  // from scrolling, and let Esc leave full screen even when focus has wandered outside the canvas.
+  useEffect(() => {
+    const t = requestAnimationFrame(() => wrap.current?.focus({ preventScroll: true }));
+    if (!full) return () => cancelAnimationFrame(t);
+    const html = document.documentElement, before = html.style.overflow;
+    html.style.overflow = "hidden";
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || wrap.current?.contains(e.target as HTMLElement)) return;
+      if (document.querySelector("[role=dialog][data-state=open],[role=menu][data-state=open]")) return; // a menu or dialog closes first
+      setFull(false);
+    };
+    window.addEventListener("keydown", esc);
+    return () => { cancelAnimationFrame(t); html.style.overflow = before; window.removeEventListener("keydown", esc); };
+  }, [full]);
+
   // ------------------------------------------------------------------------------------------------ keyboard
   const onKey = useCallback((e: React.KeyboardEvent) => {
     if (typing(e.target)) return;
@@ -547,8 +599,12 @@ function Canvas({ projectId }: { projectId: string }) {
     if (mod && (k === "y" || (k === "z" && e.shiftKey))) return hit(redo);
     if (mod && k === "f") return hit(() => searchRef.current?.focus());
     if (mod && k === "a") return hit(() => { const d = docRef.current; if (d) setSel(d.nodes.filter((n) => !hidden.has(n.key)).map((n) => n.key)); });
-    if (e.key === "Escape") return hit(() => { setSel([]); setEdge(null); setFocusKey(null); setQuery(""); setPending(null); });
-    if (e.shiftKey && (e.key === "!" || e.code === "Digit1")) return hit(() => rf.fitView({ padding: fitPad, duration: 300, maxZoom: 1 }));
+    if (e.key === "Escape") {
+      // Esc first clears what is selected; with nothing left to clear it leaves full screen
+      const busy = sel.length || edge || focusKey || query || pending;
+      return hit(() => { if (!busy && full) setFull(false); setSel([]); setEdge(null); setFocusKey(null); setQuery(""); setPending(null); });
+    }
+    if (e.shiftKey && (e.key === "!" || e.code === "Digit1")) return hit(() => fitAll({ duration: 300, maxZoom: 1 }));
     if (e.shiftKey && (e.key === "@" || e.code === "Digit2")) return hit(() => rf.fitView({ nodes: sel.map((id) => ({ id })), padding: 0.3, duration: 300, maxZoom: 1.4 }));
     if (!edit) return;
     if (!mod && k === "v") return hit(() => setTool("select"));
@@ -559,7 +615,7 @@ function Canvas({ projectId }: { projectId: string }) {
     if (e.key === "Delete" || e.key === "Backspace") return hit(() => (edge ? removeEdge(edge) : remove(sel.filter((s) => s !== ROOT))));
     if (e.key === "Tab" && (one || sel[0] === ROOT)) return hit(() => actions.addChild(one ?? ROOT));
     if (e.key === "Enter" && one) return hit(() => actions.addSibling(one));
-  }, [sel, edge, edit, hidden, undo, redo, copy, paste, duplicate, remove, removeEdge, actions, rf, fitPad]);
+  }, [sel, edge, focusKey, query, pending, full, edit, hidden, undo, redo, copy, paste, duplicate, remove, removeEdge, actions, rf, fitAll]);
 
   // eslint-disable-next-line react-hooks/refs -- the canvas actions read the doc ref only when they are called, never while drawing
   if (!doc || !meta || !ctx || initView === undefined) return <Skeleton className="h-[640px] w-full rounded-xl" />;
@@ -571,10 +627,11 @@ function Canvas({ projectId }: { projectId: string }) {
 
   const view = (
     <Ctx.Provider value={ctx}>
-      <section aria-label="Project hierarchy canvas" className={cn("org-canvas relative overflow-hidden rounded-xl border border-line bg-app", full ? "fixed inset-0 z-[45] rounded-none" : "h-[calc(100dvh-210px)] min-h-[600px]")}
+      <section aria-label="Project hierarchy canvas" className={cn("org-canvas relative overflow-clip rounded-xl border border-line bg-app", full ? "fixed inset-0 z-[45] rounded-none" : "h-[calc(100dvh-210px)] min-h-[600px]")}
         ref={wrap} tabIndex={-1} onKeyDown={onKey}
         onPointerDown={(e) => { lastPointer.current = { x: e.clientX, y: e.clientY }; if (!typing(e.target) && document.activeElement !== wrap.current && !(document.activeElement as HTMLElement | null)?.closest?.(".org-canvas input,.org-canvas textarea")) wrap.current?.focus({ preventScroll: true }); }}
         onPointerDownCapture={() => { selBefore.current = sel; }}
+        onWheel={(e) => { if (!full && !e.ctrlKey && !e.metaKey) { setWheelHint(true); clearTimeout(wheelT.current); wheelT.current = window.setTimeout(() => setWheelHint(false), 1400); } }}
         onPointerUp={(e) => { lastPointer.current = { x: e.clientX, y: e.clientY }; }}>
         <style>{`
           .org-canvas .react-flow__node.org-section{pointer-events:none!important}
@@ -586,7 +643,7 @@ function Canvas({ projectId }: { projectId: string }) {
         `}</style>
 
         {/* top toolbar */}
-        <div className="absolute left-3 right-3 top-3 z-10 flex flex-wrap items-center gap-2">
+        <div ref={bar} className="absolute left-3 right-3 top-3 z-20 flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-0.5 rounded-xl border border-line bg-elevated p-1 shadow-md">
             <TB label="Select (V)" on={() => setTool("select")} active={tool === "select"}><MousePointer2 className="size-4" /></TB>
             <TB label="Hand: drag to move around (H, or hold Space)" on={() => setTool("hand")} active={tool === "hand"}><Hand className="size-4" /></TB>
@@ -644,25 +701,25 @@ function Canvas({ projectId }: { projectId: string }) {
             )}
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             {edit && (
               <span className={cn("flex items-center gap-1.5 rounded-lg bg-elevated/90 px-2 py-1 text-[12px] shadow-sm", sb.c)} role="status" aria-live="polite">
                 <span className={cn("size-2 rounded-full", status === "saved" ? "bg-success" : status === "saving" || status === "dirty" ? "bg-warning animate-pulse" : "bg-danger")} />{sb.t}
                 {status === "error" && <button type="button" className="ml-1 font-semibold underline" onClick={() => void save()} title={saveErr}>Retry</button>}
               </span>
             )}
-            <div className="flex items-center gap-0.5 rounded-xl border border-line bg-elevated p-1 shadow-md">
+            <div className="flex max-w-full flex-wrap items-center gap-0.5 rounded-xl border border-line bg-elevated p-1 shadow-md">
               <TB label="Zoom out" on={() => rf.zoomOut({ duration: 150 })}><Minus className="size-4" /></TB>
               <button type="button" className="h-8 min-w-12 rounded-lg px-1 text-[12px] font-medium tabular-nums hover:bg-surface-2" title="Zoom to 100%" onClick={() => rf.zoomTo(1, { duration: 200 })}>{Math.round(zoom * 100)}%</button>
               <TB label="Zoom in" on={() => rf.zoomIn({ duration: 150 })}><Plus className="size-4" /></TB>
-              <TB label="Fit everything (Shift+1)" on={() => rf.fitView({ padding: fitPad, duration: 300, maxZoom: 1 })}><Expand className="size-4" /></TB>
+              <TB label="Fit everything (Shift+1)" on={() => fitAll({ duration: 300, maxZoom: 1 })}><Expand className="size-4" /></TB>
               <TB label="Fit the selection (Shift+2)" on={() => rf.fitView({ nodes: sel.map((id) => ({ id })), padding: 0.3, duration: 300, maxZoom: 1.4 })} disabled={!sel.length}><Frame className="size-4" /></TB>
               <Sep />
               <TB label="Minimap" active={doc.settings.minimap} on={() => edit ? change((d) => ({ ...d, settings: { ...d.settings, minimap: !d.settings.minimap } })) : setDoc({ ...doc, settings: { ...doc.settings, minimap: !doc.settings.minimap } })}><MapIcon className="size-4" /></TB>
               <TB label="Version history" on={() => setVersions(true)}><HistoryIcon className="size-4" /></TB>
               <TB label="How to use the canvas" active={help} on={() => setHelp((h) => !h)}><CircleHelp className="size-4" /></TB>
               <TB label="Properties panel" active={panel} on={() => setPanel((p) => !p)}><PanelRight className="size-4" /></TB>
-              <TB label={full ? "Exit full screen" : "Full screen"} on={() => setFull((f) => !f)}>{full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}</TB>
+              <TB label={full ? "Exit full screen (Esc)" : "Full screen"} on={() => setFull((f) => !f)}>{full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}</TB>
             </div>
           </div>
         </div>
@@ -683,11 +740,11 @@ function Canvas({ projectId }: { projectId: string }) {
 
         <ReactFlow
           nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
-          onConnect={onConnect} onNodeClick={onNodeClick} onConnectEnd={onConnectEnd} onNodeDragStart={onNodeDragStart} onNodeDragStop={onNodeDragStop} onMoveEnd={onMoveEnd}
+          onConnect={onConnect} onNodeClick={onNodeClick} onConnectEnd={onConnectEnd} onNodeDragStart={onNodeDragStart} onNodeDragStop={onNodeDragStop} onMoveEnd={onMoveEnd} onMoveStart={(ev) => { if (ev) fitted.current = false; }}
           onPaneClick={() => { setSel([]); setEdge(null); setPending(null); }}
           connectionMode={ConnectionMode.Loose} connectionLineType={ConnectionLineType.SmoothStep} connectionLineStyle={{ stroke: "var(--color-primary)", strokeWidth: 2, strokeDasharray: "5 4" }}
           deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={["Shift", "Meta", "Control"]} selectionMode={SelectionMode.Partial}
-          panOnDrag={tool === "hand" ? true : [1, 2]} selectionOnDrag={tool === "select"} panActivationKeyCode="Space" zoomOnDoubleClick={false}
+          panOnDrag={tool === "hand" ? true : [1, 2]} selectionOnDrag={tool === "select"} panActivationKeyCode="Space" zoomOnScroll={full} preventScrolling={full} zoomOnDoubleClick={false}
           nodesDraggable={edit && tool === "select"} nodesConnectable={edit} elementsSelectable={tool === "select"} elevateNodesOnSelect={false} elevateEdgesOnSelect
           colorMode={dark ? "dark" : "light"} minZoom={0.08} maxZoom={2.5} onlyRenderVisibleElements={doc.nodes.length > 250} defaultViewport={initView ?? { x: 0, y: 0, zoom: 1 }} fitView={!initView} fitViewOptions={{ padding: fitPad, maxZoom: 1 }}
         >
@@ -719,9 +776,14 @@ function Canvas({ projectId }: { projectId: string }) {
             </> : <p className="text-small text-fg-muted">No hierarchy yet.</p>}
           </div>
         )}
-        {help && <HelpCard onClose={() => setHelp(false)} />}
+        {wheelHint && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-6 z-20 mx-auto w-fit rounded-lg bg-black/75 px-3 py-1.5 text-small text-white shadow-lg" role="status">
+            Hold Ctrl and scroll to zoom, or open full screen
+          </div>
+        )}
+        {help && <HelpCard top={barH} onClose={() => setHelp(false)} />}
 
-        {panel && <Panel doc={doc} edit={edit} sel={sel} edge={edge} people={people} teams={teams} names={names} issues={issues} api={panelApi} onClose={() => setPanel(false)} />}
+        {panel && <Panel doc={doc} edit={edit} sel={sel} edge={edge} people={people} teams={teams} names={names} issues={issues} api={panelApi} onClose={() => setPanel(false)} top={barH} />}
 
         {pending && (
           <ConnectMenu doc={doc} pending={pending} names={names} onClose={() => setPending(null)}
@@ -739,7 +801,7 @@ function Canvas({ projectId }: { projectId: string }) {
 }
 
 /** What can be done and how, in plain words, with the keyboard shortcuts. */
-function HelpCard({ onClose }: { onClose: () => void }) {
+function HelpCard({ onClose, top }: { onClose: () => void; top: number }) {
   const rows: [string, string][] = [
     ["Add a box under another", "Click the box, then Add sub-team (or press Tab)"],
     ["Add a box beside it", "Press Enter on a selected box"],
@@ -749,13 +811,14 @@ function HelpCard({ onClose }: { onClose: () => void }) {
     ["Move a box under another", "Change Reports to on the right, or drag the line's top end"],
     ["Link two boxes", "Drag from a dot on a box's edge onto the other box"],
     ["Select several", "Drag on empty canvas, or Shift + click"],
-    ["Move around", "Hold Space and drag, or use the hand tool (H)"],
-    ["Zoom", "Mouse wheel, or Shift+1 to see everything"],
+    ["Move around", "Hold Space and drag, drag with the right mouse button, or use the hand tool (H)"],
+    ["Full screen", "The square button at the top right; Esc to come back"],
+    ["Zoom", "Ctrl + mouse wheel (just the wheel in full screen), or Shift+1 to see everything"],
     ["Undo / redo", "Ctrl+Z / Ctrl+Shift+Z"],
     ["Find someone", "Ctrl+F, type, Enter"],
   ];
   return (
-    <div role="dialog" aria-label="How to use the canvas" className="absolute left-3 top-16 z-20 w-[380px] rounded-xl border border-line bg-elevated p-3 shadow-xl">
+    <div role="dialog" aria-label="How to use the canvas" style={{ top: top + 4 }} className="absolute left-3 z-20 max-h-[calc(100%-90px)] w-[min(380px,calc(100%-24px))] overflow-y-auto rounded-xl border border-line bg-elevated p-3 shadow-xl">
       <div className="mb-2 flex items-center justify-between"><p className="font-semibold">How to use the canvas</p>
         <button type="button" aria-label="Close" onClick={onClose} className="rounded p-1 text-fg-muted hover:bg-surface-2"><X className="size-4" /></button></div>
       <dl className="divide-y divide-line text-[12px]">

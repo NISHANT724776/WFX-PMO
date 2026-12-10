@@ -115,6 +115,9 @@ class CustomerIn(BaseModel):
     phone: Optional[str] = Field(None, max_length=40)
     whatsapp_number: Optional[str] = Field(None, max_length=40)
     code: Optional[str] = Field(None, min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_.\-]+$")  # only for imports and scripts; normally automatic
+    engagement: Optional[str] = None  # implementation | support | on_hold | drop
+    support_type: Optional[str] = None  # straight | low | med | high | complex
+    report_priority: Optional[str] = None  # low | med | high | on_hold
 
 
 class CustomerPatch(BaseModel):
@@ -131,6 +134,22 @@ class CustomerPatch(BaseModel):
     status: Optional[Status] = None
     wfx_team_id: Optional[uuid.UUID] = None
     customer_team_id: Optional[uuid.UUID] = None
+    engagement: Optional[str] = None
+    support_type: Optional[str] = None
+    report_priority: Optional[str] = None
+
+
+def _support_tags(c: Customer, data: dict) -> None:
+    """Implementation or support, the support type and the report priority, set with the customer itself."""
+    from app.models.support import ENGAGEMENTS, REPORT_PRIORITIES, SUPPORT_TYPES
+
+    for k, allowed, what in (("engagement", ENGAGEMENTS, "Implementation, Support, On hold or Drop"), ("support_type", SUPPORT_TYPES, "a support type"),
+                             ("report_priority", REPORT_PRIORITIES, "a report priority")):
+        if k in data:
+            v = data[k] or None
+            if v and v not in allowed:
+                raise _unprocessable(f"Pick {what}")
+            setattr(c, k, v)
 
 
 def _cust_reader(user: User = Depends(current_user)) -> User:
@@ -169,6 +188,7 @@ def _cust_out(db: Session, c: Customer, user: User, counts: dict | None = None) 
         "country_ids": [str(x.id) for x in countries], "countries": [{"id": str(x.id), "name": x.name, "code": x.code, "flag": flag(x.code)} for x in countries],
         "country_code": country.code if country else None, "flag": flag(country.code) if country else "", "contact_name": c.contact_name, "contact_email": c.contact_email,
         "customer_type": c.customer_type, "notification_emails": list(c.notification_emails or []),
+        "engagement": c.engagement, "support_type": c.support_type, "report_priority": c.report_priority,
         "wfx_team_id": str(c.wfx_team_id) if c.wfx_team_id else None, "customer_team_id": str(c.customer_team_id) if c.customer_team_id else None,
         "email_missing": not (c.contact_email or "") or (c.contact_email or "").endswith(PLACEHOLDER), "phone": c.phone, "whatsapp_number": c.whatsapp_number, "status": c.status, "is_active": c.is_active, "version": c.version,
         "product_count": n.get("p", db.scalar(select(func.count()).select_from(CustomerProduct).where(CustomerProduct.customer_id == c.id))),
@@ -256,6 +276,7 @@ def create_customer(body: CustomerIn, db: Session = Depends(get_db), user: User 
     c = Customer(code=code, name=body.name.strip(), contact_name=body.contact_name, contact_email=email, phone=body.phone, whatsapp_number=_wa_clean(body.whatsapp_number),
                  customer_type=_clean_type(body.customer_type), notification_emails=_clean_emails(body.notification_emails, email))
     _set_countries(db, c, body.country_ids if body.country_ids is not None else ([body.country_id] if body.country_id else []))
+    _support_tags(c, body.model_dump(include={"engagement", "support_type", "report_priority"}))
     db.add(c)
     db.flush()
     write_audit(db, user, "create", "customer", c.id, after=row_to_dict(c))
@@ -288,6 +309,7 @@ def update_customer(customer_id: uuid.UUID, body: CustomerPatch, db: Session = D
             setattr(c, k, tid)
     if "customer_type" in data:
         c.customer_type = _clean_type(data["customer_type"])
+    _support_tags(c, data)
     if "notification_emails" in data or "contact_email" in data:
         c.notification_emails = _clean_emails(data["notification_emails"] if "notification_emails" in data else c.notification_emails, c.contact_email)
     if "country_ids" in data or "country_id" in data:

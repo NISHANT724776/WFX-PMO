@@ -62,8 +62,12 @@ def _apply(db: Session, role: Role, cells: set[str]) -> None:
 
 @router.get("/catalogue")
 def catalogue(_: User = Depends(require("users:read"))):
+    from app.core.permissions import AREAS, SIMPLE_ACTIONS
     return {"actions": [{"key": k, "label": v} for k, v in ACTIONS.items()],
-            "modules": [{"key": m, "label": label, "actions": list(acts)} for m, (label, acts) in MODULES.items()]}
+            "modules": [{"key": m, "label": label, "actions": list(acts)} for m, (label, acts) in MODULES.items()],
+            # the simple grid the screen shows: each tick stands for the detailed cells listed
+            "simple_actions": [{"key": k, "label": ACTIONS[k].split(" /")[0]} for k in SIMPLE_ACTIONS],
+            "areas": [{"key": k, "label": label, "hint": hint, "cells": cells} for k, (label, hint, cells) in AREAS.items()]}
 
 
 @router.get("/sets")

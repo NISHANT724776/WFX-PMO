@@ -41,7 +41,10 @@ def grant(client, admin, uid, pids, view_only=()):
 
 # ---------------------------------------------------------------------------------------------- the matrix itself
 def test_every_builtin_set_converts_to_the_matrix_without_gaining_or_losing_an_old_permission():
+    from app.core.permissions import SET_GRID
     for code, (_, _, old) in ROLE_MATRIX.items():
+        if code in SET_GRID:
+            continue  # the five sets in use come from the simple grid (test_five_sets); this checks the retired ones
         assert derive_legacy(role_defaults(code)) == set(old) | ROLE_EXTRA_LEGACY.get(code, set()), code
     assert len(CATALOGUE) == sum(len(a) for _, a in MODULES.values())
 
@@ -210,6 +213,6 @@ def test_edits_to_a_builtin_set_survive_a_restart(client, admin):
     cells = [c for c in pm["cells"] if c != "plan.delete"]
     assert client.put(f"{API}/access/sets/{pm['id']}", json={"cells": cells}, headers=admin).status_code == 200
     with SessionLocal() as db:
-        seed(db)  # runs on every start
+        seed(db, legacy_sets=True)  # runs on every start (the one-time switch to five sets has already happened)
     after = next(s for s in client.get(f"{API}/access/sets", headers=admin).json() if s["code"] == "project_manager")
     assert "plan.delete" not in after["cells"] and set(after["cells"]) == set(cells)

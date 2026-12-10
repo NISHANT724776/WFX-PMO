@@ -33,7 +33,7 @@ def fresh_db():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
-        seed(db)
+        seed(db, legacy_sets=True)
     yield
 
 

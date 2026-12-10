@@ -6,7 +6,7 @@ export type Country = { id: string; code: string; name: string; flag: string };
 
 export type Customer = {
   id: string; code: string; name: string; country_id?: string | null; country_ids?: string[]; countries?: { id: string; name: string; code: string; flag: string }[]; country?: string | null; country_code?: string | null; flag?: string;
-  contact_name?: string | null; contact_email?: string; customer_type?: string | null; notification_emails?: string[]; email_missing?: boolean; phone?: string | null; whatsapp_number?: string | null; status?: Status; is_active?: boolean; version: number;
+  contact_name?: string | null; contact_email?: string; customer_type?: string | null; engagement?: import("@/lib/support").Engagement | null; support_type?: import("@/lib/support").SupportType | null; report_priority?: import("@/lib/support").ReportPriority | null; notification_emails?: string[]; email_missing?: boolean; phone?: string | null; whatsapp_number?: string | null; status?: Status; is_active?: boolean; version: number;
   product_count: number; location_count: number; user_count: number; project_count: number; field_modes?: Record<string, "hidden" | "read" | "edit">;
 };
 export type Product = { id: string; code: string; name: string; description: string | null; category: string | null; vendor?: string | null; details?: string | null; status: Status; version: number; color_count: number; size_count: number; customer_count: number };

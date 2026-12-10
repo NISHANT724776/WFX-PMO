@@ -26,7 +26,7 @@ export default function HierarchyAdmin() {
   const [edit, setEdit] = useState<{ team: Team | null } | null>(null);
   const [del, setDel] = useState<Team | null>(null);
   const [open, setOpen] = useState<Team | null>(null);
-  const [kind, setKind] = useState<"wfx" | "customer">("wfx");
+  const [kind, setKind] = useState<"wfx" | "customer" | "product">("wfx");
   const [customers, setCustomers] = useState<{ id: string; name: string }[]>([]);
 
   const load = useCallback(async () => {
@@ -50,15 +50,16 @@ export default function HierarchyAdmin() {
   return (
     <PageContainer title="Hierarchy" description="Draw the teams projects work with: people and label boxes in a tree, from the top down. The levels are built from the drawing. Work is handed down the levels; delays escalate up them."
       breadcrumbs={[{ label: "Administration", href: "/admin/users" }, { label: "Hierarchy" }]}
-      actions={canEdit ? <Button onClick={() => setEdit({ team: null })}><Plus className="size-4" aria-hidden="true" />Add {kind === "customer" ? "customer" : "WFX"} team</Button> : undefined}>
+      actions={canEdit ? <Button onClick={() => setEdit({ team: null })}><Plus className="size-4" aria-hidden="true" />Add {kind === "customer" ? "customer" : kind === "product" ? "product" : "WFX"} team</Button> : undefined}>
       {!teams ? <div className="space-y-2" role="status" aria-label="Loading"><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div> : (
         <div className="space-y-10">
           <div role="tablist" aria-label="Hierarchy type" className="inline-flex gap-1 rounded-ctl border border-line bg-surface-2 p-1">
-            {([["wfx", "WFX hierarchy"], ["customer", "Customer hierarchy"]] as const).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={cn("rounded-md px-3.5 py-1.5 text-small font-medium transition-colors", kind === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{label} <span className="ml-1 text-caption opacity-80">{teams.filter((t) => (t.kind ?? "wfx") === k).length}</span></button>)}
+            {([["wfx", "WFX hierarchy"], ["customer", "Customer hierarchy"], ["product", "Product team"]] as const).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={cn("rounded-md px-3.5 py-1.5 text-small font-medium transition-colors", kind === k ? "bg-brand text-brand-on shadow-soft" : "text-fg-muted hover:text-fg")}>{label} <span className="ml-1 text-caption opacity-80">{teams.filter((t) => (t.kind ?? "wfx") === k).length}</span></button>)}
           </div>
+          {kind === "product" && <p className="max-w-3xl rounded-ctl bg-info-soft px-4 py-2.5 text-small text-info">The product team is central: everyone on it can open every project, every support customer in the Customer Hub and every support task, and can work on them, without being added to each one.</p>}
           <section aria-label="Teams">
             {shown.length === 0 ? (
-              <EmptyState title={kind === "customer" ? "No customer teams yet" : "No WFX teams yet"} description={canEdit ? "Click Add team, give it a name and put people on its levels. A project picks a WFX team; a customer team shows on that customer's Hierarchy tab." : "An Admin has not added a team yet."} actionLabel={canEdit ? "Add team" : undefined} onAction={() => setEdit({ team: null })} />
+              <EmptyState title={kind === "customer" ? "No customer teams yet" : kind === "product" ? "No product team yet" : "No WFX teams yet"} description={canEdit ? "Click Add team, give it a name and put people on its levels. A project picks a WFX team; a customer team shows on that customer's Hierarchy tab." : "An Admin has not added a team yet."} actionLabel={canEdit ? "Add team" : undefined} onAction={() => setEdit({ team: null })} />
             ) : (
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {shown.map((t) => {

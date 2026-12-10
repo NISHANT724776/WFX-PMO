@@ -76,6 +76,7 @@ export default function MastersScreen() {
     try { setCur(await api<Customer>(`/customers/${id}`)); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load"); }
   }, []);
   useEffect(() => { if (sel) { setCur(null); void loadOne(sel); } }, [sel, loadOne]);
+  useEffect(() => { const id = new URLSearchParams(window.location.search).get("customer"); if (id) setSel(id); }, []); // opened from elsewhere, e.g. the Customer Hub
 
   const refresh = useCallback(async () => { if (page === 1) await load(true); else setPage(1); if (sel) await loadOne(sel); }, [load, loadOne, page, sel]);
 

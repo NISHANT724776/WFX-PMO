@@ -25,6 +25,10 @@ class Customer(IdMixin, TimestampMixin, Base):
     notification_emails: Mapped[list | None] = mapped_column(JSON)  # more addresses that get notifications, besides the primary contact
     wfx_team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hierarchy_teams.id", ondelete="SET NULL", use_alter=True, name="fk_customer_wfx_team"))  # the WFX team (Hierarchy master) that works with this customer
     customer_team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hierarchy_teams.id", ondelete="SET NULL", use_alter=True, name="fk_customer_customer_team"))  # the customer's own team (Hierarchy master)
+    engagement: Mapped[str | None] = mapped_column(String(16), index=True)  # implementation | support | on_hold | drop (the customer as a whole)
+    support_type: Mapped[str | None] = mapped_column(String(12))  # straight | low | med | high | complex
+    report_priority: Mapped[str | None] = mapped_column(String(12))  # low | med | high | on_hold: how urgent its BI reports are
+    support_columns: Mapped[dict | None] = mapped_column(JSON)  # its support task table: own columns and renamed/hidden built-ins
 
 
 class Country(IdMixin, Base):
