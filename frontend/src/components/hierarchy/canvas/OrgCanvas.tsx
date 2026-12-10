@@ -44,15 +44,18 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 function subscribeTheme(cb: () => void) { const o = new MutationObserver(cb); o.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] }); return () => o.disconnect(); }
 const useDark = () => useSyncExternalStore(subscribeTheme, () => document.documentElement.classList.contains("dark"), () => false);
 
-export default function OrgCanvas({ projectId }: { projectId: string }) {
-  return <ReactFlowProvider><Canvas projectId={projectId} /></ReactFlowProvider>;
+export type Side = "wfx" | "customer";
+/** One tab of a hierarchy. base: whose it is, e.g. /projects/{id} or /support/customers/{id}. side: its WFX tab or its Customer tab. */
+export default function OrgCanvas({ base, side }: { base: string; side: Side }) {
+  return <ReactFlowProvider><Canvas key={`${base}:${side}`} base={base} side={side} /></ReactFlowProvider>;
 }
 
-function Canvas({ projectId }: { projectId: string }) {
+function Canvas({ base, side }: { base: string; side: Side }) {
+  const url = `${base}/org/canvas`;
   const toast = useToast();
   const rf = useReactFlow();
   const { zoom } = useViewport();
-  const [meta, setMeta] = useState<{ can_edit: boolean; project: { id: string; code: string; name: string } } | null>(null);
+  const [meta, setMeta] = useState<{ can_edit: boolean; project: { id: string; code: string; name: string; kind?: string } } | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const docRef = useRef<Doc | null>(null);
   useLayoutEffect(() => { docRef.current = doc; }, [doc]);
@@ -102,14 +105,15 @@ function Canvas({ projectId }: { projectId: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
-  const backupKey = `org-canvas-backup:${projectId}`;
+  const backupKey = `org-canvas-backup:${base}:${side}`;
   const edit = !!meta?.can_edit;
   const dark = useDark();
 
   // ------------------------------------------------------------------------------------------------ loading
   const load = useCallback(async (keepView = false) => {
     try {
-      const c = await api<CanvasOut>(`/projects/${projectId}/org/canvas`);
+      const c = await api<CanvasOut>(`${url}?side=${side}`);
+      if (c.people) setPeople(c.people);
       const parsed = fromApi(c);
       const unplaced = parsed.unplaced;
       let d = parsed.doc;
@@ -126,10 +130,10 @@ function Canvas({ projectId }: { projectId: string }) {
       } catch { /* a broken backup is ignored */ }
       if (!keepView) setInitView(null); // opens with the whole tree fitted: a view saved on another screen size can leave it off-screen
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not load the hierarchy"); }
-  }, [projectId, toast, backupKey, syncHist]);
+  }, [url, side, toast, backupKey, syncHist]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { api<{ items: TreePerson[] }>("/my/adhoc/people").then((r) => setPeople(r.items)).catch(() => {}); }, []);
-  useEffect(() => { api<{ items: (MasterTeam & { kind?: string })[] }>("/hierarchy/teams").then((r) => setTeams(r.items.filter((t) => t.kind !== "product"))).catch(() => {}); }, []);
+  // the Customer tab offers the customer's own teams; the WFX tab, WFX teams (never the product team)
+  useEffect(() => { api<{ items: (MasterTeam & { kind?: string })[] }>("/hierarchy/teams").then((r) => setTeams(r.items.filter((t) => (side === "customer" ? t.kind === "customer" : t.kind !== "product" && t.kind !== "customer")))).catch(() => {}); }, [side]);
 
   // ------------------------------------------------------------------------------------------------ changing the doc (every change can be undone)
   const commit = useCallback((next: Doc, merge?: string) => { if (docRef.current) hist.current.push(docRef.current, merge); docRef.current = next; setDoc(next); syncHist(); }, [syncHist]);
@@ -168,7 +172,7 @@ function Canvas({ projectId }: { projectId: string }) {
     flight.current = true; setStatus("saving");
     const body = payload(d);
     try {
-      const c = await api<CanvasOut>(`/projects/${projectId}/org/canvas`, { method: "PUT", body: toApi(d, revision.current, viewport.current ?? rf.getViewport(), forceIt), background: true });
+      const c = await api<CanvasOut>(`${url}?side=${side}`, { method: "PUT", body: toApi(d, revision.current, viewport.current ?? rf.getViewport(), forceIt), background: true });
       revision.current = c.revision; saved.current = body; setSavedAt(new Date());
       localStorage.removeItem(backupKey);
       setStatus(payload(docRef.current!) === body ? "saved" : "dirty"); setSaveErr("");
@@ -180,7 +184,7 @@ function Canvas({ projectId }: { projectId: string }) {
       flight.current = false;
       if (again.current) { again.current = false; void save(); }
     }
-  }, [meta, projectId, rf, backupKey]);
+  }, [meta, url, side, rf, backupKey]);
   useEffect(() => {
     if (!doc || !edit) return;
     const body = payload(doc);
@@ -652,7 +656,7 @@ function Canvas({ projectId }: { projectId: string }) {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><button type="button" className="flex h-8 items-center gap-1 rounded-lg px-2 text-small font-medium text-fg hover:bg-surface-2"><Plus className="size-4" />Add<ChevronDown className="size-3.5 text-fg-subtle" /></button></DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  <DropdownMenuLabel>{oneBox ? `Under ${title(oneBox, names)}` : "Under the project"}</DropdownMenuLabel>
+                  <DropdownMenuLabel>{oneBox ? `Under ${title(oneBox, names)}` : `Under the ${(meta.project.kind ?? "project").toLowerCase()}`}</DropdownMenuLabel>
                   {KIND_ORDER.map((k) => { const I = KIND_ICON[k]; return <DropdownMenuItem key={k} onSelect={() => addBox(oneBox?.key ?? null, k)}><I className="size-4" />{KIND_LABEL[k]}</DropdownMenuItem>; })}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => addSection("section", picked.length ? picked : undefined)}><Frame className="size-4" />Section{picked.length ? " around the selection" : ""}</DropdownMenuItem>
@@ -765,8 +769,8 @@ function Canvas({ projectId }: { projectId: string }) {
         {doc.nodes.length === 0 && (
           <div className="absolute left-1/2 top-[58%] z-[5] w-[360px] -translate-x-1/2 rounded-xl border border-line bg-elevated p-4 text-center shadow-lg">
             {edit ? <>
-              <p className="font-semibold">Start the project&apos;s hierarchy</p>
-              <p className="mt-1 text-small text-fg-muted">Add the departments or teams first, then put people in them. You can also add people straight under the project.</p>
+              <p className="font-semibold">Start the {side === "customer" ? "customer side of the " : ""}hierarchy</p>
+              <p className="mt-1 text-small text-fg-muted">Add the departments or teams first, then put people in them. You can also add people straight under the top card.</p>
               <div className="mt-3 flex justify-center gap-2">
                 <Button size="sm" onClick={() => addBox(null, "department")}><Plus className="size-4" />Add a department</Button>
                 <PeoplePicker people={people} placedIn={new Map()} linkedHere={new Set()} onAdd={(ids) => addPeople(null, ids)} align="center">
@@ -792,7 +796,7 @@ function Canvas({ projectId }: { projectId: string }) {
             onCreate={(kind) => { const src = pending.source; addBox(src === ROOT ? null : src, kind, pending.at); setPending(null); }} />
         )}
         {del && <DeleteDialog doc={doc} keys={del.keys} names={names} onClose={() => setDel(null)} onDelete={(mode) => doRemove(del.keys, mode)} />}
-        <Versions open={versions} onOpenChange={setVersions} projectId={projectId} edit={edit}
+        <Versions open={versions} onOpenChange={setVersions} url={url} side={side} edit={edit}
           onRestore={(snap) => { const { doc: r } = fromApi({ ...snap, can_edit: edit, project: meta.project } as CanvasOut); commit(r); setVersions(false); toast.success("That version is back on the canvas. It saves like any change, and Undo brings yours back.", { action: { label: "Undo", onClick: undo } }); }} />
       </section>
     </Ctx.Provider>
@@ -916,19 +920,19 @@ function DeleteDialog({ doc, keys, names, onClose, onDelete }: { doc: Doc; keys:
   );
 }
 
-function Versions({ open, onOpenChange, projectId, edit, onRestore }: { open: boolean; onOpenChange: (o: boolean) => void; projectId: string; edit: boolean; onRestore: (snap: Record<string, unknown>) => void }) {
+function Versions({ open, onOpenChange, url, side, edit, onRestore }: { open: boolean; onOpenChange: (o: boolean) => void; url: string; side: Side; edit: boolean; onRestore: (snap: Record<string, unknown>) => void }) {
   const toast = useToast();
   const [items, setItems] = useState<Version[] | null>(null);
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api<{ items: Version[] }>(`/projects/${projectId}/org/canvas/versions`).then((r) => setItems(r.items)).catch(() => setItems([])), [projectId]);
+  const load = useCallback(() => api<{ items: Version[] }>(`${url}/versions?side=${side}`).then((r) => setItems(r.items)).catch(() => setItems([])), [url, side]);
   useEffect(() => { if (open) void load(); }, [open, load]);
   return (
     <Drawer open={open} onOpenChange={onOpenChange} title="Version history" description="The hierarchy as it was before each change to the tree, plus versions you saved by name.">
       {edit && (
         <form className="mb-4 flex gap-2" onSubmit={async (e) => {
           e.preventDefault(); setBusy(true);
-          try { await api(`/projects/${projectId}/org/canvas/versions`, { method: "POST", body: { label: label.trim() || null } }); setLabel(""); toast.success("Version saved."); void load(); }
+          try { await api(`${url}/versions?side=${side}`, { method: "POST", body: { label: label.trim() || null } }); setLabel(""); toast.success("Version saved."); void load(); }
           catch (er) { toast.error(er instanceof Error ? er.message : "Could not save the version"); } finally { setBusy(false); }
         }}>
           <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Name this version, e.g. Before go-live" aria-label="Version name" className="h-9" />
@@ -946,7 +950,7 @@ function Versions({ open, onOpenChange, projectId, edit, onRestore }: { open: bo
                   {v.summary && <p className="text-[11px] text-fg-subtle">{v.summary.boxes} boxes · {v.summary.people} people · {v.summary.links} links · {v.summary.sections} sections</p>}
                 </div>
                 {edit && <Button size="sm" variant="secondary" onClick={async () => {
-                  try { const r = await api<{ snapshot: Record<string, unknown> }>(`/projects/${projectId}/org/canvas/versions/${v.id}`); onRestore(r.snapshot); }
+                  try { const r = await api<{ snapshot: Record<string, unknown> }>(`${url}/versions/${v.id}`); onRestore(r.snapshot); }
                   catch (er) { toast.error(er instanceof Error ? er.message : "Could not open the version"); }
                 }}>Restore</Button>}
               </div>

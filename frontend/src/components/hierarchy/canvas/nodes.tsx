@@ -80,7 +80,7 @@ export function RootNode({ selected }: NodeProps) {
       style={{ width: ROOT_W, height: ROOT_H }}>
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15"><FolderKanban className="size-5" aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-white/70">Project · {project.code}</p>
+        <p className="text-[11px] font-medium uppercase tracking-wide text-white/70">{project.kind ?? "Project"} · {project.code}</p>
         <p className="truncate font-semibold">{name ?? "Project"}</p>
         <p className="text-[11px] text-white/70">{tops} branch{tops === 1 ? "" : "es"} · {people} {people === 1 ? "person" : "people"}</p>
       </div>

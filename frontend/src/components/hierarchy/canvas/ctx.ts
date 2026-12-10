@@ -25,7 +25,7 @@ export type Actions = {
 };
 
 export type CanvasCtx = {
-  doc: Doc; project: { name: string; code: string }; edit: boolean; names: Map<string, string>; teams: Map<string, string>; vertical: boolean; dragging: boolean;
+  doc: Doc; project: { name: string; code: string; kind?: string }; edit: boolean; names: Map<string, string>; teams: Map<string, string>; vertical: boolean; dragging: boolean;
   obstacles: (Rect & { key: string })[]; spot: Set<string> | null; path: Set<string>; zoom: number;
   kidCount: Map<string, number>; memberCount: Map<string, number>; act: Actions;
   people: PickPerson[]; roles: Map<string, string>; fresh: string | null; boxOf: (key: string) => Box | undefined;

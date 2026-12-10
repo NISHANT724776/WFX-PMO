@@ -2,7 +2,7 @@
 
 import { Bell, Zap } from "lucide-react";
 import RulesTab from "@/components/project/RulesTab";
-import OrgCanvas from "./canvas/OrgCanvas";
+import SidedHierarchy from "./SidedHierarchy";
 
 /**
  * Project → Hierarchy. The project's own tree is the hierarchy: who works on the project, who gives work to whom, where late work goes, who is
@@ -16,7 +16,7 @@ export default function ProjectHierarchyTab({ projectId }: { projectId: string }
           <h2 id="pt-title" className="text-h3 font-semibold">Project hierarchy</h2>
           <p className="text-small text-fg-muted">The tree (solid lines) is the hierarchy. Dashed lines are other relationships: membership in a second team, dotted-line reporting, collaboration. Moving boxes never changes who reports to whom. Changes save by themselves.</p>
         </div>
-        <OrgCanvas projectId={projectId} />
+        <SidedHierarchy base={`/projects/${projectId}`} label="project hierarchy" />
       </section>
 
       <section aria-labelledby="ph-esc" className="mx-auto max-w-3xl rounded-card border border-line bg-surface p-4">
@@ -25,7 +25,7 @@ export default function ProjectHierarchyTab({ projectId }: { projectId: string }
           <li>Everyone placed in the tree can open the project and be given work. A person gives work to the people below them.</li>
           <li>When a task runs late, it goes to the nearest person above the one holding it, who gets a notification and an e-mail and takes the task; the earlier owner stays on it as a helper. If it is still late after the wait, it moves up again, until it reaches the top of the branch.</li>
           <li>The person at the top of each branch is its management: they get the weekly management project review.</li>
-          <li>People under a box that is a customer team (from the Hierarchy master) are the customer side: they get the weekly customer update and the customer&apos;s delay notices.</li>
+          <li>People on the Customer tab (and under a box that is a customer team of the Hierarchy master) are the customer side: they get the weekly customer update and the customer&apos;s delay notices.</li>
         </ul>
       </section>
 

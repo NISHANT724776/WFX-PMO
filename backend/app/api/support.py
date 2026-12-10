@@ -1028,3 +1028,52 @@ def dashboard(customer_id: Optional[uuid.UUID] = None, scope: str = "open", db: 
         "matrix": matrix,
         "total_open": sum(1 for r in rows if is_open(r)),
     }
+
+
+# ------------------------------------------------------------------------------------------------ a customer's own hierarchy (Customer Hub): Customer and WFX tabs
+def _cust_or_404(db: Session, cid: uuid.UUID) -> Customer:
+    c = db.get(Customer, cid)
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Customer not found")
+    return c
+
+
+@router.get("/customers/{customer_id}/org/canvas")
+def customer_canvas(customer_id: uuid.UUID, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(internal_only)):
+    from app.api.project_org import Owner, _side, canvas_out
+    c = _cust_or_404(db, customer_id)
+    return canvas_out(db, Owner(customer_id=c.id), _side(side), user, _manages(user), {"id": str(c.id), "code": c.code, "name": c.name, "kind": "Customer"})
+
+
+@router.put("/customers/{customer_id}/org/canvas")
+def save_customer_canvas(customer_id: uuid.UUID, body: dict, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(internal_only)):
+    from app.api.project_org import CanvasIn, Owner, _side, canvas_save
+    c = _cust_or_404(db, customer_id)
+    if not _manages(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin, a master-data editor or the product team can change a customer's hierarchy")
+    canvas_save(db, Owner(customer_id=c.id), _side(side), CanvasIn.model_validate(body), user)
+    db.commit()
+    return customer_canvas(customer_id, side, db, user)
+
+
+@router.get("/customers/{customer_id}/org/canvas/versions")
+def customer_canvas_versions(customer_id: uuid.UUID, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(internal_only)):
+    from app.api.project_org import Owner, _side, versions_list
+    return versions_list(db, Owner(customer_id=_cust_or_404(db, customer_id).id), _side(side))
+
+
+@router.post("/customers/{customer_id}/org/canvas/versions")
+def save_customer_canvas_version(customer_id: uuid.UUID, body: dict, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(internal_only)):
+    from app.api.project_org import Owner, _side, _snapshot
+    c = _cust_or_404(db, customer_id)
+    if not _manages(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin, a master-data editor or the product team can change a customer's hierarchy")
+    v = _snapshot(db, Owner(customer_id=c.id), user, (str(body.get("label") or "")).strip()[:120] or "Saved version", auto=False, side=_side(side))
+    db.commit()
+    return {"id": str(v.id)}
+
+
+@router.get("/customers/{customer_id}/org/canvas/versions/{vid}")
+def customer_canvas_version(customer_id: uuid.UUID, vid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(internal_only)):
+    from app.api.project_org import Owner, version_get
+    return version_get(db, Owner(customer_id=_cust_or_404(db, customer_id).id), vid)

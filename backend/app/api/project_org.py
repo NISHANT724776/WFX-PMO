@@ -20,6 +20,34 @@ from app.models import User
 from app.db.base import utcnow
 from app.models.org import LINK_KINDS, NODE_KINDS, OrgCanvas, OrgDepartment, OrgLink, OrgNode, OrgSection, OrgTeam, OrgVersion
 from app.models.governance import HierarchyTeam
+from app.models.org import CustomerOrgCanvas
+
+SIDES = ("wfx", "customer")
+
+
+class Owner:
+    """Whose hierarchy: a project's, or a customer's own (Customer Hub). Both have a WFX tab and a Customer tab (side)."""
+
+    def __init__(self, project_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None):
+        self.project_id, self.customer_id = project_id, customer_id
+
+    @classmethod
+    def of(cls, v) -> "Owner":
+        return v if isinstance(v, Owner) else cls(project_id=v)
+
+    @property
+    def kw(self) -> dict:
+        return {"project_id": self.project_id} if self.project_id else {"customer_id": self.customer_id}
+
+    def where(self, model, side: str | None = None):
+        c = model.project_id == self.project_id if self.project_id else model.customer_id == self.customer_id
+        return c if side is None else (c & (model.side == side))
+
+    def customer_of(self, db) -> uuid.UUID | None:
+        if self.customer_id:
+            return self.customer_id
+        from app.models import Project
+        return db.scalar(select(Project.customer_id).where(Project.id == self.project_id))
 
 project_router = APIRouter()
 
@@ -278,8 +306,9 @@ def _node_out(n: OrgNode, names: dict) -> dict:
             "x": n.x, "y": n.y, "w": n.w, "h": n.h, "collapsed": bool(n.collapsed), "section_id": str(n.section_id) if n.section_id else None, "edge": n.edge or None}
 
 
-def _nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None) -> list[dict]:
-    nodes = list(db.scalars(select(OrgNode).where(OrgNode.project_id == project_id, _of(team_id)).order_by(OrgNode.position)))
+def _nodes(db: Session, owner, team_id: uuid.UUID | None, side: str = "wfx") -> list[dict]:
+    o = Owner.of(owner)
+    nodes = list(db.scalars(select(OrgNode).where(o.where(OrgNode, side if team_id is None else None), _of(team_id)).order_by(OrgNode.position)))
     names = {u.id: (u.full_name, u.status) for u in db.scalars(select(User).where(User.id.in_([n.user_id for n in nodes if n.user_id])))} if any(n.user_id for n in nodes) else {}
     return [_node_out(n, names) for n in nodes]
 
@@ -349,7 +378,7 @@ def _take_id(db: Session, model, row, key: str) -> None:
 LAYOUT_FIELDS = ("kind", "subtitle", "description", "meta", "x", "y", "w", "h", "collapsed", "edge")
 
 
-def _save_nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None, nodes: list[NodeIn], sections: dict[str, uuid.UUID] | None = None) -> tuple[dict[str, uuid.UUID], bool, set]:
+def _save_nodes(db: Session, owner, team_id: uuid.UUID | None, nodes: list[NodeIn], sections: dict[str, uuid.UUID] | None = None, side: str = "wfx") -> tuple[dict[str, uuid.UUID], bool, set]:
     """Saves one chart's boxes as a whole, keeping each box's id when its key is that id, so its place on the canvas, its links and every reference
     to it survive. Boxes left out are removed. Returns (key -> id, whether who-is-above-whom or who-is-in-it changed, the people before)."""
     keys = [n.key for n in nodes]
@@ -358,6 +387,11 @@ def _save_nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None, n
     linked = {n.hierarchy_team_id for n in nodes if n.hierarchy_team_id}
     if linked and db.scalar(select(HierarchyTeam.id).where(HierarchyTeam.id.in_(linked), HierarchyTeam.kind == "product").limit(1)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The product team is central and is not part of a project's hierarchy. Its people already have access to every project.")
+    o = Owner.of(owner)
+    if team_id is None and linked:  # a team box on the Customer tab is a customer team; on the WFX tab, a WFX team
+        wrong = db.scalar(select(HierarchyTeam.name).where(HierarchyTeam.id.in_(linked), (HierarchyTeam.kind != "customer") if side == "customer" else (HierarchyTeam.kind == "customer")).limit(1))
+        if wrong:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{wrong} belongs on the {'WFX' if side == 'customer' else 'Customer'} tab")
     by = {n.key: n for n in nodes}
     for n in nodes:
         if not n.designation.strip() and not n.user_id:
@@ -376,12 +410,15 @@ def _save_nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None, n
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"'{n.designation}' would report to itself through the chain")
             seen.add(cur)
             cur = by[cur].parent_key
-    rows = {str(r.id): r for r in db.scalars(select(OrgNode).where(OrgNode.project_id == project_id, _of(team_id)))}
+    rows = {str(r.id): r for r in db.scalars(select(OrgNode).where(o.where(OrgNode, side if team_id is None else None), _of(team_id)))}
     old_people = {r.user_id for r in rows.values() if r.user_id}
+    cust = o.customer_of(db) if team_id is None else None
     for uid in {n.user_id for n in nodes if n.user_id}:
         u = db.get(User, uid)
         if u is None or (u.status != "ACTIVE" and uid not in old_people):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Only active users can be placed in the chart")
+        if team_id is None and side == "customer" and (u.account_type != "customer" or u.customer_id != cust):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{u.full_name} is not a contact of this customer. The Customer tab holds the customer's own people.")
     if team_id is None:  # one person, one box: a second team is a membership link, not a copy of the person
         before: dict = {}
         for r in rows.values():
@@ -404,7 +441,7 @@ def _save_nodes(db: Session, project_id: uuid.UUID, team_id: uuid.UUID | None, n
     for n in nodes:  # create the new boxes first, without a parent, so any box can then point at any other
         row = rows.get(n.key)
         if row is None:
-            row = OrgNode(project_id=project_id, team_id=team_id, designation=n.designation.strip(), position=0)
+            row = OrgNode(**o.kw, side=side if team_id is None else "wfx", team_id=team_id, designation=n.designation.strip(), position=0)
             _take_id(db, OrgNode, row, n.key)
             db.add(row)
         made[n.key] = row
@@ -528,34 +565,47 @@ class VersionIn(BaseModel):
     label: Optional[str] = Field(None, max_length=120)
 
 
-def _canvas_row(db: Session, project_id: uuid.UUID, lock: bool = False) -> OrgCanvas:
-    q = select(OrgCanvas).where(OrgCanvas.project_id == project_id)
+def _canvas_row(db: Session, owner, lock: bool = False):
+    o = Owner.of(owner)
+    model, key = (OrgCanvas, "project_id") if o.project_id else (CustomerOrgCanvas, "customer_id")
+    q = select(model).where(getattr(model, key) == (o.project_id or o.customer_id))
     if lock and db.bind.dialect.name != "sqlite":
         q = q.with_for_update()
     row = db.scalar(q)
     if row is None:
-        row = OrgCanvas(project_id=project_id, revision=0)
+        row = model(**{key: o.project_id or o.customer_id}, revision=0)
         db.add(row)
         db.flush()
     return row
 
 
-def _bump(db: Session, project_id: uuid.UUID, user: User) -> OrgCanvas:
-    c = _canvas_row(db, project_id)
+def _bump(db: Session, owner, user: User):
+    c = _canvas_row(db, owner)
     c.revision = (c.revision or 0) + 1
     c.updated_at, c.updated_by = utcnow(), user.id
     return c
 
 
-def _doc(db: Session, project_id: uuid.UUID) -> dict:
+def _view(c, side: str) -> dict:
+    """The tab's own canvas settings: the WFX tab uses the row's columns, the Customer tab its customer_view."""
+    if c is None:
+        return {"root": None, "viewport": None, "settings": None}
+    if side == "customer":
+        v = c.customer_view or {}
+        return {"root": v.get("root"), "viewport": v.get("viewport"), "settings": v.get("settings")}
+    return {"root": c.root, "viewport": c.viewport, "settings": c.settings}
+
+
+def _doc(db: Session, owner, side: str = "wfx") -> dict:
     """The canvas as data, independent of how it is drawn: boxes (the hierarchy), links, sections and the canvas settings."""
-    c = db.scalar(select(OrgCanvas).where(OrgCanvas.project_id == project_id))
-    links = list(db.scalars(select(OrgLink).where(OrgLink.project_id == project_id).order_by(OrgLink.created_at)))
-    secs = list(db.scalars(select(OrgSection).where(OrgSection.project_id == project_id).order_by(OrgSection.position, OrgSection.created_at)))
+    o = Owner.of(owner)
+    model = OrgCanvas if o.project_id else CustomerOrgCanvas
+    c = db.scalar(select(model).where(model.project_id == o.project_id if o.project_id else model.customer_id == o.customer_id))
+    links = list(db.scalars(select(OrgLink).where(o.where(OrgLink, side)).order_by(OrgLink.created_at)))
+    secs = list(db.scalars(select(OrgSection).where(o.where(OrgSection, side)).order_by(OrgSection.position, OrgSection.created_at)))
     return {
-        "revision": c.revision if c else 0, "updated_at": c.updated_at.isoformat() if c and c.updated_at else None,
-        "root": (c.root if c else None), "viewport": (c.viewport if c else None), "settings": (c.settings if c else None),
-        "nodes": _nodes(db, project_id, None),
+        "revision": c.revision if c else 0, "updated_at": c.updated_at.isoformat() if c and c.updated_at else None, **_view(c, side),
+        "nodes": _nodes(db, o, None, side),
         "links": [{"id": str(k.id), "source_id": str(k.source_id), "target_id": str(k.target_id), "kind": k.kind, "label": k.label, "notes": k.notes, "style": k.style or None} for k in links],
         "sections": [{"id": str(s.id), "kind": s.kind, "name": s.name, "description": s.description, "color": s.color, "x": s.x, "y": s.y, "w": s.w, "h": s.h, "collapsed": bool(s.collapsed)} for s in secs],
     }
@@ -565,43 +615,48 @@ def _summary(doc: dict) -> dict:
     return {"boxes": len(doc["nodes"]), "people": len({n["user_id"] for n in doc["nodes"] if n["user_id"]}), "links": len(doc["links"]), "sections": sum(1 for s in doc["sections"] if s["kind"] == "section")}
 
 
-def _snapshot(db: Session, project_id: uuid.UUID, user: User, label: str | None, auto: bool, doc: dict | None = None) -> OrgVersion:
-    doc = doc or _doc(db, project_id)
-    v = OrgVersion(project_id=project_id, created_by=user.id, label=label, auto=auto, summary=_summary(doc), snapshot=doc)
+def _snapshot(db: Session, owner, user: User, label: str | None, auto: bool, doc: dict | None = None, side: str = "wfx") -> OrgVersion:
+    o = Owner.of(owner)
+    doc = doc or _doc(db, o, side)
+    v = OrgVersion(**o.kw, side=side, created_by=user.id, label=label, auto=auto, summary=_summary(doc), snapshot=doc)
     db.add(v)
     db.flush()
-    if auto:  # keep the newest 60 automatic versions; named ones stay
-        old = list(db.scalars(select(OrgVersion.id).where(OrgVersion.project_id == project_id, OrgVersion.auto.is_(True)).order_by(OrgVersion.created_at.desc()).offset(60)))
+    if auto:  # keep the newest 60 automatic versions of each tab; named ones stay
+        old = list(db.scalars(select(OrgVersion.id).where(o.where(OrgVersion, side), OrgVersion.auto.is_(True)).order_by(OrgVersion.created_at.desc()).offset(60)))
         if old:
             db.query(OrgVersion).filter(OrgVersion.id.in_(old)).delete(synchronize_session=False)
     return v
 
 
-@project_router.get("/{project_id}/org/canvas")
-def get_canvas(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
-    p = project_or_404(db, user, project_id)
-    return {"can_edit": _can_edit(user), "project": {"id": str(p.id), "code": p.code, "name": p.name}, **_doc(db, project_id)}
+def _people(db: Session, o: Owner, side: str) -> list[dict]:
+    """Who can be placed on this tab: the customer's own contacts on the Customer tab; WFX people (not customer contacts) on the WFX tab."""
+    q = select(User).where(User.status == "ACTIVE")
+    q = q.where(User.account_type == "customer", User.customer_id == o.customer_of(db)) if side == "customer" else q.where(User.account_type != "customer")
+    return [{"id": str(u.id), "name": u.full_name, "designation": u.designation} for u in db.scalars(q.order_by(func.lower(User.full_name)))]
 
 
-@project_router.put("/{project_id}/org/canvas")
-def save_canvas(project_id: uuid.UUID, body: CanvasIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
-    """Saves the whole canvas in one go. The rules of the tree (no loops, one box per person, active people only) apply as always; links and
-    sections are checked here. Fails with 409 when someone else saved a newer revision since this editor loaded it."""
-    p = project_or_404(db, user, project_id)
-    _editor(user)
-    c = _canvas_row(db, project_id, lock=True)
+# ------------------------------------------------------------------------------------------------ the canvas, for any owner and either tab
+def canvas_out(db: Session, o: Owner, side: str, user: User, can_edit: bool, head: dict) -> dict:
+    return {"can_edit": can_edit, "side": side, "project": head, "people": _people(db, o, side), **_doc(db, o, side)}
+
+
+def canvas_save(db: Session, o: Owner, side: str, body: "CanvasIn", user: User) -> bool:
+    """Saves one tab's canvas in one go. The rules of the tree (no loops, one box per person, active people only, the right people on each tab)
+    apply as always; links and sections are checked here. Fails with 409 when someone else saved a newer revision since this editor loaded it.
+    Returns whether who-is-above-whom changed."""
+    c = _canvas_row(db, o, lock=True)
     if body.revision != (c.revision or 0) and not body.force:
         raise HTTPException(status.HTTP_409_CONFLICT, "Someone else changed this hierarchy since you opened it. Reload to see their changes, or save yours over them.")
-    before = _doc(db, project_id)
+    before = _doc(db, o, side)
     skeys = [s.key for s in body.sections]
     if len(set(skeys)) != len(skeys):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Two sections have the same key")
-    srows = {str(r.id): r for r in db.scalars(select(OrgSection).where(OrgSection.project_id == project_id))}
+    srows = {str(r.id): r for r in db.scalars(select(OrgSection).where(o.where(OrgSection, side)))}
     smap: dict[str, uuid.UUID] = {}
     for i, s in enumerate(body.sections):
         r = srows.get(s.key)
         if r is None:
-            r = OrgSection(project_id=project_id)
+            r = OrgSection(**o.kw, side=side)
             _take_id(db, OrgSection, r, s.key)
             db.add(r)
         r.kind, r.name, r.description, r.color, r.x, r.y, r.w, r.h, r.collapsed, r.position = s.kind, s.name.strip(), s.description, s.color, s.x, s.y, s.w, s.h, s.collapsed, i
@@ -610,12 +665,12 @@ def save_canvas(project_id: uuid.UUID, body: CanvasIn, db: Session = Depends(get
     for n in body.nodes:
         if n.section_key and n.section_key not in smap:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A box sits in a section that is not on the canvas")
-    ids, changed, _ = _save_nodes(db, project_id, None, body.nodes, smap)
+    ids, changed, _ = _save_nodes(db, o, None, body.nodes, smap, side)
     for k, r in srows.items():
         if k not in smap:
             db.delete(r)
     users = {n.key: n.user_id for n in body.nodes}
-    lrows = {str(r.id): r for r in db.scalars(select(OrgLink).where(OrgLink.project_id == project_id))}
+    lrows = {str(r.id): r for r in db.scalars(select(OrgLink).where(o.where(OrgLink, side)))}
     seen: set = set()
     keep: set = set()
     for k in body.links:
@@ -633,7 +688,7 @@ def save_canvas(project_id: uuid.UUID, body: CanvasIn, db: Session = Depends(get
         seen.add(trio)
         r = lrows.get(k.key)
         if r is None:
-            r = OrgLink(project_id=project_id)
+            r = OrgLink(**o.kw, side=side)
             _take_id(db, OrgLink, r, k.key)
             db.add(r)
         r.source_id, r.target_id, r.kind, r.label, r.notes, r.style = ids[k.source_key], ids[k.target_key], k.kind, (k.label or "").strip() or None, k.notes, k.style
@@ -642,34 +697,75 @@ def save_canvas(project_id: uuid.UUID, body: CanvasIn, db: Session = Depends(get
     for k, r in lrows.items():
         if k not in keep:
             db.delete(r)
-    c.root, c.viewport, c.settings = body.root, body.viewport, body.settings
+    if side == "customer":
+        c.customer_view = {"root": body.root, "viewport": body.viewport, "settings": body.settings}
+    else:
+        c.root, c.viewport, c.settings = body.root, body.viewport, body.settings
     c.revision = (c.revision or 0) + 1
     c.updated_at, c.updated_by = utcnow(), user.id
     db.flush()
     if changed:
-        write_audit(db, user, "update", "project_tree", project_id, before=_summary(before), after={"boxes": len(body.nodes), "links": len(body.links)}, project_id=project_id)
-        _grant_tree_people(db, p, [n.user_id for n in body.nodes if n.user_id])
-    last = db.scalar(select(OrgVersion.created_at).where(OrgVersion.project_id == project_id).order_by(OrgVersion.created_at.desc()).limit(1))
+        write_audit(db, user, "update", "project_tree" if o.project_id else "customer_tree", o.project_id or o.customer_id, before=_summary(before),
+                    after={"side": side, "boxes": len(body.nodes), "links": len(body.links)}, project_id=o.project_id)
+    last = db.scalar(select(OrgVersion.created_at).where(o.where(OrgVersion, side)).order_by(OrgVersion.created_at.desc()).limit(1))
     stale = last is None or (utcnow() - (last if last.tzinfo else last.replace(tzinfo=timezone.utc))) > timedelta(minutes=15)
     if before["nodes"] and (changed or stale):  # keep the state from before this change, so it can be restored
-        _snapshot(db, project_id, user, None, True, before)
-    db.commit()
-    return get_canvas(project_id, db, user)
+        _snapshot(db, o, user, None, True, before, side)
+    return changed
 
 
-@project_router.get("/{project_id}/org/canvas/versions")
-def list_versions(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
-    project_or_404(db, user, project_id)
-    rows = list(db.scalars(select(OrgVersion).where(OrgVersion.project_id == project_id).order_by(OrgVersion.created_at.desc()).limit(100)))
+def versions_list(db: Session, o: Owner, side: str) -> dict:
+    rows = list(db.scalars(select(OrgVersion).where(o.where(OrgVersion, side)).order_by(OrgVersion.created_at.desc()).limit(100)))
     names = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_([r.created_by for r in rows if r.created_by])))} if rows else {}
     return {"items": [{"id": str(r.id), "created_at": r.created_at.isoformat(), "by": names.get(r.created_by), "label": r.label, "auto": r.auto, "summary": r.summary} for r in rows]}
 
 
+def version_get(db: Session, o: Owner, vid: uuid.UUID) -> dict:
+    v = db.get(OrgVersion, vid)
+    if v is None or (v.project_id != o.project_id if o.project_id else v.customer_id != o.customer_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Version not found")
+    return {"id": str(v.id), "created_at": v.created_at.isoformat(), "label": v.label, "side": v.side, "snapshot": v.snapshot}
+
+
+def _side(side: str) -> str:
+    if side not in SIDES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "side is wfx or customer")
+    return side
+
+
+# ------------------------------------------------------------------------------------------------ a project's canvas (its Customer and WFX tabs)
+def _head(p) -> dict:
+    return {"id": str(p.id), "code": p.code, "name": p.name}
+
+
+@project_router.get("/{project_id}/org/canvas")
+def get_canvas(project_id: uuid.UUID, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    p = project_or_404(db, user, project_id)
+    return canvas_out(db, Owner(project_id=project_id), _side(side), user, _can_edit(user), _head(p))
+
+
+@project_router.put("/{project_id}/org/canvas")
+def save_canvas(project_id: uuid.UUID, body: CanvasIn, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    p = project_or_404(db, user, project_id)
+    _editor(user)
+    o = Owner(project_id=project_id)
+    if canvas_save(db, o, _side(side), body, user):
+        _grant_tree_people(db, p, [n.user_id for n in body.nodes if n.user_id])  # everyone placed in the tree can open the project
+    db.commit()
+    return get_canvas(project_id, side, db, user)
+
+
+@project_router.get("/{project_id}/org/canvas/versions")
+def list_versions(project_id: uuid.UUID, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+    project_or_404(db, user, project_id)
+    return versions_list(db, Owner(project_id=project_id), _side(side))
+
+
 @project_router.post("/{project_id}/org/canvas/versions")
-def save_version(project_id: uuid.UUID, body: VersionIn, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
+def save_version(project_id: uuid.UUID, body: VersionIn, side: str = "wfx", db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
     _editor(user)
-    v = _snapshot(db, project_id, user, (body.label or "").strip() or "Saved version", auto=False)
+    v = _snapshot(db, Owner(project_id=project_id), user, (body.label or "").strip() or "Saved version", auto=False, side=_side(side))
     db.commit()
     return {"id": str(v.id)}
 
@@ -677,7 +773,4 @@ def save_version(project_id: uuid.UUID, body: VersionIn, db: Session = Depends(g
 @project_router.get("/{project_id}/org/canvas/versions/{vid}")
 def get_version(project_id: uuid.UUID, vid: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("projects:read"))):
     project_or_404(db, user, project_id)
-    v = db.get(OrgVersion, vid)
-    if v is None or v.project_id != project_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Version not found")
-    return {"id": str(v.id), "created_at": v.created_at.isoformat(), "label": v.label, "snapshot": v.snapshot}
+    return version_get(db, Owner(project_id=project_id), vid)

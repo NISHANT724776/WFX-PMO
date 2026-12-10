@@ -77,7 +77,7 @@ export type NodeOut = {
   collapsed: boolean; section_id: string | null; edge: EdgeStyle | null;
 };
 export type CanvasOut = {
-  can_edit: boolean; project: { id: string; code: string; name: string }; revision: number; updated_at: string | null;
+  can_edit: boolean; project: { id: string; code: string; name: string; kind?: string }; side?: "wfx" | "customer"; people?: { id: string; name: string; designation: string | null }[]; revision: number; updated_at: string | null;
   root: Pt | null; viewport: { x: number; y: number; zoom: number } | null; settings: Partial<Settings> | null;
   nodes: NodeOut[]; links: { id: string; source_id: string; target_id: string; kind: LinkKind; label: string | null; notes: string | null; style: EdgeStyle | null }[];
   sections: { id: string; kind: "section" | "note"; name: string; description: string | null; color: string | null; x: number; y: number; w: number; h: number; collapsed: boolean }[];

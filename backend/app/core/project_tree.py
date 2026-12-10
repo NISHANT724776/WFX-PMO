@@ -76,12 +76,15 @@ def below(db: Session, project_id: uuid.UUID, actor: uuid.UUID) -> set[uuid.UUID
 
 
 def sides(db: Session, project_id: uuid.UUID) -> dict[uuid.UUID, str]:
-    """box id -> "customer" when it sits under (or is) a box standing for a customer team of the Hierarchy master, else "wfx"."""
+    """box id -> "customer" when it is on the project's Customer tab, or sits under (or is) a box standing for a customer team of the Hierarchy master, else "wfx"."""
     bs = boxes(db, project_id)
     by = {b.id: b for b in bs}
     kinds = {t.id: t.kind for t in db.scalars(select(HierarchyTeam).where(HierarchyTeam.id.in_([b.hierarchy_team_id for b in bs if b.hierarchy_team_id])))} if any(b.hierarchy_team_id for b in bs) else {}
     out = {}
     for b in bs:
+        if getattr(b, "side", "wfx") == "customer":  # the project's Customer tab
+            out[b.id] = "customer"
+            continue
         cur, side = b, "wfx"
         while cur is not None:
             if cur.hierarchy_team_id and kinds.get(cur.hierarchy_team_id):

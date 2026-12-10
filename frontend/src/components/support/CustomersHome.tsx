@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Building2, LayoutGrid, List, Network, Plus, Search, Upload, UserRound, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import CustomerHierarchy from "@/components/masters/CustomerHierarchy";
+import SidedHierarchy from "@/components/hierarchy/SidedHierarchy";
 import { Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
@@ -102,7 +102,7 @@ export default function CustomersHome() {
         ) : (
           users.length === 0 ? <EmptyState title="Nobody allocated yet" description="Import the allocation sheet, or allocate people on each customer's page." />
             : disp === "cards" ? <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{users.map((u) => <StaggerItem key={u.id}><UserCard u={u} /></StaggerItem>)}</Stagger>
-              : <UsersTable rows={users} roles={roles} />
+              : <UsersTable rows={users} />
         )}
       {hier && <HierarchyDialog customer={hier} onClose={() => setHier(null)} />}
       {importing && <AllocationImportDialog onClose={() => setImporting(false)} onDone={() => { setImporting(false); load(); }} />}
@@ -117,7 +117,7 @@ const tint = (hue: string) => ({ borderColor: `color-mix(in srgb, ${hue} 38%, va
 const CARD = "relative flex h-full flex-col gap-3 overflow-hidden rounded-card border bg-surface p-4 pt-5 shadow-card transition-[transform,box-shadow] duration-[var(--dur-base)] hover:-translate-y-0.5 hover:shadow-pop";
 
 function HierButton({ onClick, name }: { onClick: () => void; name: string }) {
-  return <Button variant="secondary" size="sm" onClick={onClick} aria-label={`Hierarchy of ${name}`} title="The hierarchy set in the customer master"><Network className="size-4" aria-hidden="true" />Hierarchy</Button>;
+  return <Button variant="secondary" size="sm" onClick={onClick} aria-label={`Hierarchy of ${name}`} title="Build or view the customer's hierarchy"><Network className="size-4" aria-hidden="true" />Hierarchy</Button>;
 }
 
 /** A customer at a glance, laid out like a project card: what it is, how many people are on it and who holds each role. */
@@ -152,35 +152,55 @@ function CustomerCard({ r, roles, onHierarchy }: { r: CustomerRow; roles: Role[]
 const TH = "whitespace-nowrap px-3 py-2 text-left font-semibold";
 const TD = "px-3 py-2 align-top";
 
-/** Every customer with the allocation sheet's columns: Impl/Support, Support type, each role (Report priority after BI Consultant), and its hierarchy. */
-function CustomersTable({ rows, roles, onHierarchy }: { rows: CustomerRow[]; roles: Role[]; onHierarchy: (c: { id: string; name: string }) => void }) {
-  const bi = roles.findIndex((r) => r.code === "bi_consultant");
-  const cols: ({ k: "role"; r: Role } | { k: "prio" })[] = roles.map((r) => ({ k: "role" as const, r }));
-  cols.splice(bi >= 0 ? bi + 1 : cols.length, 0, { k: "prio" });
-  const dash = <span className="text-fg-subtle">–</span>;
+/** A table column: its heading, its cell, and the text its floating filter matches (left out: the column has no filter). */
+type Col<T> = { key: string; head: string; cell: (r: T) => React.ReactNode; text?: (r: T) => string; right?: boolean; sticky?: boolean };
+
+/** A table with a filter under every column heading: type in any of them and only matching rows stay (all filters together). */
+function FilterTable<T extends { id: string }>({ rows, cols, label }: { rows: T[]; cols: Col<T>[]; label: string }) {
+  const [f, setF] = useState<Record<string, string>>({});
+  const active = Object.entries(f).filter(([, v]) => v.trim());
+  const shown = active.length ? rows.filter((r) => active.every(([k, v]) => { const c = cols.find((x) => x.key === k); return !c?.text || c.text(r).toLowerCase().includes(v.trim().toLowerCase()); })) : rows;
   return (
-    <div className="overflow-x-auto rounded-card border border-line">
-      <table className="w-full min-w-max text-small">
-        <thead className="bg-surface-2"><tr>
-          <th scope="col" className={cn(TH, "sticky left-0 z-[2] bg-surface-2")}>Customer</th><th scope="col" className={TH}>Impl/Support</th><th scope="col" className={TH}>Support type</th>
-          {cols.map((c) => <th scope="col" key={c.k === "role" ? c.r.id : "prio"} className={TH}>{c.k === "role" ? c.r.name : "Report priority"}</th>)}
-          <th scope="col" className={cn(TH, "text-right")}>People</th><th scope="col" className={TH}>Hierarchy</th>
-        </tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr key={r.id} className="group border-t border-line hover:bg-surface-2">
-            <td className={cn(TD, "sticky left-0 z-[1] bg-surface font-medium group-hover:bg-surface-2")}>{r.name}<div className="text-caption font-normal text-fg-muted">{r.code}</div></td>
-            <td className={TD}>{r.engagement ? <Badge tone={ENGAGEMENT[r.engagement].tone}>{ENGAGEMENT[r.engagement].label}</Badge> : dash}</td>
-            <td className={TD}>{r.support_type ? SUPPORT_TYPE[r.support_type] : dash}</td>
-            {cols.map((c) => c.k === "prio"
-              ? <td key="prio" className={TD}>{r.report_priority ? REPORT_PRIORITY[r.report_priority] : dash}</td>
-              : <td key={c.r.id} className={TD}>{holders(r, c.r.id).length ? holders(r, c.r.id).map((n) => <div key={n} className="whitespace-nowrap">{n}</div>) : dash}</td>)}
-            <td className={cn(TD, "text-right tabular font-semibold")}>{r.user_count}</td>
-            <td className={cn(TD, "py-1.5")}><HierButton onClick={() => onHierarchy(r)} name={r.name} /></td>
-          </tr>
-        ))}</tbody>
-      </table>
+    <div className="space-y-2">
+      {active.length > 0 && <div className="flex items-center justify-end gap-2 text-small text-fg-muted" aria-live="polite">{shown.length} of {rows.length} shown<Button variant="ghost" size="sm" onClick={() => setF({})}><X className="size-4" aria-hidden="true" />Clear column filters</Button></div>}
+      <div className="max-h-[70vh] overflow-auto rounded-card border border-line">
+        <table className="w-full min-w-max text-small" aria-label={label}>
+          <thead className="sticky top-0 z-[3] bg-surface-2">
+            <tr>{cols.map((c) => <th scope="col" key={c.key} className={cn(TH, c.right && "text-right", c.sticky && "sticky left-0 z-[4] bg-surface-2")}>{c.head}</th>)}</tr>
+            <tr className="border-t border-line">{cols.map((c) => (
+              <th key={c.key} className={cn("px-2 pb-2 pt-1 font-normal", c.sticky && "sticky left-0 z-[4] bg-surface-2")}>
+                {c.text ? <input aria-label={`Filter ${c.head}`} placeholder="Filter…" value={f[c.key] ?? ""} onChange={(e) => setF((o) => ({ ...o, [c.key]: e.target.value }))}
+                  className="h-7 w-full min-w-20 rounded-md border border-line bg-surface px-2 text-caption text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none" /> : null}
+              </th>))}</tr>
+          </thead>
+          <tbody>{shown.length === 0 ? <tr><td colSpan={cols.length} className="px-3 py-8 text-center text-fg-muted">No rows match these filters.</td></tr> : shown.map((r) => (
+            <tr key={r.id} className="group border-t border-line hover:bg-surface-2">
+              {cols.map((c) => <td key={c.key} className={cn(TD, c.right && "text-right tabular", c.sticky && "sticky left-0 z-[1] bg-surface font-medium group-hover:bg-surface-2")}>{c.cell(r)}</td>)}
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
     </div>
   );
+}
+
+const dash = <span className="text-fg-subtle">–</span>;
+
+/** Every customer with the allocation sheet's columns: Impl/Support, Support type, each role (Report priority after BI Consultant), and its hierarchy. */
+function CustomersTable({ rows, roles, onHierarchy }: { rows: CustomerRow[]; roles: Role[]; onHierarchy: (c: { id: string; name: string }) => void }) {
+  const roleCols: Col<CustomerRow>[] = roles.map((x) => ({ key: x.id, head: x.name, text: (r) => holders(r, x.id).join(" "), cell: (r) => holders(r, x.id).length ? holders(r, x.id).map((n) => <div key={n} className="whitespace-nowrap">{n}</div>) : dash }));
+  const prio: Col<CustomerRow> = { key: "prio", head: "Report priority", text: (r) => (r.report_priority ? REPORT_PRIORITY[r.report_priority] : ""), cell: (r) => (r.report_priority ? REPORT_PRIORITY[r.report_priority] : dash) };
+  const bi = roles.findIndex((r) => r.code === "bi_consultant");
+  roleCols.splice(bi >= 0 ? bi + 1 : roleCols.length, 0, prio);
+  const cols: Col<CustomerRow>[] = [
+    { key: "name", head: "Customer", sticky: true, text: (r) => `${r.name} ${r.code}`, cell: (r) => <>{r.name}<div className="text-caption font-normal text-fg-muted">{r.code}</div></> },
+    { key: "eng", head: "Impl/Support", text: (r) => (r.engagement ? ENGAGEMENT[r.engagement].label : ""), cell: (r) => (r.engagement ? <Badge tone={ENGAGEMENT[r.engagement].tone}>{ENGAGEMENT[r.engagement].label}</Badge> : dash) },
+    { key: "type", head: "Support type", text: (r) => (r.support_type ? SUPPORT_TYPE[r.support_type] : ""), cell: (r) => (r.support_type ? SUPPORT_TYPE[r.support_type] : dash) },
+    ...roleCols,
+    { key: "people", head: "People", right: true, text: (r) => String(r.user_count), cell: (r) => <b>{r.user_count}</b> },
+    { key: "hier", head: "Hierarchy", cell: (r) => <HierButton onClick={() => onHierarchy(r)} name={r.name} /> },
+  ];
+  return <FilterTable rows={rows} cols={cols} label="Customers" />;
 }
 
 /** A person at a glance: how many customers they are on, and their role on each. */
@@ -201,37 +221,26 @@ function UserCard({ u }: { u: UserRow }) {
   );
 }
 
-/** Every person with the customers they hold each role on. */
-function UsersTable({ rows, roles }: { rows: UserRow[]; roles: Role[] }) {
-  return (
-    <div className="overflow-x-auto rounded-card border border-line">
-      <table className="w-full min-w-max text-small">
-        <thead className="bg-surface-2"><tr>
-          <th scope="col" className={cn(TH, "sticky left-0 z-[2] bg-surface-2")}>Person</th><th scope="col" className={TH}>Designation</th><th scope="col" className={cn(TH, "text-right")}>Customers</th>
-          {roles.map((r) => <th scope="col" key={r.id} className={TH}>{r.name}</th>)}
-        </tr></thead>
-        <tbody>{rows.map((u) => (
-          <tr key={u.id} className="group border-t border-line hover:bg-surface-2">
-            <td className={cn(TD, "sticky left-0 z-[1] bg-surface font-medium group-hover:bg-surface-2")}>{u.name}</td>
-            <td className={cn(TD, "text-fg-muted")}>{u.designation ?? "–"}</td>
-            <td className={cn(TD, "text-right tabular font-semibold")}>{u.customers.length}</td>
-            {roles.map((r) => <td key={r.id} className={TD}>{u.byRole[r.id]?.length ? u.byRole[r.id].map((n) => <div key={n} className="whitespace-nowrap">{n}</div>) : <span className="text-fg-subtle">–</span>}</td>)}
-          </tr>
-        ))}</tbody>
-      </table>
-    </div>
-  );
+/** User-wise: one row per person, their designation, then every customer they handle and their role on each. */
+function UsersTable({ rows }: { rows: UserRow[] }) {
+  const cols: Col<UserRow>[] = [
+    { key: "name", head: "Person", sticky: true, text: (u) => u.name, cell: (u) => u.name },
+    { key: "desig", head: "Designation", text: (u) => u.designation ?? "", cell: (u) => <span className="text-fg-muted">{u.designation ?? "–"}</span> },
+    { key: "n", head: "Customers", right: true, text: (u) => String(u.customers.length), cell: (u) => <b>{u.customers.length}</b> },
+    { key: "cust", head: "Customers handled", text: (u) => u.customers.map((c) => `${c.name} ${c.code}`).join(" "),
+      cell: (u) => <ul className="space-y-0.5">{u.customers.map((c) => <li key={c.id} className="whitespace-nowrap"><span className="font-medium">{c.name}</span> <span className="text-caption text-fg-muted">{c.code}</span></li>)}</ul> },
+    { key: "role", head: "Role on each", text: (u) => u.customers.flatMap((c) => c.roles).join(" "),
+      cell: (u) => <ul className="space-y-0.5">{u.customers.map((c) => <li key={c.id} className="whitespace-nowrap text-fg-muted">{c.roles.join(", ")}</li>)}</ul> },
+  ];
+  return <FilterTable rows={rows} cols={cols} label="People and the customers they handle" />;
 }
 
-/** The customer's hierarchy as set in the customer master (Masters › Customers › Hierarchy): its customer team and its WFX team. Read-only here. */
+/** The customer's own hierarchy, built here on the same canvas as a project's: a Customer tab and a WFX tab. */
 function HierarchyDialog({ customer, onClose }: { customer: { id: string; name: string }; onClose: () => void }) {
-  const [c, setC] = useState<Customer | null>(null);
-  const [err, setErr] = useState(false);
-  useEffect(() => { api<Customer>(`/customers/${customer.id}`).then(setC).catch(() => setErr(true)); }, [customer.id]);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent title={`${customer.name} · Hierarchy`} description="As set in the customer master: Masters › Customers › Hierarchy." className="max-w-5xl">
-        {err ? <ErrorState description="Could not load the customer." /> : !c ? <Skeleton className="h-64" /> : <CustomerHierarchy customer={c} editing={false} onSaved={setC} />}
+      <DialogContent title={`${customer.name} · Hierarchy`} description="Build the customer's hierarchy: its own people on the Customer tab, the WFX people on the WFX tab. Changes save by themselves." className="max-w-[96vw]">
+        <SidedHierarchy base={`/support/customers/${customer.id}`} label={`${customer.name} hierarchy`} />
       </DialogContent>
     </Dialog>
   );

@@ -30,7 +30,9 @@ class OrgNode(IdMixin, Base):
     """One box of a team's organisation chart: a designation (Project Manager, Developer A ...) and, optionally, the person in it."""
 
     __tablename__ = "project_org_nodes"
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)  # a customer's own hierarchy (Customer Hub)
+    side: Mapped[str] = mapped_column(String(10), default="wfx", server_default="wfx")  # wfx | customer: the two tabs of a hierarchy
     team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("project_org_teams.id", ondelete="CASCADE"), index=True)  # None: a box of the project's own tree
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("project_org_nodes.id", ondelete="CASCADE"), index=True)
     position: Mapped[int] = mapped_column(Integer, default=0)  # order among its siblings
@@ -61,7 +63,9 @@ class OrgLink(IdMixin, TimestampMixin, Base):
     works with or supports another team. Links never change who is above whom, so escalation and access keep following the tree."""
 
     __tablename__ = "project_org_links"
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    side: Mapped[str] = mapped_column(String(10), default="wfx", server_default="wfx")
     source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("project_org_nodes.id", ondelete="CASCADE"), index=True)
     target_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("project_org_nodes.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(20))
@@ -75,7 +79,9 @@ class OrgSection(IdMixin, TimestampMixin, Base):
     but sitting in a section never makes a box report to anyone."""
 
     __tablename__ = "project_org_sections"
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    side: Mapped[str] = mapped_column(String(10), default="wfx", server_default="wfx")
     kind: Mapped[str] = mapped_column(String(10), default="section")  # section | note
     name: Mapped[str] = mapped_column(String(150), default="")
     description: Mapped[str | None] = mapped_column(Text)
@@ -100,13 +106,30 @@ class OrgCanvas(Base):
     revision: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    customer_view: Mapped[dict | None] = mapped_column(JSON)  # the Customer tab's own {root, viewport, settings}; the columns above are the WFX tab's
+
+
+class CustomerOrgCanvas(Base):
+    """The same, for a customer's own hierarchy in the Customer Hub (its Customer and WFX tabs)."""
+
+    __tablename__ = "customer_org_canvas"
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
+    root: Mapped[dict | None] = mapped_column(JSON)
+    viewport: Mapped[dict | None] = mapped_column(JSON)
+    settings: Mapped[dict | None] = mapped_column(JSON)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    customer_view: Mapped[dict | None] = mapped_column(JSON)
 
 
 class OrgVersion(IdMixin, Base):
     """A saved copy of the whole hierarchy canvas (boxes, links, sections, layout), to look back at or restore."""
 
     __tablename__ = "project_org_versions"
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    side: Mapped[str] = mapped_column(String(10), default="wfx", server_default="wfx")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     label: Mapped[str | None] = mapped_column(String(120))
